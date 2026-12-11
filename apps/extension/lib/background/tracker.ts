@@ -22,6 +22,7 @@ import { apiClient, apiClientWithToken } from "./api";
 import { refreshToolbar } from "./feed";
 import { applyPlayCredits, readLikes } from "./likes";
 import { createQueue, getSelfPresence, getStored, getToken, isInvisible, setSelfPresence, setStored } from "./storage";
+import { recordUsageEvaluate } from "./usage";
 
 export const PLAY_TICK_ALARM = "jamful-play-tick";
 /** Heartbeats are sent when at least this long has passed since the last one. */
@@ -69,6 +70,8 @@ export function evaluate(opts: { forceHeartbeat?: boolean } = {}): Promise<void>
     const prev = await readPlayState();
     const { state, credits } = transitionPlay(prev, matched?.id ?? null, now);
     await applyPlayCredits(credits);
+    // `likes` is still the pre-credit state, which the first-play flags need. Own queue; never throws.
+    void recordUsageEvaluate(credits, likes, now);
     if (JSON.stringify(state) !== JSON.stringify(prev)) {
       await setStored({ [STORAGE_KEYS.playState]: state });
     }

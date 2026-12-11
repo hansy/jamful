@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { validateCustomUsername } from "@jamful/extension-core";
-import type { Me } from "@jamful/shared";
-import { checkUsername, claimUsername, linkX, recoverWithX, signOut } from "../../lib/client";
-import { useAccount, useEmailFlow } from "../../lib/hooks";
+import { PRODUCT_METADATA, type Me } from "@jamful/shared";
+import { checkUsername, claimUsername, linkX, recoverWithX, setUsageSharing, signOut } from "../../lib/client";
+import { useAccount, useEmailFlow, useSettings } from "../../lib/hooks";
 import { Close, Mail, Pencil, XLogo } from "../../components/icons";
 import { EmailSheet } from "../../components/email-sheet";
+import { HelpHint } from "../../components/hint";
 import { Presence } from "../../components/presence";
-import { Button, ErrorLine, FIELD, IconButton } from "../../components/ui";
+import { Button, ErrorLine, FIELD, IconButton, Switch } from "../../components/ui";
 import { useAction } from "../../components/use-action";
 import { cn } from "../../lib/utils";
 
@@ -40,33 +41,69 @@ export function SettingsView({ onSignedOut, onEditUsername }: { onSignedOut: () 
   // Signing out of an account with no email or X would lose it for good, so it is only offered once one is linked.
   const canSignBackIn = me != null && (me.verified.email || me.verified.x_username != null);
 
+  const rule = <div aria-hidden="true" className="mx-3 my-2 h-px shrink-0 bg-rule" />;
+
   return (
     <div className={LIST}>
       {account.status === "active" ? (
         me ? (
-          <>
-            <div className={cn(ROW, "pr-1")}>
-              <span className="grow">Username</span>
-              <span className="truncate text-muted">{me.username}</span>
-              <IconButton aria-label="Edit username" onClick={onEditUsername} className="text-ink-soft">
-                <Pencil />
-              </IconButton>
-            </div>
-            {canSignBackIn ? (
-              <>
-                <div aria-hidden="true" className="mx-3 my-2 h-px shrink-0 bg-rule" />
-                <SignOutRow onDone={onSignedOut} />
-              </>
-            ) : null}
-          </>
+          <div className={cn(ROW, "pr-1")}>
+            <span className="grow">Username</span>
+            <span className="truncate text-muted">{me.username}</span>
+            <IconButton aria-label="Edit username" onClick={onEditUsername} className="text-ink-soft">
+              <Pencil />
+            </IconButton>
+          </div>
         ) : null
       ) : (
-        <div className="flex flex-col gap-2 px-2 pt-1">
-          <EmailOption />
-          <XOption />
-        </div>
+        <>
+          <div className="flex flex-col gap-2 px-2 pt-1">
+            <EmailOption />
+            <XOption />
+          </div>
+          {rule}
+        </>
       )}
+      <PlayStatsRow />
+      {canSignBackIn ? (
+        <>
+          {rule}
+          <SignOutRow onDone={onSignedOut} />
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** Anonymous daily usage reports: on unless switched off here. No account needed. */
+function PlayStatsRow() {
+  const settings = useSettings();
+  const action = useAction();
+  return (
+    <>
+      <div className={cn(ROW, "gap-1")}>
+        <span>Share play stats</span>
+        <HelpHint label="About play stats">
+          We collect anonymized usage data to improve the Jamful experience. For more information, see our{" "}
+          <a
+            href={`${PRODUCT_METADATA.siteUrl}/privacy`}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2"
+          >
+            Privacy Policy
+          </a>
+          .
+        </HelpHint>
+        <span className="grow" />
+        <Switch
+          label="Share play stats"
+          checked={settings.usageSharing}
+          onChange={(next) => void action.run(setUsageSharing(next), "Couldn't save.")}
+        />
+      </div>
+      <ErrorLine>{action.error}</ErrorLine>
+    </>
   );
 }
 

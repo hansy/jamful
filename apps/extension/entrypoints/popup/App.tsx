@@ -70,7 +70,7 @@ export default function App() {
     if (active) void refreshMe().catch(() => undefined);
   }, [active]);
 
-  const title = view === "home" ? null : view === "settings" && !active ? "Sign in" : TITLES[view];
+  const title = view === "home" ? null : TITLES[view];
 
   return (
     <div className="relative flex h-[572px] w-[380px] flex-col overflow-hidden bg-ground text-ink">
@@ -117,7 +117,7 @@ export default function App() {
               <Avatar
                 name={name}
                 size={32}
-                status={active ? (settings.invisible ? "away" : "live") : null}
+                status={settings.invisible ? "away" : "live"}
                 className="[&>span]:-right-0.5 [&>span]:-bottom-0.5 [&>span]:size-3"
               />
             </button>
@@ -129,32 +129,25 @@ export default function App() {
               collisionPadding={10}
               className="pop z-50 w-[210px] rounded-menu border border-line bg-raised p-1.5 shadow-pop"
             >
-              {active ? (
-                <>
-                  <Hint side="left" width={136} text="Friends see the liked games you play.">
-                    <Menu.Item className={ITEM} onSelect={() => void setInvisible(false)}>
-                      <span className="size-2.5 rounded-full bg-live" />
-                      <span className="grow">Visible</span>
-                      {!settings.invisible ? <Check className="text-amber" /> : null}
-                    </Menu.Item>
-                  </Hint>
-                  <Hint side="left" width={136} text="Friends can't see you playing.">
-                    <Menu.Item className={ITEM} onSelect={() => void setInvisible(true)}>
-                      <span className="size-2.5 rounded-full border-2 border-muted" />
-                      <span className="grow">Invisible</span>
-                      {settings.invisible ? <Check className="text-amber" /> : null}
-                    </Menu.Item>
-                  </Hint>
-                  <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-line" />
-                  <Menu.Item className={ITEM} onSelect={() => setView("settings")}>
-                    Settings
-                  </Menu.Item>
-                </>
-              ) : (
-                <Menu.Item className={ITEM} onSelect={() => setView("settings")}>
-                  Sign in
+              {/* Shown with or without an account: the choice is kept on this browser and applies once friends are added. */}
+              <Hint side="left" width={136} text="Friends see the liked games you play.">
+                <Menu.Item className={ITEM} onSelect={() => void setInvisible(false)}>
+                  <span className="size-2.5 rounded-full bg-live" />
+                  <span className="grow">Visible</span>
+                  {!settings.invisible ? <Check className="text-amber" /> : null}
                 </Menu.Item>
-              )}
+              </Hint>
+              <Hint side="left" width={136} text="Friends can't see you playing.">
+                <Menu.Item className={ITEM} onSelect={() => void setInvisible(true)}>
+                  <span className="size-2.5 rounded-full border-2 border-muted" />
+                  <span className="grow">Invisible</span>
+                  {settings.invisible ? <Check className="text-amber" /> : null}
+                </Menu.Item>
+              </Hint>
+              <div aria-hidden="true" className="mx-2 my-1.5 h-px bg-line" />
+              <Menu.Item className={ITEM} onSelect={() => setView("settings")}>
+                Settings
+              </Menu.Item>
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>

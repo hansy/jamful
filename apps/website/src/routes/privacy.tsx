@@ -14,7 +14,7 @@ function PrivacyPage() {
 
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-6 py-16">
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">Last updated December 8, 2026</p>
+          <p className="text-sm text-muted-foreground">Last updated December 11, 2026</p>
           <h1 className="text-4xl font-semibold tracking-tight">Privacy Policy</h1>
           <p className="text-lg leading-8 text-muted-foreground">
             Jamful is a browser extension for saving the web games you play and,
@@ -31,7 +31,8 @@ function PrivacyPage() {
             device: each game's address, title, icon and cover image, your tags
             and pins, play counts, play time, when you last played, and your
             per-game sharing switches. Jamful never sends your likes, covers,
-            tags or play time to its servers.
+            tags, titles or exact play time to its servers. A summary of your
+            play goes out only as the anonymous report described below.
           </p>
           <p>
             If you use friends features, the extension also keeps your Jamful
@@ -122,6 +123,60 @@ function PrivacyPage() {
           </p>
         </PolicySection>
 
+        <PolicySection title="Anonymous usage statistics">
+          <p>
+            Once a day, the extension sends one report about the previous UTC
+            day to Jamful's API. It covers only games you have liked, and
+            contains:
+          </p>
+          <ul className="flex list-disc flex-col gap-2 pl-5">
+            <li>the game's page address, origin and path only, with no query string or fragment;</li>
+            <li>
+              a play time range for that day (under 5, 5–15, 15–30, 30–60,
+              60–120 or over 120 minutes) and the number of play sessions;
+            </li>
+            <li>whether you liked or unliked the game that day;</li>
+            <li>
+              yes or no flags: whether it was your first time playing the game,
+              or your first this week or this month, and whether you also
+              played it the week before;
+            </li>
+            <li>
+              yes or no flags for whether it is your first active day of the
+              week or month;
+            </li>
+            <li>
+              the size of your library and the number of games with tracking
+              allowed, as ranges (0, 1–2, 3–9, 10+);
+            </li>
+            <li>your browser family and the extension version.</li>
+          </ul>
+          <p>
+            The report has no account, username, install or device identifier,
+            and is sent without your session token. Nothing is finer than a
+            day, so it has no session start times. Covers, tags, titles, pins,
+            exact play times and counts, and when you last played are not sent.
+            Presence and friends are not part of it. Local and private network
+            addresses are never sent.
+          </p>
+          <p>
+            The server adds the report to per-game, per-day totals and does not
+            keep the report. The totals hold no account or device identifier,
+            and the IP address is not stored with them. As with other API
+            requests, it is used for rate limiting and kept only as a keyed hash
+            for at most two days. Games in Jamful's bundled list are counted under that
+            game. Other addresses are counted under the address itself, and
+            totals for an address few people play are deleted after 45 days.
+          </p>
+          <p>
+            You can turn this off in Jamful's settings. When it is off, nothing
+            is recorded for reporting or sent. It is on by default. On Firefox,
+            reports are sent only after you grant Firefox's "browsing activity"
+            data consent, which Jamful asks for when you first use a friends
+            feature.
+          </p>
+        </PolicySection>
+
         <PolicySection title="Browser permissions">
           <p>Jamful asks for as little browser access as it can:</p>
           <ul className="flex list-disc flex-col gap-2 pl-5">
@@ -134,8 +189,8 @@ function PrivacyPage() {
               <strong className="font-medium text-foreground">Per-site access</strong>{" "}
               is optional and requested one site at a time, only for games you
               like. It lets Jamful notice when you are playing that game, so it
-              can count play time on your device and, if you share, update your
-              presence. If you decline, the like is still saved. Jamful releases
+              can count play time, send the anonymous usage report and, if you
+              share, update your presence. If you decline, the like is still saved. Jamful releases
               the access when you unlike the last game on that site.
             </li>
             <li>
@@ -165,15 +220,19 @@ function PrivacyPage() {
             your email or X account, manage usernames, friends, requests, blocks
             and invite links, and show your presence to your friends. To limit
             abuse, Jamful's API uses your IP address, and for email codes the
-            email hash, to apply rate limits.
+            email hash, to apply rate limits. We use the anonymous usage statistics to see which
+            games are popular and trending, how long people play and whether
+            they come back, to rank the Discover list and, later, to give game
+            developers basic numbers.
           </p>
         </PolicySection>
 
         <PolicySection title="Sharing">
           <p>
             Jamful does not sell your personal information. Jamful runs on
-            Cloudflare infrastructure for the API, database, presence
-            coordination and sending verification emails. If you link X, Jamful
+            Cloudflare infrastructure for the API, database, usage statistics,
+            presence coordination and sending verification emails. Jamful uses
+            no third-party analytics service. If you link X, Jamful
             relies on X for that sign-in.
           </p>
         </PolicySection>

@@ -145,12 +145,17 @@ export const playStateStore: ReadableStore<PlayState> = createStorageStore(
 export type Settings = {
   /** Invisible mode: presence is never sent. */
   invisible: boolean;
+  /** Anonymous daily usage reports (on unless switched off). Change with `setUsageSharing`. */
+  usageSharing: boolean;
 };
 
 export const settingsStore: ReadableStore<Settings> = createStorageStore(
-  [STORAGE_KEYS.presenceInvisible],
-  (r) => ({ invisible: r[STORAGE_KEYS.presenceInvisible] === true }),
-  { invisible: false },
+  [STORAGE_KEYS.presenceInvisible, STORAGE_KEYS.usageSharing],
+  (r) => ({
+    invisible: r[STORAGE_KEYS.presenceInvisible] === true,
+    usageSharing: r[STORAGE_KEYS.usageSharing] !== false,
+  }),
+  { invisible: false, usageSharing: true },
 );
 
 /**

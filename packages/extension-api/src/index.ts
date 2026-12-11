@@ -17,6 +17,7 @@ import {
   type SendFeedbackRequest,
   type SendFriendRequestResponse,
   type SessionResponse,
+  type UsageReportRequest,
   type UsernameCheckResponse,
   type XAuthorizeUrlRequest,
   type XAuthorizeUrlResponse,
@@ -304,5 +305,15 @@ export class JamfulApiClient {
   /** `GET /v2/feed`: friends playing now plus the pending request count. */
   getFeed(): Promise<FeedResponse> {
     return this.request("/v2/feed");
+  }
+
+  // ---- Usage --------------------------------------------------------------
+
+  /**
+   * `POST /v2/usage`: one anonymous daily usage report. `auth: "none"` means the
+   * token is never read, so no `Authorization` header can be attached.
+   */
+  async sendUsageReport(report: UsageReportRequest): Promise<void> {
+    await this.request("/v2/usage", { method: "POST", body: report, auth: "none" });
   }
 }

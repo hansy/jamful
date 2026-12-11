@@ -433,6 +433,11 @@ export function setInvisible(invisible: boolean): Promise<null> {
   return callBackground("jamful:set-invisible", { invisible });
 }
 
+/** Anonymous daily usage reports on or off (`settingsStore.usageSharing`). Off deletes what was not yet sent. */
+export function setUsageSharing(enabled: boolean): Promise<null> {
+  return callBackground("jamful:set-usage-sharing", { enabled });
+}
+
 // ---- Feed and friends ----------------------------------------------------------------
 
 /** Ask the background to refresh the feed (deduped; skipped if <45 s old unless `force`). */

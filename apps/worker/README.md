@@ -96,6 +96,7 @@ Request and response types are in `packages/shared/src/social.ts`. Errors are
 | `GET /v2/invites/:code` | none | Public invite preview |
 | `POST /v2/presence/heartbeat`, `POST /v2/presence/stop`, `GET /v2/feed` | yes | Presence and feed |
 | `POST /v2/feedback` | yes | `SendFeedbackRequest` → `{ ok: true }`. Write-only, no read route. |
+| `POST /v2/usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
 | `GET /v2/dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
 
 ### Feedback data
@@ -122,6 +123,103 @@ Each note is stored in the `feedback` table (migration 0004) with these columns:
 
 There are indexes on `(game_url, created_at)` and `(registry_game_id, created_at)` for later
 developer outreach.
+
+## Usage statistics
+
+`POST /v2/usage` (no auth, `UsageReportRequest`) takes one anonymous report per browser per
+finished UTC day. The worker adds it to per-day counters (migration 0005) and discards it. It
+never reads the `Authorization` header and never logs the body or the IP; the per-IP limit
+(120 an hour) stores only an HMAC of the IP for at most two days.
+
+- `usage_game_daily` (day, game_key): `game_key` is `registry:<id>` for registry games, else the
+  normalized URL. Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
+  `returning_players`, `sessions`, play-time buckets `time_0_5` … `time_120_plus`, `likes_added`,
+  `likes_removed`. Private and local URLs are dropped on arrival. Non-registry rows older than
+  45 days are pruned unless that URL has had a calendar month with 5+ monthly players.
+- `usage_install_daily` (day): `installs`, `weekly_installs`, `monthly_installs`, `playing_installs`.
+- `usage_dim_daily` (day, dim, value): `count` per `library`, `tracked`, `browser`, `version` value.
+
+Unique counts come from flags the extension sets locally, so sum `weekly_*` over one ISO week
+(Monday to Sunday, UTC) and `monthly_*` over one calendar month; never sum them across weeks
+or months. A report arrives the day after, so the current day has no data and the current
+week or month is partial. The Monday of a day's week is `date(day, 'weekday 0', '-6 days')`.
+
+Run any query below with:
+
+```sh
+bunx wrangler d1 execute JAMFUL_D1 --remote --command "<query>"
+```
+
+Players per game: yesterday, per ISO week, per month.
+
+```sql
+SELECT game_key, players, sessions FROM usage_game_daily WHERE day = date('now', '-1 day') ORDER BY players DESC LIMIT 50;
+```
+
+```sql
+SELECT date(day, 'weekday 0', '-6 days') AS week, game_key, SUM(weekly_players) AS weekly_players FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY week, game_key ORDER BY week DESC, weekly_players DESC;
+```
+
+```sql
+SELECT substr(day, 1, 7) AS month, game_key, SUM(monthly_players) AS monthly_players FROM usage_game_daily WHERE day >= date('now', 'start of month', '-2 months') GROUP BY month, game_key ORDER BY month DESC, monthly_players DESC;
+```
+
+Trending: this ISO week so far versus all of last week, games with at least 10 players this week.
+
+```sql
+SELECT game_key, SUM(CASE WHEN day >= date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) AS this_week, SUM(CASE WHEN day < date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) AS last_week, ROUND(1.0 * SUM(CASE WHEN day >= date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) / MAX(1, SUM(CASE WHEN day < date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END)), 2) AS growth FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-13 days') GROUP BY game_key HAVING this_week >= 10 ORDER BY growth DESC, this_week DESC LIMIT 25;
+```
+
+New players per game, per ISO week.
+
+```sql
+SELECT date(day, 'weekday 0', '-6 days') AS week, game_key, SUM(new_players) AS new_players FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-27 days') GROUP BY week, game_key ORDER BY week DESC, new_players DESC;
+```
+
+Average minutes per player-day (bucket midpoints 2.5, 10, 22.5, 45, 90, 180) and sessions per
+player-day, last 28 days, games with 20+ player-days.
+
+```sql
+SELECT game_key, SUM(players) AS player_days, ROUND((2.5 * SUM(time_0_5) + 10 * SUM(time_5_15) + 22.5 * SUM(time_15_30) + 45 * SUM(time_30_60) + 90 * SUM(time_60_120) + 180 * SUM(time_120_plus)) / SUM(players), 1) AS avg_minutes, ROUND(1.0 * SUM(sessions) / SUM(players), 2) AS sessions_per_player FROM usage_game_daily WHERE day >= date('now', '-28 days') GROUP BY game_key HAVING player_days >= 20 ORDER BY player_days DESC;
+```
+
+Week-over-week retention: players this week who also played last week, divided by last week's
+players. The current week is partial; read the row for the last full week.
+
+```sql
+WITH w AS (SELECT game_key, date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_players) AS players, SUM(returning_players) AS returned FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY game_key, week) SELECT cur.week, cur.game_key, prev.players AS last_week_players, cur.returned, ROUND(1.0 * cur.returned / prev.players, 2) AS retention FROM w cur JOIN w prev ON prev.game_key = cur.game_key AND prev.week = date(cur.week, '-7 days') WHERE prev.players >= 5 ORDER BY cur.week DESC, retention DESC;
+```
+
+Most liked, last 30 days.
+
+```sql
+SELECT game_key, SUM(likes_added) AS likes, SUM(likes_removed) AS unlikes, SUM(likes_added) - SUM(likes_removed) AS net FROM usage_game_daily WHERE day >= date('now', '-30 days') GROUP BY game_key ORDER BY net DESC LIMIT 25;
+```
+
+Active installs per day, per ISO week, per month.
+
+```sql
+SELECT day, installs, playing_installs FROM usage_install_daily ORDER BY day DESC LIMIT 30;
+```
+
+```sql
+SELECT date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_installs) AS weekly_installs FROM usage_install_daily GROUP BY week ORDER BY week DESC LIMIT 12;
+```
+
+```sql
+SELECT substr(day, 1, 7) AS month, SUM(monthly_installs) AS monthly_installs FROM usage_install_daily GROUP BY month ORDER BY month DESC LIMIT 12;
+```
+
+Library size and version share, last 7 days (install-days; one install counts once per day).
+Use `dim = 'tracked'` or `'browser'` the same way.
+
+```sql
+SELECT value AS library, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
+```
+
+```sql
+SELECT value AS version, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
+```
 
 ## Friend requests: hidden state
 
@@ -169,6 +267,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/routes/v2-account.ts` | anonymous sessions, `/v2/me`, settings, delete, X, email, usernames |
 | `src/routes/v2-social.ts` | friends, requests, blocks, invites |
 | `src/routes/v2-presence.ts` | heartbeat/stop, feed, dev outbox |
+| `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/routes/v1.ts` | legacy stubs |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
 | `src/friends.ts`, `src/invites.ts` | social graph logic |

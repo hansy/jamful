@@ -6,6 +6,7 @@ export * from "./likes";
 export * from "./play";
 export * from "./username";
 export * from "./feed";
+export * from "./usage";
 
 export const HEARTBEAT_INTERVAL_MS = 60_000;
 /** Self-presence older than this is considered stopped (matches the server session expiry). */

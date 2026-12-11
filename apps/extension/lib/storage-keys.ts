@@ -28,6 +28,12 @@ export const STORAGE_KEYS = {
    * released it, so the UI uses this to know whether a prompt will really appear.
    */
   allowedBefore: "allowedBefore",
+  /** `boolean`. Anonymous daily usage reports; absent means on. Off: nothing recorded or sent. */
+  usageSharing: "usageSharing",
+  /** `UsageLog` from extension-core: per-UTC-day activity waiting to be reported. */
+  usageLog: "usageLog",
+  /** `number` (epoch ms). Set after a failed usage report send: no new attempt before this time. */
+  usageRetryAfter: "usageRetryAfter",
 } as const;
 
 /** v1 keys removed on startup. */

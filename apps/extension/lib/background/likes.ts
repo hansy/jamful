@@ -29,6 +29,7 @@ import { canTrackUrl, hasHostPermission, removeHostPatterns } from "../permissio
 import { STORAGE_KEYS } from "../storage-keys";
 import { coerceStoredLikes, likesList, type StoredLikes } from "../state";
 import { BgError, createQueue, getStored, setStored } from "./storage";
+import { recordUsageLike, recordUsageUnlike } from "./usage";
 
 const likesQueue = createQueue();
 
@@ -150,6 +151,7 @@ export async function likeTab(tab: TabSnapshot): Promise<LikeTabResult> {
       result: { like: record, created: true },
     };
   });
+  if (result.created) void recordUsageLike(result.like.url);
   // Permission already there (another like on this origin): fetch the share image now.
   if (result.created && result.like.trackingEnabled) void pullCoverFromPage(result.like.id);
   return result;
@@ -170,7 +172,10 @@ export async function unlike(id: string): Promise<RemovedLike | null> {
     delete items[id];
     return { next: { ...stored, items }, result: { record, cover } };
   });
-  if (removed) await releaseUnusedPermission(removed.record.url);
+  if (removed) {
+    void recordUsageUnlike(removed.record.url);
+    await releaseUnusedPermission(removed.record.url);
+  }
   return removed;
 }
 
@@ -185,9 +190,9 @@ async function releaseUnusedPermission(url: string): Promise<void> {
 export async function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
   const n = normalizeGameUrl(removed.record?.url);
   if (!n) throw new BgError("invalid_request");
-  return withLikes(async (stored) => {
+  const { record, restored } = await withLikes<{ record: LikeRecord; restored: boolean }>(async (stored) => {
     const existing = Object.values(stored.items).find((l) => l.url === n.url);
-    if (existing) return { next: null, result: existing };
+    if (existing) return { next: null, result: { record: existing, restored: false } };
     let coverId: string | null = null;
     if (removed.cover) {
       try {
@@ -204,8 +209,11 @@ export async function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
       coverId,
       trackingEnabled: await hasHostPermission(n.url),
     };
-    return { next: { ...stored, items: { ...stored.items, [record.id]: record } }, result: record };
+    return { next: { ...stored, items: { ...stored.items, [record.id]: record } }, result: { record, restored: true } };
   });
+  // Nets out the unlike recorded the same day.
+  if (restored) void recordUsageLike(record.url);
+  return record;
 }
 
 export async function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {

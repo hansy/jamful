@@ -82,6 +82,8 @@ export type BackgroundApi = {
 
   // Settings
   "jamful:set-invisible": [{ invisible: boolean }, null];
+  /** Anonymous daily usage reports on or off. Off deletes what was recorded and not yet sent. */
+  "jamful:set-usage-sharing": [{ enabled: boolean }, null];
 
   // Feed and friends
   "jamful:refresh-feed": [{ force?: boolean }, FeedCache];

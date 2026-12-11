@@ -1,4 +1,4 @@
-import { MAX_FEEDBACK_PER_HOUR, MAX_FRIEND_REQUESTS_PER_HOUR } from "@jamful/shared";
+import { MAX_FEEDBACK_PER_HOUR, MAX_FRIEND_REQUESTS_PER_HOUR, MAX_USAGE_REPORTS_PER_HOUR } from "@jamful/shared";
 import { ApiError, devFlag, optionalVar } from "./http";
 
 const HOUR = 60 * 60 * 1000;
@@ -17,6 +17,7 @@ export const RATE_LIMITS = {
   invitePreviewPerIp: { limit: 300, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
   feedbackPerUser: { limit: MAX_FEEDBACK_PER_HOUR, windowMs: HOUR },
+  usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

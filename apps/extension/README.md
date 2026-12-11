@@ -130,7 +130,7 @@ WXT_API_BASE_URL=https://api.jamful.social bun run build:extension
 |---|---|---|
 | `permissions` | `storage`, `alarms`, `activeTab`, `identity` | Likes/settings/caches; 60 s presence + feed timers; read the current page when the toolbar button or shortcut is used; X sign-in window. |
 | `host_permissions` | the API origin only | `fetch` to the Jamful API. |
-| `optional_host_permissions` | `https://*/*` (+ `http://localhost/*`, `http://127.0.0.1/*` in dev builds) | Requested one origin at a time (`https://game.example/*`) right after the user likes a game there, so play time can be counted and presence shared. |
+| `optional_host_permissions` | `https://*/*` (+ `http://localhost/*`, `http://127.0.0.1/*` in dev builds) | Requested one origin at a time (`https://game.example/*`) right after the user likes a game there, so play time can be counted, the anonymous daily usage report sent (`POST /v2/usage`) and presence shared. |
 | `externally_connectable.matches` | `https://jamful.social/*` (+ `https://jamful.localhost/*` in dev builds) | The website's `/add/$code` page pings the extension and accepts invites. Chrome only; Firefox does not support the key. |
 | `commands._execute_action` | `Alt+Shift+J` (⌥⇧J on macOS) | Opens the popup; like `activeTab` from a click, it grants access to the current page. |
 

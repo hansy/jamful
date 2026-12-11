@@ -71,7 +71,8 @@ const faqs = [
       <>
         No. Jamful only sees the page you are on when you click its toolbar
         button, and only asks for access to the sites of games you like. Your likes, covers, tags
-        and play time never leave your browser. Read the{" "}
+        and exact play time never leave your browser. Jamful sends one anonymous
+        usage report a day, which you can turn off. Read the{" "}
         <Link className="underline underline-offset-4" to="/privacy">
           privacy policy
         </Link>{" "}

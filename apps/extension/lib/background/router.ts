@@ -34,6 +34,7 @@ import { importLikes, likeTab, reconcilePermissions, restoreLike, unlike, update
 import { clearPendingAdd, setPendingAdd } from "./pending-add";
 import { BgError, setStored } from "./storage";
 import { evaluate } from "./tracker";
+import { setUsageSharing } from "./usage";
 
 type Handlers = {
   [K in BackgroundMessageType]: (
@@ -123,6 +124,11 @@ const handlers: Handlers = {
   "jamful:set-invisible": async (m) => {
     await setStored({ [STORAGE_KEYS.presenceInvisible]: m.invisible === true });
     await evaluate();
+    return null;
+  },
+  "jamful:set-usage-sharing": async (m) => {
+    if (typeof m.enabled !== "boolean") throw new BgError("invalid_request");
+    await setUsageSharing(m.enabled);
     return null;
   },
 

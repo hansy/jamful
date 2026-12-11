@@ -15,6 +15,7 @@ import { forgetTabLook } from "../lib/toolbar-icon";
 import { onExternalMessage, onInternalMessage } from "../lib/background/router";
 import { evaluate, PLAY_TICK_ALARM, scheduleEvaluate } from "../lib/background/tracker";
 import { LEGACY_STORAGE_KEYS, STORAGE_KEYS } from "../lib/storage-keys";
+import { ensureUsageAlarm, sendPendingUsage, USAGE_ALARM } from "../lib/background/usage";
 
 /**
  * Background: the single writer of extension storage.
@@ -23,6 +24,7 @@ import { LEGACY_STORAGE_KEYS, STORAGE_KEYS } from "../lib/storage-keys";
  * - Account / X / email: lib/background/account.ts
  * - Feed, friends caches, toolbar: lib/background/feed.ts
  * - Messages from pages and the website: lib/background/router.ts
+ * - Anonymous daily usage reports: lib/background/usage.ts
  */
 export default defineBackground(() => {
   // Listeners must be registered synchronously so events that wake the worker are delivered.
@@ -63,6 +65,7 @@ export default defineBackground(() => {
     if (alarm.name === PLAY_TICK_ALARM) void evaluate();
     else if (alarm.name === FEED_ALARM) void refreshFeed();
     else if (alarm.name === ME_REFRESH_ALARM) void refreshMe().catch(() => undefined);
+    else if (alarm.name === USAGE_ALARM) void sendPendingUsage();
   });
 
   browser.storage.onChanged.addListener((changes, area) => {
@@ -87,5 +90,7 @@ export default defineBackground(() => {
     await refreshMeIfStale();
     await refreshFeed();
     await evaluate();
+    await ensureUsageAlarm().catch(() => undefined);
+    await sendPendingUsage();
   })();
 });

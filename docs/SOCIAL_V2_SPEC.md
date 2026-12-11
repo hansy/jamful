@@ -27,7 +27,11 @@ Decisions already made by the product owner (do not relitigate):
 ## 2. Privacy rules (apply to every component)
 
 - The extension must not request `tabs`, `<all_urls>`, `scripting`, `history`, or `bookmarks`.
-- Likes, covers, tags and play time never leave the browser.
+- Likes, covers, tags, titles, pins, exact play times and counts, and last-played times never
+  leave the browser. Play activity leaves only as the anonymous daily usage report (3.9).
+- The usage report has no account, username, install or device identifier, is sent without the
+  session token, is never finer than a day, and covers liked games only. Local and private network
+  addresses are never sent. The server does not store the report or the IP address with the totals.
 - The server receives a game URL only as presence, only for a liked game, only while the user has an
   account, has that game's "share with friends" switch on, and is not in invisible mode.
 - Presence URLs are stored as origin + path only. Query strings and hashes are dropped server side
@@ -181,6 +185,23 @@ username rules and races, the friend request state machine (send, crossed, accep
 block, invite_only, limits), invites (expiry, reset, self, blocked), email verify and recovery in
 dev outbox mode, presence URL validation, feed visibility (friends only), the v1 stubs, and the
 migration on seeded v1 data. Add a `test` script to the worker package.
+
+### 3.9 Anonymous usage report
+
+Contract: `UsageReportRequest` in `social.ts`.
+
+- `POST /v2/usage`, no auth, returns `OkResponse`. Validate, add to per-game, per-day counters,
+  discard the report. Nothing links a report to a user. The IP is used only for the rate limit, as a
+  keyed hash held at most 2 days.
+- Registry matches (longest URL prefix) count under the registry game, other addresses under the
+  address. Totals for an address with few players are deleted after 45 days. Private and local
+  addresses are dropped.
+- Extension: once a day, one report for the previous UTC day, for liked games only. It holds play
+  time and session buckets, liked or unliked that day, first-play and first-active-day flags,
+  library and tracked-count buckets, browser family and version. No auth header, no identifiers.
+- On by default, switchable in settings (off: nothing recorded or sent). Firefox sends only with
+  the "browsing activity" data consent.
+- Purpose: Discover ranking and, later, basic numbers for game developers. No third-party analytics.
 
 ## 4. Extension core (apps/extension except UI, packages/extension-core, packages/extension-api)
 

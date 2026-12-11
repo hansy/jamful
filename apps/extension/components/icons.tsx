@@ -149,6 +149,13 @@ export const Trash = (p: IconProps) => (
   </Svg>
 );
 
+export const Help = ({ size = 18, ...p }: IconProps) => (
+  <Svg size={size} strokeWidth={2} {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M9.7 9.6a2.4 2.4 0 1 1 3.5 2.1c-.7.4-1.2.9-1.2 1.7M12 16.6h.01" />
+  </Svg>
+);
+
 export const Shield = (p: IconProps) => (
   <Svg strokeWidth={2} {...p}>
     <path d="M12 3.500 5 6v5.500c0 4.200 2.900 7.300 7 9 4.100-1.700 7-4.800 7-9V6l-7-2.500Z" />

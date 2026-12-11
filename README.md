@@ -2,8 +2,8 @@
 
 Jamful is a browser extension for saving and organizing the web games you play
 and seeing what your friends are playing. It works on any web game, and no
-account is needed to start: likes, covers, tags and play time stay in the
-browser. An account is created only when you first use a friends feature.
+account is needed to start: likes, covers, tags and exact play time stay in the
+browser, and play activity leaves only as an anonymous daily report you can turn off. An account is created only when you first use a friends feature.
 
 See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
 

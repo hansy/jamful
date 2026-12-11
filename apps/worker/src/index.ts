@@ -7,6 +7,7 @@ import { registerAccountRoutes } from "./routes/v2-account";
 import { registerGamesRoutes } from "./routes/v2-games";
 import { registerDevRoutes, registerPresenceRoutes } from "./routes/v2-presence";
 import { registerSocialRoutes } from "./routes/v2-social";
+import { registerUsageRoutes } from "./routes/v2-usage";
 import type { PresenceQueueMessage } from "./types";
 import { UserPresenceDO } from "./user-presence-do";
 
@@ -18,6 +19,7 @@ registerAccountRoutes(router);
 registerSocialRoutes(router);
 registerGamesRoutes(router);
 registerPresenceRoutes(router);
+registerUsageRoutes(router);
 registerDevRoutes(router);
 
 async function handleFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
