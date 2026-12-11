@@ -7,23 +7,28 @@ export type RegistryPayload = {
 
 export type JWTPayload = {
   sub: string;
-  xid: string;
+  /** X user id. Present in v1 tokens only. */
+  xid?: string;
   name?: string;
   av?: string;
 };
 
-export type GraphSyncQueueMessage = {
-  sync_run_id: string;
-  user_id: string;
-  trigger: "initial" | "manual";
-  requested_at: number;
+/** A presence session as tracked by `UserPresenceDO`. */
+export type PresenceGame = {
+  /** Normalized origin + path. */
+  url: string;
+  title: string | null;
+  join_url: string | null;
 };
 
 export type PresenceSessionStartedMessage = {
+  /** Also re-sent when the title or join_url changes, and every few minutes as a refresh. */
   kind: "session_started";
   user_id: string;
   session_id: string;
-  game_id: string;
+  url: string;
+  title: string | null;
+  join_url: string | null;
   started_at: number;
   emitted_at: number;
 };
@@ -32,7 +37,6 @@ export type PresenceSessionStoppedMessage = {
   kind: "session_stopped";
   user_id: string;
   session_id: string;
-  game_id: string;
   started_at: number;
   emitted_at: number;
 };
@@ -41,15 +45,11 @@ export type PresenceQueueMessage =
   | PresenceSessionStartedMessage
   | PresenceSessionStoppedMessage;
 
-export type SessionBlob = {
+export type SessionBlob = PresenceGame & {
   session_id: string;
-  game_id: string;
   started_at: number;
   last_seen_at: number;
+  /** When session_started was last sent for this session. */
+  last_emitted_at: number;
   user_id: string;
-};
-
-export type ProfileBlob = {
-  name: string;
-  avatar_url: string;
 };

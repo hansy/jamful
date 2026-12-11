@@ -1,133 +1,110 @@
 import { DurableObject } from "cloudflare:workers";
-import type { PresenceQueueMessage, SessionBlob } from "./types";
+import type { PresenceGame, PresenceQueueMessage, SessionBlob } from "./types";
 
-const SESSION_EXPIRY_MS = 120_000;
+export const SESSION_EXPIRY_MS = 120_000;
+/**
+ * A running session is re-announced at least this often so `presence_current.last_seen_at`
+ * stays fresh. The feed ignores rows older than PRESENCE_STALE_MS, which bounds the damage
+ * of a lost or reordered queue message.
+ */
+export const SESSION_REFRESH_MS = 5 * 60_000;
+export const PRESENCE_STALE_MS = 3 * SESSION_REFRESH_MS;
 
-export class UserPresenceDO extends DurableObject {
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-  }
-
-  private sessionExpiryMs(): number {
-    return SESSION_EXPIRY_MS;
-  }
-
-  async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    const userId = request.headers.get("X-User-Id");
-    if (!userId) {
-      return Response.json({ error: "missing X-User-Id" }, { status: 400 });
-    }
-
-    if (request.method === "GET" && url.pathname.endsWith("/state")) {
-      return this.handleGetState(userId);
-    }
-
-    if (request.method === "POST" && url.pathname.endsWith("/heartbeat")) {
-      const body = (await request.json()) as { game_id?: string };
-      if (!body.game_id || typeof body.game_id !== "string") {
-        return Response.json({ error: "game_id required" }, { status: 400 });
-      }
-      return this.handleHeartbeat(userId, body.game_id);
-    }
-
-    if (request.method === "POST" && url.pathname.endsWith("/stop")) {
-      return this.handleStop(userId);
-    }
-
-    return new Response("Not found", { status: 404 });
-  }
-
-  private async handleGetState(userId: string): Promise<Response> {
-    const raw = await this.ctx.storage.get<SessionBlob>("session");
+/**
+ * One instance per user (`idFromName(userId)`). Tracks the current presence
+ * session, keyed by normalized game URL, and emits start/stop events to the
+ * `presence-events` queue, which materializes `presence_current` in D1.
+ * A session ends on `stop()`, on a heartbeat for a different URL, or when no
+ * heartbeat arrives for SESSION_EXPIRY_MS (alarm).
+ */
+export class UserPresenceDO extends DurableObject<Env> {
+  async heartbeat(userId: string, game: PresenceGame): Promise<{ session_id: string; is_new_session: boolean }> {
     const now = Date.now();
-    const exp = this.sessionExpiryMs();
-    if (!raw || now - raw.last_seen_at > exp) {
-      return Response.json({ active: false });
-    }
-    return Response.json({
-      active: true,
-      session_id: raw.session_id,
-      game_id: raw.game_id,
-      started_at: raw.started_at,
-      last_seen_at: raw.last_seen_at,
-      user_id: userId,
-    });
-  }
+    const prev = await this.ctx.storage.get<Partial<SessionBlob>>("session");
+    const expired = !prev || !prev.last_seen_at || now - prev.last_seen_at > SESSION_EXPIRY_MS;
+    // v1 blobs have no `url`, so they always start a new session.
+    const switched = !!prev && prev.url !== game.url;
+    const isNew = expired || switched || !prev?.session_id || !prev.started_at;
 
-  private async handleHeartbeat(userId: string, gameId: string): Promise<Response> {
-    const now = Date.now();
-    const exp = this.sessionExpiryMs();
-    const prev = await this.ctx.storage.get<SessionBlob>("session");
-    const expired = !prev || now - prev.last_seen_at > exp;
-    const gameSwitch = !!(prev && prev.game_id !== gameId);
-    const isNew = !prev || expired || gameSwitch;
-
-    const session_id = isNew ? crypto.randomUUID() : prev!.session_id;
-    const started_at = isNew ? now : prev!.started_at;
-
-    const next: SessionBlob = {
-      session_id,
-      game_id: gameId,
-      started_at,
-      last_seen_at: now,
-      user_id: userId,
-    };
-    await this.ctx.storage.put("session", next);
-    await this.ctx.storage.setAlarm(now + exp);
-
-    if (isNew) {
-      const msg: PresenceQueueMessage = {
-        kind: "session_started",
-        user_id: userId,
-        session_id,
-        game_id: gameId,
-        started_at,
-        emitted_at: now,
-      };
-      await this.env.PRESENCE_QUEUE.send(msg);
-    }
-
-    return Response.json({ ok: true, is_new_session: isNew });
-  }
-
-  private async handleStop(userId: string): Promise<Response> {
-    const prev = await this.ctx.storage.get<SessionBlob>("session");
-    await this.ctx.storage.delete("session");
-    await this.ctx.storage.deleteAlarm();
-    if (prev) {
-      const msg: PresenceQueueMessage = {
+    if (isNew && prev?.session_id && !expired) {
+      // Close the previous session explicitly so presence_current never shows two games.
+      await this.emit({
         kind: "session_stopped",
         user_id: userId,
         session_id: prev.session_id,
-        game_id: prev.game_id,
-        started_at: prev.started_at,
-        emitted_at: Date.now(),
-      };
-      await this.env.PRESENCE_QUEUE.send(msg);
+        started_at: prev.started_at ?? now,
+        emitted_at: now,
+      });
     }
-    return Response.json({ ok: true });
+
+    const detailsChanged = !isNew && (prev?.title !== game.title || prev?.join_url !== game.join_url);
+    const refreshDue = !isNew && now - (prev?.last_emitted_at ?? 0) >= SESSION_REFRESH_MS;
+    const shouldEmit = isNew || detailsChanged || refreshDue;
+
+    const next: SessionBlob = {
+      session_id: isNew ? crypto.randomUUID() : prev!.session_id!,
+      started_at: isNew ? now : prev!.started_at!,
+      last_seen_at: now,
+      user_id: userId,
+      url: game.url,
+      title: game.title,
+      join_url: game.join_url,
+      last_emitted_at: shouldEmit ? now : (prev?.last_emitted_at ?? now),
+    };
+    await this.ctx.storage.put("session", next);
+    await this.ctx.storage.setAlarm(now + SESSION_EXPIRY_MS);
+
+    if (shouldEmit) {
+      await this.emit({
+        kind: "session_started",
+        user_id: userId,
+        session_id: next.session_id,
+        url: next.url,
+        title: next.title,
+        join_url: next.join_url,
+        started_at: next.started_at,
+        emitted_at: now,
+      });
+    }
+    return { session_id: next.session_id, is_new_session: isNew };
+  }
+
+  async stop(userId: string): Promise<void> {
+    const prev = await this.ctx.storage.get<Partial<SessionBlob>>("session");
+    await this.ctx.storage.delete("session");
+    await this.ctx.storage.deleteAlarm();
+    if (prev?.session_id) {
+      await this.emit({
+        kind: "session_stopped",
+        user_id: userId,
+        session_id: prev.session_id,
+        started_at: prev.started_at ?? Date.now(),
+        emitted_at: Date.now(),
+      });
+    }
   }
 
   async alarm(): Promise<void> {
-    const prev = await this.ctx.storage.get<SessionBlob>("session");
-    if (!prev) return;
+    const prev = await this.ctx.storage.get<Partial<SessionBlob>>("session");
+    if (!prev?.session_id || !prev.user_id) return;
 
-    const expired = Date.now() - prev.last_seen_at > this.sessionExpiryMs();
-    if (!expired) {
-      await this.ctx.storage.setAlarm(prev.last_seen_at + this.sessionExpiryMs());
+    const lastSeen = prev.last_seen_at ?? 0;
+    if (Date.now() - lastSeen <= SESSION_EXPIRY_MS) {
+      await this.ctx.storage.setAlarm(lastSeen + SESSION_EXPIRY_MS);
       return;
     }
 
     await this.ctx.storage.delete("session");
-    const msg: PresenceQueueMessage = {
+    await this.emit({
       kind: "session_stopped",
       user_id: prev.user_id,
       session_id: prev.session_id,
-      game_id: prev.game_id,
-      started_at: prev.started_at,
+      started_at: prev.started_at ?? Date.now(),
       emitted_at: Date.now(),
-    };
-    await this.env.PRESENCE_QUEUE.send(msg);
+    });
+  }
+
+  private async emit(message: PresenceQueueMessage): Promise<void> {
+    await this.env.PRESENCE_QUEUE.send(message);
   }
 }

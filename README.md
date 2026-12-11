@@ -1,11 +1,17 @@
 # Jamful
 
-Jamful is a browser extension and website for seeing when people are playing
-supported Vibe Jam web games.
+Jamful is a browser extension for saving and organizing the web games you play
+and seeing what your friends are playing. It works on any web game, and no
+account is needed to start: likes, covers, tags and play time stay in the
+browser. An account is created only when you first use a friends feature.
+
+See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
 
 ## Apps
 
-- `apps/website`: TanStack Start marketing/legal site at `jamful.localhost`.
+- `apps/website`: TanStack Start marketing/legal site and friend invite pages
+  (`/add/$code`) at `jamful.localhost`. See `apps/website/README.md` for its
+  environment variables.
 - `apps/extension`: WXT Chrome extension.
 - `apps/worker`: Cloudflare Worker API.
 
@@ -25,7 +31,10 @@ The website dev script uses Portless, so the local site is available at
 ## Shared Data
 
 - Product copy and metadata live in `packages/shared/src/index.ts`.
-- The canonical supported game list is `data/games.json`.
+- The v2 API contract (shared by the worker, extension and website) lives in
+  `packages/shared/src/social.ts`.
+- `data/games.json` is the bundled game registry. Jamful works on any web game;
+  the registry supplies names and icons for known games and a Discover list.
 - After editing `data/games.json`, run:
 
 ```bash

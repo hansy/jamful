@@ -1,20 +1,5 @@
 const SIZES = [16, 24, 32, 48] as const;
 
-type ToolbarVariant = "signed-out" | "online" | "broadcasting";
-
-type ToolbarPalette = {
-  frame: string;
-  frameFill: string;
-  lid: string;
-  lidHighlight: string;
-  jarFill: string;
-  jarOutline: string;
-  number: string;
-  numberStroke: string;
-  glow: string;
-  glowEdge: string;
-};
-
 type RoundedBox = {
   x: number;
   y: number;
@@ -23,44 +8,17 @@ type RoundedBox = {
   r: number;
 };
 
-const PALETTES: Record<ToolbarVariant, ToolbarPalette> = {
-  "signed-out": {
-    frame: "rgba(0, 0, 0, 0)",
-    frameFill: "rgba(0, 0, 0, 0)",
-    lid: "#a1a1aa",
-    lidHighlight: "rgba(255, 255, 255, 0.32)",
-    jarFill: "#fafafa",
-    jarOutline: "#71717a",
-    number: "#52525b",
-    numberStroke: "#fafafa",
-    glow: "rgba(0, 0, 0, 0)",
-    glowEdge: "rgba(0, 0, 0, 0)",
-  },
-  online: {
-    frame: "rgba(0, 0, 0, 0)",
-    frameFill: "rgba(0, 0, 0, 0)",
-    lid: "#f59e0b",
-    lidHighlight: "rgba(255, 251, 235, 0.54)",
-    jarFill: "#fffdf8",
-    jarOutline: "#c2410c",
-    number: "#be123c",
-    numberStroke: "#fff7ed",
-    glow: "rgba(0, 0, 0, 0)",
-    glowEdge: "rgba(0, 0, 0, 0)",
-  },
-  broadcasting: {
-    frame: "rgba(0, 0, 0, 0)",
-    frameFill: "#be123c",
-    lid: "#f59e0b",
-    lidHighlight: "rgba(255, 251, 235, 0.54)",
-    jarFill: "rgba(0, 0, 0, 0)",
-    jarOutline: "#fff7ed",
-    number: "#fff7ed",
-    numberStroke: "rgba(255, 247, 237, 0.18)",
-    glow: "rgba(0, 0, 0, 0)",
-    glowEdge: "rgba(0, 0, 0, 0)",
-  },
-};
+/**
+ * How the button looks on one tab:
+ * - `plain`: grey, everywhere else
+ * - `liked`: amber, on a liked game you allowed while you are visible
+ */
+export type TabLook = "plain" | "liked";
+
+const TILE: Record<TabLook, string> = { plain: "#9aa0a6", liked: "#f5a524" };
+const INK: Record<TabLook, string> = { plain: "#24262a", liked: "#1a1205" };
+const BADGE_BG = "#be123c";
+const BADGE_TEXT = "#ffffff";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -97,167 +55,138 @@ function fillRoundedRect(
   ctx.fill();
 }
 
-function strokeRoundedRect(
-  ctx: OffscreenCanvasRenderingContext2D,
-  box: RoundedBox,
-): void {
-  roundedRectPath(ctx, box);
-  ctx.stroke();
+/** Friends playing now, as badge text. Nothing at zero. */
+function badgeText(count: number | null): string {
+  if (count === null || count <= 0) return "";
+  return count <= 9 ? String(count) : "9+";
 }
 
-function iconCountText(size: number, count: number): string {
-  if (count < 0) return "";
-  if (count <= 9) return String(count);
-  return size <= 16 ? "9+" : "9+";
-}
-
-function titleForPresentation(p: ToolbarPresentation): string {
-  if (p.onlineCount === null) {
-    return "Jamful: sign in to see who's online";
-  }
-  const noun = p.onlineCount === 1 ? "friend" : "friends";
-  if (p.broadcasting) {
-    return `Jamful: broadcasting, ${p.onlineCount} ${noun} online`;
-  }
-  return `Jamful: ${p.onlineCount} ${noun} online`;
-}
-
-function drawCount(
-  ctx: OffscreenCanvasRenderingContext2D,
-  size: number,
-  text: string,
-  palette: ToolbarPalette,
-  body: RoundedBox,
-): void {
-  const fontSize =
-    text.length >= 3 ? size * 0.21 : text.length === 2 ? size * 0.31 : size * 0.5;
-  const y = body.y + body.h * 0.49;
-
+/** Small dot in the top-right corner: there are incoming friend requests. */
+function drawPendingDot(ctx: OffscreenCanvasRenderingContext2D, size: number): void {
+  const r = Math.max(2.5, size * 0.17);
+  const cx = size - r - size * 0.02;
+  const cy = r + size * 0.02;
   ctx.save();
-  ctx.font = `900 ${fontSize}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.miterLimit = 2;
-  if (palette.numberStroke !== "rgba(0, 0, 0, 0)") {
-    ctx.lineWidth = Math.max(1.1, size * 0.1);
-    ctx.strokeStyle = palette.numberStroke;
-    ctx.strokeText(text, size / 2, y);
-  }
-  ctx.fillStyle = palette.number;
-  ctx.fillText(text, size / 2, y);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + Math.max(1, size * 0.05), 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#2563eb";
+  ctx.fill();
   ctx.restore();
 }
 
-function drawJarImageData(size: number, p: ToolbarPresentation): ImageData {
+/** Same geometry as `public/icon/jamful.svg`, on a 64-unit grid. */
+function drawIconImageData(size: number, look: TabLook, pending: boolean): ImageData {
   const canvas = new OffscreenCanvas(size, size);
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     return new ImageData(size, size);
   }
+  const u = size / 64;
+  const tile = TILE[look];
+  const ink = INK[look];
 
-  const variant: ToolbarVariant =
-    p.onlineCount === null ? "signed-out" : p.broadcasting ? "broadcasting" : "online";
-  const palette = PALETTES[variant];
-  const countText = p.onlineCount === null ? "" : iconCountText(size, p.onlineCount);
-
-  const frame: RoundedBox = {
-    x: size * 0.06,
-    y: size * 0.06,
-    w: size * 0.88,
-    h: size * 0.88,
-    r: size * 0.2,
-  };
-  const lid: RoundedBox = {
-    x: size * 0.24,
-    y: size * 0.135,
-    w: size * 0.52,
-    h: size * 0.085,
-    r: size * 0.04,
-  };
-  const body: RoundedBox = {
-    x: size * 0.13,
-    y: size * 0.235,
-    w: size * 0.74,
-    h: size * 0.6,
-    r: size * 0.16,
-  };
-
-  if (variant === "broadcasting") {
-    ctx.fillStyle = palette.frameFill;
-    fillRoundedRect(ctx, frame);
+  ctx.fillStyle = tile;
+  fillRoundedRect(ctx, { x: 0, y: 0, w: size, h: size, r: 16 * u });
+  ctx.fillStyle = ink;
+  fillRoundedRect(ctx, { x: 9 * u, y: 19 * u, w: 46 * u, h: 27 * u, r: 13.5 * u });
+  ctx.fillStyle = tile;
+  fillRoundedRect(ctx, { x: 17 * u, y: 30 * u, w: 13 * u, h: 5 * u, r: 1.5 * u });
+  fillRoundedRect(ctx, { x: 21 * u, y: 26 * u, w: 5 * u, h: 13 * u, r: 1.5 * u });
+  for (const [cx, cy] of [
+    [40, 29.5],
+    [46.5, 35.5],
+  ] as const) {
+    ctx.beginPath();
+    ctx.arc(cx * u, cy * u, 3 * u, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  if (palette.jarFill !== "rgba(0, 0, 0, 0)") {
-    ctx.fillStyle = palette.jarFill;
-    fillRoundedRect(ctx, body);
-  }
-
-  ctx.fillStyle = palette.lid;
-  fillRoundedRect(ctx, lid);
-  ctx.fillStyle = palette.lidHighlight;
-  fillRoundedRect(ctx, {
-    x: lid.x + size * 0.02,
-    y: lid.y + size * 0.012,
-    w: lid.w - size * 0.04,
-    h: lid.h * 0.22,
-    r: lid.r,
-  });
-
-  ctx.strokeStyle = palette.jarOutline;
-  ctx.lineWidth = Math.max(1.1, size * 0.075);
-  strokeRoundedRect(ctx, lid);
-  strokeRoundedRect(ctx, body);
-
-  ctx.save();
-  ctx.strokeStyle = variant === "broadcasting" ? "rgba(255, 255, 255, 0.26)" : "rgba(255, 255, 255, 0.4)";
-  ctx.lineWidth = Math.max(1, size * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(body.x + body.w * 0.22, body.y + body.h * 0.12);
-  ctx.quadraticCurveTo(
-    body.x + body.w * 0.12,
-    body.y + body.h * 0.28,
-    body.x + body.w * 0.17,
-    body.y + body.h * 0.48,
-  );
-  ctx.stroke();
-  ctx.restore();
-
-  if (countText) {
-    drawCount(ctx, size, countText, palette, body);
+  if (pending) {
+    drawPendingDot(ctx, size);
   }
 
   return ctx.getImageData(0, 0, size, size);
 }
 
 export type ToolbarPresentation = {
+  /** Friends playing now; null when there is no account (local-only mode). */
   onlineCount: number | null;
-  broadcasting: boolean;
+  /** Incoming friend requests (drawn as a dot). */
+  pendingRequests: number;
 };
 
-let lastRenderKey: string | null = null;
-let lastTitle: string | null = null;
+type IconSet = Record<string, ImageData>;
 
+/** One drawing per look, with and without the request dot. */
+const drawn = new Map<string, IconSet>();
+
+function iconSet(look: TabLook, pending: boolean): IconSet {
+  const key = `${look}|${pending}`;
+  let set = drawn.get(key);
+  if (!set) {
+    set = {};
+    for (const size of SIZES) set[String(size)] = drawIconImageData(size, look, pending);
+    drawn.set(key, set);
+  }
+  return set;
+}
+
+let lastRenderKey: string | null = null;
+/** What each tab's button was last painted as. Lost with the worker, then simply repainted. */
+const tabKeys = new Map<number, string>();
+
+/**
+ * Badge and the button every tab gets unless it shows a liked game. The hover
+ * text is the extension's name, except on a tab that is being broadcast.
+ */
 export async function applyToolbarPresentation(p: ToolbarPresentation): Promise<void> {
   try {
-    const renderKey = `${p.onlineCount === null ? "signed-out" : p.onlineCount}|${p.broadcasting ? "live" : "idle"}`;
+    const pending = p.pendingRequests > 0;
+    const renderKey = `${p.onlineCount === null ? "signed-out" : p.onlineCount}|${pending ? "pending" : "none"}`;
 
     if (lastRenderKey !== renderKey) {
       lastRenderKey = renderKey;
-      const imageData: Record<string, ImageData> = {};
-      for (const size of SIZES) {
-        imageData[String(size)] = drawJarImageData(size, p);
-      }
-      await browser.action.setIcon({ imageData });
-      await browser.action.setBadgeText({ text: "" });
-    }
-
-    const nextTitle = titleForPresentation(p);
-    if (lastTitle !== nextTitle) {
-      lastTitle = nextTitle;
-      await browser.action.setTitle({ title: nextTitle });
+      await browser.action.setIcon({ imageData: iconSet("plain", pending) });
+      // The count of friends playing rides on the browser's own badge.
+      await browser.action.setBadgeBackgroundColor({ color: BADGE_BG });
+      await browser.action.setBadgeTextColor?.({ color: BADGE_TEXT });
+      await browser.action.setBadgeText({ text: badgeText(p.onlineCount) });
     }
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * Paint one tab's button and its hover text: "Playing <game>" while that tab
+ * is broadcast, otherwise just the extension's name. Skipped when unchanged.
+ */
+export async function applyTabLook(
+  tabId: number,
+  look: TabLook,
+  pending: boolean,
+  playing: string | null,
+): Promise<void> {
+  const key = `${look}|${pending}|${playing ?? ""}`;
+  if (tabKeys.get(tabId) === key) return;
+  tabKeys.set(tabId, key);
+  try {
+    await browser.action.setIcon({ tabId, imageData: iconSet(look, pending) });
+    await browser.action.setTitle({
+      tabId,
+      title: playing ? `Playing ${playing}` : browser.runtime.getManifest().name,
+    });
+  } catch {
+    // The tab closed meanwhile.
+    tabKeys.delete(tabId);
+  }
+}
+
+/** The browser drops a tab's own button when it loads another page, so it must be painted again. */
+export function forgetTabLook(tabId: number): void {
+  tabKeys.delete(tabId);
 }

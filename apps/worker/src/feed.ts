@@ -1,32 +1,51 @@
-export type ActiveFeedRow = {
-  friend_user_id: string;
-  friend_name: string;
-  avatar_url: string;
+import type { FeedEntryV2, FeedGame, FeedResponse } from "@jamful/shared";
+import { pendingIncomingCount } from "./friends";
+import { matchRegistryGame } from "./games";
+import { PRESENCE_STALE_MS } from "./user-presence-do";
+import { previewColumns, toPreview, type PreviewRow } from "./users";
+
+type FeedRow = PreviewRow & {
   session_id: string;
-  game_id: string;
+  url: string;
+  title: string | null;
+  join_url: string | null;
   started_at: number;
 };
 
-export async function getActiveFeedRows(
-  db: D1Database,
-  ownerUserId: string,
-): Promise<ActiveFeedRow[]> {
+/** Registry name and icon (longest URL prefix), else the page title, else the hostname. */
+export function feedGame(url: string, title: string | null): FeedGame {
+  const game = matchRegistryGame(url);
+  if (game) return { url, name: game.name, icon_url: game.icon_url || null };
+  let hostname = url;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    // keep url
+  }
+  return { url, name: title || hostname, icon_url: null };
+}
+
+/** Friends currently playing. Friendships are mutual rows, so this is friends-only by construction. */
+export async function getFeed(db: D1Database, userId: string): Promise<FeedResponse> {
   const rows = await db
     .prepare(
-      `SELECT
-        p.user_id AS friend_user_id,
-        u.display_name AS friend_name,
-        u.avatar_url AS avatar_url,
-        p.session_id AS session_id,
-        p.game_id AS game_id,
-        p.started_at AS started_at
-      FROM jamful_follow_edges e
-      JOIN presence_current p ON p.user_id = e.followee_user_id
-      JOIN users u ON u.id = e.followee_user_id
-      WHERE e.follower_user_id = ?
+      `SELECT ${previewColumns("u")},
+        p.session_id AS session_id, p.url AS url, p.title AS title,
+        p.join_url AS join_url, p.started_at AS started_at
+      FROM friendships f
+      JOIN presence_current p ON p.user_id = f.friend_user_id
+      JOIN users u ON u.id = f.friend_user_id
+      WHERE f.user_id = ? AND p.last_seen_at > ?
       ORDER BY p.started_at DESC`,
     )
-    .bind(ownerUserId)
-    .all<ActiveFeedRow>();
-  return rows.results;
+    .bind(userId, Date.now() - PRESENCE_STALE_MS)
+    .all<FeedRow>();
+  const entries: FeedEntryV2[] = rows.results.map((row) => ({
+    friend: toPreview(row),
+    game: feedGame(row.url, row.title),
+    join_url: row.join_url || null,
+    session_id: row.session_id,
+    started_at: row.started_at,
+  }));
+  return { entries, pending_requests: await pendingIncomingCount(db, userId) };
 }

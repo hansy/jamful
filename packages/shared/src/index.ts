@@ -4,8 +4,9 @@ export const PRODUCT_METADATA = {
   shortName: "jamful",
   siteUrl: "https://jamful.social",
   description:
-    "See what games the people you follow are playing and jump in from your browser.",
-  chromeStoreSummary: "See when people you follow are playing supported web games.",
+    "Save and organize the web games you play, and see what your friends are playing. Works on any web game, no account needed to start.",
+  chromeStoreSummary:
+    "Save the web games you play and see what friends are playing. Works on any web game. No account needed to start.",
   chromeStoreUrl:
     "https://chromewebstore.google.com/detail/jamful/inokkjgpmlfdlojccnpcopcdfoghgffa",
   repositoryUrl: "https://github.com/hansy/jamful",
@@ -18,11 +19,11 @@ export const PRODUCT_METADATA = {
     category: "Social & Communication",
     language: "en-US",
     singlePurpose:
-      "Jamful shows when people you follow are playing supported Vibe Jam web games.",
+      "Jamful keeps a personal library of the web games you like and, if you add friends, shows which of those games your friends are playing.",
     permissions:
-      "Jamful uses read-only X sign-in to identify your account, extension storage to keep your session, and tab access only to detect supported game sites from the bundled allowlist.",
+      "activeTab reads the current page only when you click the Jamful button, so you can like it. Optional per-site access is requested only for the sites of games you like, to count play time and, if you share, show friends what you are playing. storage keeps your library and settings in your browser. alarms schedules presence updates and friend activity refreshes. identity opens the optional X sign-in window. Jamful does not request access to all sites, tabs, history or bookmarks.",
     privacy:
-      "Jamful does not track browsing history and does not broadcast every site you visit. The extension only recognizes websites in the bundled game allowlist.",
+      "Your likes, covers, tags and play time stay in your browser. An account is created only when you use friends features and stores a username, friendships, requests, blocks and invite codes; an optional keyed hash of your email (never the address) and optional X id, handle and avatar (no tokens). While you play a liked game with sharing on, its page origin, path and title are shared with mutual friends only.",
   },
 } as const;
 
@@ -33,21 +34,7 @@ export type Game = {
   icon_url: string;
 };
 
-export type AuthenticatedUser = {
-  id: string;
-  x_user_id: string;
-  x_username: string;
-  name: string;
-  avatar_url: string;
-};
-
-export type Session = {
-  session_id: string;
-  user_id: string;
-  game_id: string;
-  started_at: number;
-  last_seen_at: number;
-};
+/* ---- Legacy v1 shapes, still returned by the worker's v1 stubs (apps/worker/src/routes/v1.ts) ---- */
 
 export type FriendPreview = {
   name: string;
@@ -64,86 +51,6 @@ export type FeedEntry = {
   friend: FriendPreview;
   game: GamePreview;
   session_id: string;
-};
-
-export type MockCurrentUserPresence = {
-  user: FriendPreview;
-  game: GamePreview;
-};
-
-export const DEV_MOCK_FEED_ENTRIES: FeedEntry[] = [
-  {
-    friend: {
-      name: "@levelsio",
-      avatar_url: "/avatars/levelsio.jpg",
-    },
-    game: {
-      name: "Astropilot VR",
-      url: "https://astropilot.mikekasberg.com",
-      icon_url: "https://astropilot.mikekasberg.com/favicon.ico",
-    },
-    session_id: "mock-levelsio",
-  },
-  {
-    friend: {
-      name: "@marclou",
-      avatar_url: "/avatars/marclou.jpg",
-    },
-    game: {
-      name: "MoonCraft",
-      url: "https://mooncraft.ericcampbell.dev",
-      icon_url: "https://mooncraft.ericcampbell.dev/favicon.ico",
-    },
-    session_id: "mock-marclou",
-  },
-  {
-    friend: {
-      name: "@chongdashu",
-      avatar_url: "/avatars/chongdashu.jpg",
-    },
-    game: {
-      name: "Field of Command",
-      url: "https://play.fieldofcommand.com",
-      icon_url: "https://play.fieldofcommand.com/favicon.ico",
-    },
-    session_id: "mock-chongdashu",
-  },
-  {
-    friend: {
-      name: "@vincent31788",
-      avatar_url: "/avatars/vincent31788.jpg",
-    },
-    game: {
-      name: "bitwars",
-      url: "https://bitwars.io",
-      icon_url: "https://bitwars.io/favicon.ico",
-    },
-    session_id: "mock-vincent31788",
-  },
-];
-
-export const DEV_MOCK_CURRENT_USER_PRESENCE: MockCurrentUserPresence = {
-  user: {
-    name: "@laxbrownie",
-    avatar_url: "/avatars/laxbrownie.jpg",
-  },
-  game: {
-    name: "Tiny Hamlet",
-    url: "https://tinyhamlet.net",
-    icon_url: "",
-  },
-};
-
-export type DirectoryUser = {
-  id: string;
-  x_username: string;
-  name: string;
-  avatar_url: string;
-  is_following: boolean;
-};
-
-export type DirectoryUsersResponse = {
-  users: DirectoryUser[];
 };
 
 export type GraphSyncStatus =
@@ -173,3 +80,5 @@ export type GraphStatusResponse = {
   active_run: GraphSyncRunSummary | null;
   last_run: GraphSyncRunSummary | null;
 };
+
+export * from "./social";

@@ -1,6 +1,8 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { PRODUCT_METADATA } from '@jamful/shared'
 
+import { NotFoundPage } from '#/components/not-found-page'
+
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -115,6 +117,7 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: NotFoundPage,
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {

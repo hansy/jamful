@@ -28,63 +28,59 @@ function writeEnvValue(source: string, key: string, value: string): string {
   return `${source}${separator}${nextLine}\n`;
 }
 
+function removeEnvKey(source: string, key: string): string {
+  return source.replace(new RegExp(`^${key}=.*(?:\\r?\\n|$)`, "m"), "");
+}
+
 function ensureEnvFile(): void {
   if (existsSync(envPath)) return;
   copyFileSync(envExamplePath, envPath);
   log("Created .env.local from .env.example.");
 }
 
-function ensureGeneratedValue(
-  source: string,
-  key: string,
-  generate: () => string,
-  label: string,
-): { next: string; changed: boolean } {
-  const existing = readEnvValue(source, key);
-  if (existing && existing.length > 0) {
-    return { next: source, changed: false };
-  }
-
-  log(`Generated ${label} in .env.local.`);
-  return {
-    next: writeEnvValue(source, key, generate()),
-    changed: true,
-  };
-}
-
 ensureEnvFile();
 
 let envText = readFileSync(envPath, "utf8");
-let changed = false;
+const original = envText;
 
+// Secrets generated once and kept.
 for (const [key, generate, label] of [
-  [
-    "JWT_SECRET",
-    () => `dev-only-${randomBytes(32).toString("hex")}`,
-    "a local JWT secret",
-  ],
-  [
-    "X_REFRESH_TOKEN_ENC_KEY",
-    () => randomBytes(32).toString("base64"),
-    "a local refresh-token encryption key",
-  ],
-  ["X_REFRESH_TOKEN_ENC_KID", () => "v1", "a refresh-token key id"],
+  ["JWT_SECRET", () => `dev-only-${randomBytes(32).toString("hex")}`, "a local JWT secret"],
+  ["EMAIL_HASH_KEY", () => `dev-only-${randomBytes(32).toString("hex")}`, "a local email hash key"],
 ] as const) {
-  const result = ensureGeneratedValue(envText, key, generate, label);
-  envText = result.next;
-  changed = changed || result.changed;
+  const existing = readEnvValue(envText, key);
+  if (!existing) {
+    envText = writeEnvValue(envText, key, generate());
+    log(`Generated ${label} in .env.local.`);
+  }
 }
 
-if (changed) {
+// Dev-only flags. Only ever written to .env.local, never to wrangler.jsonc.
+// The worker additionally ignores them unless the request host is local.
+for (const [key, value] of [
+  ["EMAIL_DEV_OUTBOX", "1"],
+  ["ALLOW_INSECURE_GAME_URLS", "1"],
+  ["DEV_RELAX_RATE_LIMITS", "1"],
+  ["SITE_URL", "https://jamful.localhost"],
+] as const) {
+  if (readEnvValue(envText, key) === null) {
+    envText = writeEnvValue(envText, key, value);
+    log(`Set ${key}=${value} in .env.local.`);
+  }
+}
+
+// Social v2 removed refresh-token storage.
+for (const key of ["X_REFRESH_TOKEN_ENC_KEY", "X_REFRESH_TOKEN_ENC_KID"]) {
+  if (readEnvValue(envText, key) !== null) {
+    envText = removeEnvKey(envText, key);
+    log(`Removed obsolete ${key} from .env.local.`);
+  }
+}
+
+if (envText !== original) {
   writeFileSync(envPath, envText);
 }
 
-const clientId = readEnvValue(envText, "X_CLIENT_ID");
-if (!clientId) {
+if (!readEnvValue(envText, "X_CLIENT_ID")) {
   log("X_CLIENT_ID is empty. X sign-in will fail until you set it in .env.local.");
-}
-
-const clientSecret = readEnvValue(envText, "X_CLIENT_SECRET");
-if (!clientSecret) {
-  log("X_CLIENT_SECRET is empty. Set it if your X app requires a client secret.");
 }

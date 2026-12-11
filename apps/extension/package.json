@@ -1,6 +1,6 @@
 {
   "name": "jamful-extension",
-  "description": "See when people you follow are playing supported web games.",
+  "description": "Like the web games you play, and see what your friends are playing.",
   "private": true,
   "version": "0.1.2",
   "type": "module",
@@ -9,6 +9,8 @@
     "dev:firefox": "bun ../../scripts/build-registry.ts && wxt -b firefox",
     "build": "bun ../../scripts/build-registry.ts && wxt build",
     "build:firefox": "bun ../../scripts/build-registry.ts && wxt build -b firefox",
+    "build:e2e": "bun ../../scripts/build-registry.ts && WXT_E2E=1 wxt build --mode development",
+    "build:e2e:firefox": "bun ../../scripts/build-registry.ts && WXT_E2E=1 wxt build --mode development -b firefox",
     "build:safari": "bun ../../scripts/build-registry.ts && wxt build -b safari",
     "zip": "bun ../../scripts/build-registry.ts && wxt zip",
     "zip:firefox": "bun ../../scripts/build-registry.ts && wxt zip -b firefox",
@@ -16,10 +18,14 @@
     "prepare:wxt": "wxt prepare"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
     "@jamful/extension-api": "workspace:*",
+    "@jamful/extension-core": "workspace:*",
     "@jamful/shared": "workspace:*",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
+    "@radix-ui/react-popover": "^1.3.4",
     "@radix-ui/react-scroll-area": "^1.2.10",
     "@radix-ui/react-separator": "^1.1.8",
     "@radix-ui/react-slot": "^1.2.4",

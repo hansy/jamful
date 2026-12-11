@@ -1,8 +1,8 @@
 "use client";
 
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { PRODUCT_METADATA } from "@jamful/shared";
-import { ExternalLink, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { Badge } from "#/components/ui/badge";
 import { buttonVariants } from "#/components/ui/button";
@@ -18,30 +18,64 @@ import { cn } from "#/lib/utils";
 
 export const Route = createFileRoute("/")({ component: Home });
 
-const faqs = [
+const steps = [
   {
-    question: "What sign-in methods do you support?",
-    answer: <>Just X for now.</>,
+    title: "Like any web game",
+    body: "Click the Jamful button on any game page to save it to your library. No account needed.",
   },
   {
-    question: "After I sign in, do you show the people I already follow on X?",
+    title: "Keep your shelf organized",
+    body: "Search, sort, tag and pin your games. Jamful counts play time on your device.",
+  },
+  {
+    title: "Play with friends",
+    body: "Add friends by username or invite link, see what they are playing, and jump in.",
+  },
+];
+
+const faqs = [
+  {
+    question: "Do I need an account?",
     answer: (
       <>
-        No. Unfortunately the X API makes syncing your existing social graph
-        expensive (🙄), so for now, you have to manually find people who have
-        already installed the extension to see what games they are playing.
+        No. Liking games and your library work without one, and they stay in
+        your browser. Jamful creates an account only when you choose Get
+        started in the Friends view or accept an invite link, with a random
+        username. Verify an email address or link X if
+        you want to claim your own username.
       </>
     ),
   },
   {
-    question: "What games are supported?",
+    question: "What games work with Jamful?",
     answer: (
       <>
-        Only games submitted through{" "}
-        <a className="underline underline-offset-4" href="https://vibej.am">
-          Vibe Jam 2026
-        </a>
-        .
+        Any game that runs in a web page. If you can play it in a browser tab,
+        you can like it and add it to your library.
+      </>
+    ),
+  },
+  {
+    question: "What do my friends see?",
+    answer: (
+      <>
+        Only your friends can see what you are playing, and only for games you
+        have liked with sharing turned on. You can turn sharing off per game or go
+        invisible at any time.
+      </>
+    ),
+  },
+  {
+    question: "Does Jamful track my browsing?",
+    answer: (
+      <>
+        No. Jamful only sees the page you are on when you click its toolbar
+        button, and only asks for access to the sites of games you like. Your likes, covers, tags
+        and play time never leave your browser. Read the{" "}
+        <Link className="underline underline-offset-4" to="/privacy">
+          privacy policy
+        </Link>{" "}
+        for the details.
       </>
     ),
   },
@@ -50,9 +84,9 @@ const faqs = [
     answer: (
       <a
         className="underline underline-offset-4"
-        href="mailto:feedback@jamful.social"
+        href={`mailto:${PRODUCT_METADATA.feedbackEmail}`}
       >
-        feedback@jamful.social
+        {PRODUCT_METADATA.feedbackEmail}
       </a>
     ),
   },
@@ -77,14 +111,15 @@ function Home() {
 
       <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-6 py-12 lg:grid-cols-[1fr_520px] lg:py-20">
         <div className="flex flex-col items-start gap-6">
-          <Badge variant="secondary">Made for Vibe Jam 2026</Badge>
+          <Badge variant="secondary">Works on any web game</Badge>
           <div className="flex flex-col gap-4">
             <h1 className="max-w-2xl text-5xl font-semibold tracking-tight text-balance md:text-6xl">
-              See what games the people you follow are playing.
+              Save the web games you play. See what friends are playing.
             </h1>
             <p className="max-w-xl text-lg text-muted-foreground text-pretty">
-              Jamful turns your browser into a game activity feed, so you can
-              jump into the games the people you follow are playing.
+              Jamful is a browser extension that keeps a shelf of the web games
+              you love and shows you when friends are playing, so you can jump
+              in. No account needed to start.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -99,10 +134,9 @@ function Home() {
             </a>
             <a
               className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-              href="https://vibej.am"
+              href="#how-it-works"
             >
-              Vibe Jam 2026
-              <ExternalLink data-icon="inline-end" />
+              How it works
             </a>
           </div>
         </div>
@@ -110,10 +144,35 @@ function Home() {
         <div id="extension" className="relative">
           <img
             src={PRODUCT_METADATA.extensionPreviewPath}
-            alt="Jamful browser extension preview showing four active game sessions"
+            alt="Jamful browser extension preview showing friends playing web games"
             className="w-full rounded-3xl border border-border bg-muted/30 shadow-2xl"
           />
         </div>
+      </section>
+
+      <section
+        id="how-it-works"
+        className="mx-auto w-full max-w-6xl scroll-mt-8 px-6 py-16"
+      >
+        <h2 className="mb-10 text-center text-4xl font-semibold tracking-tight md:text-5xl">
+          How it works
+        </h2>
+        <ol className="grid gap-4 md:grid-cols-3">
+          {steps.map((step, index) => (
+            <li
+              key={step.title}
+              className="flex flex-col gap-3 rounded-3xl border border-border bg-muted/30 p-6"
+            >
+              <span className="text-sm font-medium text-muted-foreground">
+                {index + 1}
+              </span>
+              <h3 className="text-xl font-semibold tracking-tight">
+                {step.title}
+              </h3>
+              <p className="leading-7 text-muted-foreground">{step.body}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section className="mx-auto w-full max-w-4xl px-6 py-16">

@@ -1,0 +1,76 @@
+import { MAX_FEEDBACK_PER_HOUR, MAX_FRIEND_REQUESTS_PER_HOUR } from "@jamful/shared";
+import { ApiError, devFlag, optionalVar } from "./http";
+
+const HOUR = 60 * 60 * 1000;
+
+export type RateLimitRule = { limit: number; windowMs: number };
+
+/** Fixed-window limits, counted in the D1 `rate_limits` table. */
+export const RATE_LIMITS = {
+  anonymousPerIp: { limit: 30, windowMs: HOUR },
+  usernameCheckPerUser: { limit: 120, windowMs: HOUR },
+  usernameChangePerUser: { limit: 10, windowMs: HOUR },
+  friendRequestsPerUser: { limit: MAX_FRIEND_REQUESTS_PER_HOUR, windowMs: HOUR },
+  emailSendPerEmail: { limit: 5, windowMs: HOUR },
+  emailSendPerIp: { limit: 20, windowMs: HOUR },
+  emailVerifyPerIp: { limit: 60, windowMs: HOUR },
+  invitePreviewPerIp: { limit: 300, windowMs: HOUR },
+  xTokenPerIp: { limit: 30, windowMs: HOUR },
+  feedbackPerUser: { limit: MAX_FEEDBACK_PER_HOUR, windowMs: HOUR },
+} satisfies Record<string, RateLimitRule>;
+
+export type RateLimitName = keyof typeof RATE_LIMITS;
+
+/**
+ * Subjects (IP addresses, user ids, email hashes) are stored only as a keyed
+ * HMAC, so the table never holds a raw IP. Rows are pruned after two days.
+ */
+async function subjectKey(env: Env, subject: string): Promise<string> {
+  const secret = optionalVar(env, "JWT_SECRET") ?? "jamful-rate-limit";
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`rate-limit:${secret}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(subject));
+  return [...new Uint8Array(mac).slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Counts one hit for `name:subject` and throws `rate_limited` past the limit.
+ * With DEV_RELAX_RATE_LIMITS=1 on a local host, limits are 100x higher.
+ */
+export async function enforceRateLimit(
+  env: Env,
+  request: Request,
+  name: RateLimitName,
+  subject: string,
+): Promise<void> {
+  const rule = RATE_LIMITS[name];
+  const limit = devFlag(env, request, "DEV_RELAX_RATE_LIMITS") ? rule.limit * 100 : rule.limit;
+  const now = Date.now();
+  const windowStart = Math.floor(now / rule.windowMs) * rule.windowMs;
+  const row = await env.JAMFUL_D1.prepare(
+    `INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)
+    ON CONFLICT(key) DO UPDATE SET
+      count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
+      window_start = excluded.window_start
+    RETURNING count`,
+  )
+    .bind(`${name}:${await subjectKey(env, subject)}`, windowStart)
+    .first<{ count: number }>();
+
+  // Opportunistic cleanup of stale windows, about 1 request in 100.
+  if (Math.random() < 0.01) {
+    await env.JAMFUL_D1.prepare(`DELETE FROM rate_limits WHERE window_start < ?`)
+      .bind(now - 2 * 24 * HOUR)
+      .run();
+  }
+
+  if ((row?.count ?? 0) > limit) {
+    const retryAfterSec = Math.max(1, Math.ceil((windowStart + rule.windowMs - now) / 1000));
+    throw new ApiError("rate_limited", undefined, { "Retry-After": String(retryAfterSec) });
+  }
+}

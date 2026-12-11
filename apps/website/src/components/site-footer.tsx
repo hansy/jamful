@@ -20,12 +20,12 @@ export function SiteFooter({ maxWidth = "max-w-6xl" }: { maxWidth?: string }) {
   return (
     <footer
       className={cn(
-        "mx-auto flex w-full items-center justify-between gap-6 px-6 py-8 text-sm text-muted-foreground",
+        "mx-auto flex w-full flex-col-reverse items-start gap-2 px-6 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:gap-6",
         maxWidth,
       )}
     >
-      <p>© {new Date().getFullYear()} jamful</p>
-      <div className="flex items-center gap-2">
+      <p className="whitespace-nowrap">© {new Date().getFullYear()} jamful</p>
+      <div className="-ml-2.5 flex flex-wrap items-center gap-x-2 sm:ml-0">
         <Link className={cn(buttonVariants({ variant: "ghost" }))} to="/privacy">
           Privacy Policy
         </Link>

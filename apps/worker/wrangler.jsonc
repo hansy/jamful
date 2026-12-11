@@ -4,6 +4,14 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Production values. Local dev overrides SITE_URL (and sets the dev-only
+  // EMAIL_DEV_OUTBOX / ALLOW_INSECURE_GAME_URLS / DEV_RELAX_RATE_LIMITS flags)
+  // in .env.local, written by scripts/dev-setup.ts. Never add dev flags here.
+  "vars": {
+    "SITE_URL": "https://jamful.social",
+    "EMAIL_FROM_ADDRESS": "no-reply@jamful.social",
+  },
+  // Secrets (wrangler secret put): JWT_SECRET, EMAIL_HASH_KEY, X_CLIENT_ID, X_CLIENT_SECRET.
   "d1_databases": [
     {
       "binding": "JAMFUL_D1",
@@ -11,21 +19,20 @@
       "database_id": "d20b2cd8-03f7-4c5e-8bb2-641575f9ea34",
     },
   ],
+  // Cloudflare Email Service. The sender domain jamful.social must be onboarded
+  // (wrangler email sending enable jamful.social) before codes can be delivered.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["no-reply@jamful.social"],
+    },
+  ],
   "queues": {
-    "producers": [
-      { "binding": "PRESENCE_QUEUE", "queue": "presence-events" },
-      { "binding": "GRAPH_SYNC_QUEUE", "queue": "graph-sync" },
-    ],
+    "producers": [{ "binding": "PRESENCE_QUEUE", "queue": "presence-events" }],
     "consumers": [
       {
         "queue": "presence-events",
         "max_batch_size": 20,
-        "max_batch_timeout": 2,
-        "max_retries": 5,
-      },
-      {
-        "queue": "graph-sync",
-        "max_batch_size": 1,
         "max_batch_timeout": 2,
         "max_retries": 5,
       },
@@ -40,6 +47,15 @@
       "new_sqlite_classes": ["UserPresenceDO"],
     },
   ],
+  // `wrangler dev` otherwise rewrites request.url to the route host
+  // (api.jamful.social). A *.localhost upstream lets the worker recognize
+  // local requests, which gates the dev-only flags (see devFlag in src/http.ts).
+  // Not plain "localhost": wrangler rewrites that string inside response
+  // headers, which would corrupt CORS for https://jamful.localhost.
+  "dev": {
+    "host": "api.jamful.localhost",
+    "upstream_protocol": "http",
+  },
   "routes": [
     {
       "pattern": "api.jamful.social",

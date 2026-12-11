@@ -1,0 +1,44 @@
+import type { SessionResponse } from "@jamful/shared";
+import { signAccessToken, verifyAccessToken } from "./auth-jwt";
+import { ApiError, requireVar } from "./http";
+import type { JWTPayload } from "./types";
+import { getUserById, toMe, type UserRow } from "./users";
+
+export function bearerToken(request: Request): string | null {
+  const header = request.headers.get("Authorization");
+  if (!header?.startsWith("Bearer ")) return null;
+  return header.slice(7).trim() || null;
+}
+
+/** Verifies the JWT only (no DB lookup). Used by the v1 stubs. */
+export async function verifyRequestToken(request: Request, env: Env): Promise<JWTPayload | null> {
+  const token = bearerToken(request);
+  if (!token) return null;
+  return verifyAccessToken(token, requireVar(env, "JWT_SECRET"));
+}
+
+/** Resolves the signed-in user, or null when there is no valid token for an existing user. */
+export async function optionalUser(request: Request, env: Env): Promise<UserRow | null> {
+  const payload = await verifyRequestToken(request, env);
+  if (!payload) return null;
+  return getUserById(env.JAMFUL_D1, payload.sub);
+}
+
+/** Resolves the signed-in user or throws `unauthorized`. Deleted users are rejected. */
+export async function requireUser(request: Request, env: Env): Promise<UserRow> {
+  const user = await optionalUser(request, env);
+  if (!user) throw new ApiError("unauthorized");
+  return user;
+}
+
+export async function issueAccessToken(env: Env, userId: string): Promise<string> {
+  return signAccessToken({ sub: userId }, requireVar(env, "JWT_SECRET"));
+}
+
+export async function sessionResponse(env: Env, user: UserRow): Promise<SessionResponse> {
+  return {
+    access_token: await issueAccessToken(env, user.id),
+    token_type: "Bearer",
+    user: toMe(user),
+  };
+}

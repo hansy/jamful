@@ -9,17 +9,11 @@ export const X_TOKEN_URL = "https://api.x.com/2/oauth2/token";
 export const X_API_BASES = ["https://api.x.com/2"] as const;
 
 /**
- * OAuth 2.0 scope strings from X (e.g. `follows.read`, not `account.follows.*`).
- * `GET /2/users/me` OpenAPI lists `OAuth2UserToken` with **both** `tweet.read` and `users.read`.
- * @see https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code
+ * Minimal scopes: `GET /2/users/me` requires both `tweet.read` and `users.read`.
+ * No `follows.read` (no graph import) and no `offline.access` (no refresh tokens).
  * @see https://docs.x.com/x-api/users/user-lookup-me (operation security)
  */
-export const X_SCOPES = [
-  "tweet.read",
-  "users.read",
-  "follows.read",
-  "offline.access",
-].join(" ");
+export const X_SCOPES = ["users.read", "tweet.read"].join(" ");
 
 const X_API_HEADERS = {
   /** X recommends identifying the client; some 403s occur without a UA. */
@@ -30,11 +24,7 @@ async function requestXToken(
   clientId: string,
   clientSecret: string | undefined,
   body: URLSearchParams,
-): Promise<{
-  access_token: string;
-  refresh_token?: string;
-  scope?: string;
-}> {
+): Promise<{ access_token: string }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/x-www-form-urlencoded",
   };
@@ -51,28 +41,48 @@ async function requestXToken(
   if (!res.ok) {
     throw new Error(text || String(res.status));
   }
-  const json = JSON.parse(text) as {
-    access_token?: string;
-    refresh_token?: string;
-    scope?: string;
-  };
+  // Only the short-lived access token is read. Refresh tokens are never requested or kept.
+  const json = JSON.parse(text) as { access_token?: string };
   if (!json.access_token) {
-    throw new Error(text || "missing access_token");
+    throw new Error("missing access_token");
   }
-  return {
-    access_token: json.access_token,
-    refresh_token: json.refresh_token,
-    scope: json.scope,
-  };
+  return { access_token: json.access_token };
 }
 
+/**
+ * Redirect hosts produced by `identity.getRedirectURL()`:
+ * - Chromium (Chrome, Edge): `https://<extension id>.chromiumapp.org/`. Extension ids are
+ *   32 characters in `a-p`.
+ * - Firefox: `https://<sha1(extension id) as 40 hex chars>.extensions.allizom.org/`.
+ *   The host is built in toolkit/components/extensions/child/ext-identity.js from the
+ *   `extensions.webextensions.identity.redirectDomain` pref (`extensions.allizom.org`).
+ *   See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/identity#getting_the_redirect_url
+ * Firefox's optional loopback form (`http://127.0.0.1/mozoauth2/...`) is not accepted.
+ */
+const EXTENSION_REDIRECT_HOSTS = [
+  /^[a-p]{32}\.chromiumapp\.org$/,
+  /^[0-9a-f]{40}\.extensions\.allizom\.org$/,
+] as const;
+
+/**
+ * True only for an https extension redirect URL on one of the hosts above, with no
+ * credentials, no explicit port, no query and no fragment. Any path is allowed
+ * (`getRedirectURL(path)`), since the host itself can only be served to the extension.
+ */
 export function isAllowedExtensionRedirectUri(redirectUri: string): boolean {
+  if (typeof redirectUri !== "string" || redirectUri.length > 1024) return false;
+  let u: URL;
   try {
-    const u = new URL(redirectUri);
-    return u.protocol === "https:" && u.hostname.endsWith(".chromiumapp.org");
+    u = new URL(redirectUri);
   } catch {
     return false;
   }
+  if (u.protocol !== "https:") return false;
+  if (u.username || u.password || u.port) return false;
+  if (u.search || u.hash || redirectUri.includes("#") || redirectUri.includes("?")) return false;
+  // Reject backslashes and other characters the URL parser would silently normalize.
+  if (/[\\\s]/.test(redirectUri)) return false;
+  return EXTENSION_REDIRECT_HOSTS.some((pattern) => pattern.test(u.hostname));
 }
 
 export function buildXAuthorizationUrl(opts: {
@@ -101,12 +111,7 @@ export async function exchangeXAuthorizationCode(
   clientId: string,
   clientSecret: string | undefined,
   input: { code: string; codeVerifier: string; redirectUri: string },
-): Promise<{
-  access_token: string;
-  refresh_token?: string;
-  /** Space-separated scopes X granted (if returned). */
-  scope?: string;
-}> {
+): Promise<{ access_token: string }> {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code: input.code,
@@ -117,22 +122,6 @@ export async function exchangeXAuthorizationCode(
   return requestXToken(clientId, clientSecret, body);
 }
 
-export async function refreshXAccessToken(
-  clientId: string,
-  clientSecret: string | undefined,
-  refreshToken: string,
-): Promise<{
-  access_token: string;
-  refresh_token?: string;
-  scope?: string;
-}> {
-  const body = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: refreshToken,
-    client_id: clientId,
-  });
-  return requestXToken(clientId, clientSecret, body);
-}
 
 export type XUser = {
   id: string;
@@ -184,43 +173,3 @@ export async function fetchXMe(
   throw new Error(lastBody || "unknown");
 }
 
-/** Returns X user ids the user follows (best-effort pagination). */
-export async function fetchXFollowingUserIds(
-  accessToken: string,
-  xUserId: string,
-  xApiBase: string,
-  maxPages = Number.POSITIVE_INFINITY,
-): Promise<string[]> {
-  const ids: string[] = [];
-  let token: string | undefined;
-  let page = 0;
-  while (page < maxPages) {
-    page += 1;
-    const u = new URL(
-      `${xApiBase}/users/${encodeURIComponent(xUserId)}/following`,
-    );
-    u.searchParams.set("max_results", "1000");
-    u.searchParams.set("user.fields", "id");
-    if (token) u.searchParams.set("pagination_token", token);
-    const res = await fetch(u.href, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...X_API_HEADERS,
-      },
-    });
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || String(res.status));
-    }
-    const json = (await res.json()) as {
-      data?: Array<{ id: string }>;
-      meta?: { next_token?: string; result_count?: number };
-    };
-    for (const row of json.data ?? []) {
-      if (row.id) ids.push(row.id);
-    }
-    token = json.meta?.next_token;
-    if (!token) break;
-  }
-  return ids;
-}

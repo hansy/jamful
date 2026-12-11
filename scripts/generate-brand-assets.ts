@@ -25,23 +25,29 @@ function svgBody(svg: string) {
   return svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
 }
 
-function jarSvg(size = 128) {
+/** The Jamful mark (a controller on an amber tile). Kept under its old name for the callers below. */
+function jarSvg(size = 128, tile = "#f5a524", ink = "#1a1205") {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="${size}" height="${size}" fill="none">
-  <defs>
-    <linearGradient id="lid" x1="35" y1="17" x2="93" y2="31" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${amberLight}" />
-      <stop offset="1" stop-color="${amber}" />
-    </linearGradient>
-    <linearGradient id="glass" x1="29" y1="35" x2="103" y2="111" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#fffef9" />
-      <stop offset="1" stop-color="#fff7ed" />
-    </linearGradient>
-  </defs>
-  <rect x="31" y="17" width="66" height="13" rx="6.5" fill="url(#lid)" stroke="${orange}" stroke-width="6" />
-  <path d="M39 30H89C100 34 108 44 108 57V88C108 101 98 111 85 111H43C30 111 20 101 20 88V57C20 44 28 34 39 30Z" fill="url(#glass)" stroke="${orange}" stroke-width="6" />
-  <path d="M40 48C34 58 34 75 40 86" stroke="white" stroke-linecap="round" stroke-width="7" opacity=".55" />
-  <path d="M81 38C91 43 96 51 96 63" stroke="white" stroke-linecap="round" stroke-width="4" opacity=".28" />
+  <rect width="128" height="128" rx="32" fill="${tile}" />
+  <rect x="18" y="38" width="92" height="54" rx="27" fill="${ink}" />
+  <rect x="34" y="60" width="26" height="10" rx="3" fill="${tile}" />
+  <rect x="42" y="52" width="10" height="26" rx="3" fill="${tile}" />
+  <circle cx="80" cy="59" r="6" fill="${tile}" />
+  <circle cx="93" cy="71" r="6" fill="${tile}" />
 </svg>`;
+}
+
+/**
+ * The toolbar button before the extension has painted it: grey, as on any page
+ * that is not a liked game. Same colours as `plain` in apps/extension/lib/toolbar-icon.ts.
+ */
+async function writeIdleToolbarIcons(dir: string) {
+  for (const size of [16, 24, 32]) {
+    await sharp(Buffer.from(jarSvg(128, "#9aa0a6", "#24262a")))
+      .resize(size, size)
+      .png()
+      .toFile(join(dir, `idle-${size}.png`));
+  }
 }
 
 function toolbarCountIconSvg(count = 4) {
@@ -202,11 +208,12 @@ async function main() {
   );
 
   const jar = jarSvg();
-  await writeFile(join(extensionIconDir, "jar.svg"), jar, "utf-8");
+  await writeFile(join(extensionIconDir, "jamful.svg"), jar, "utf-8");
   await writeFile(join(websitePublic, "favicon.svg"), jar, "utf-8");
   for (const size of [16, 24, 32, 48, 96, 128]) {
     await svgToPng(jar, join(extensionIconDir, `${size}.png`), size, size);
   }
+  await writeIdleToolbarIcons(extensionIconDir);
   await svgToPng(jar, join(websitePublic, "favicon.png"), 128, 128);
   await svgToPng(jar, join(websitePublic, "apple-touch-icon.png"), 180, 180);
 
