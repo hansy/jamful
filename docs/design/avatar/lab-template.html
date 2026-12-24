@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Jamful · Fit lab</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #fff9ee;
+      color: #392939;
+      font: 16px/1.45 system-ui;
+    }
+    main {
+      max-width: 1160px;
+      margin: auto;
+      padding: 32px;
+    }
+    header,
+    .row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 24px;
+      justify-content: space-between;
+    }
+    a {
+      color: inherit;
+      font-weight: 700;
+    }
+    h1 {
+      font-size: 32px;
+      letter-spacing: -1.5px;
+      margin: 0;
+    }
+    article {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 22px;
+    }
+    section,
+    aside {
+      border: 2px solid;
+      border-radius: 22px;
+      background: #fffdf8;
+      overflow: hidden;
+      box-shadow: 0 4px #392939;
+    }
+    aside,
+    .tools {
+      padding: 20px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+      background: radial-gradient(#fff3d9, #ffc49f);
+    }
+    input,
+    button {
+      accent-color: #eb6246;
+      font: inherit;
+    }
+    input[type="number"],
+    button,
+    select {
+      font: inherit;
+      font-weight: 650;
+      border: 1.5px solid;
+      border-radius: 12px;
+      padding: 8px 12px;
+      background: #fffaf1;
+      color: inherit;
+      max-width: 100%;
+    }
+    input[type="number"] {
+      width: 100px;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover,
+    .primary {
+      background: #ff7958;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 80px;
+    }
+    p {
+      font-size: 14px;
+      margin: 10px 0;
+      color: #715d68;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 0 0 12px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #ddcfc4;
+      margin: 18px 0;
+    }
+    .tag {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #885143;
+    }
+    #results {
+      max-height: 180px;
+      overflow: auto;
+    }
+    #results button {
+      font-size: 13px;
+      width: 100%;
+      margin: 3px 0;
+      text-align: left;
+    }
+    .found {
+      color: #b73231;
+    }
+    #state {
+      font-weight: 750;
+    }
+    .tools .row + .row {
+      margin-top: 12px;
+    }
+    progress {
+      accent-color: #ff7958;
+      width: 100%;
+    }
+    label {
+      font-size: 14px;
+      font-weight: 650;
+    }
+    select {
+      font-size: 14px;
+    }
+    @media (max-width: 800px) {
+      main {
+        padding: 14px;
+      }
+      article {
+        grid-template-columns: 1fr;
+      }
+      aside,
+      .tools {
+        padding: 14px;
+      }
+      h1 {
+        font-size: 26px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Jamful <span style="color: #df573a">/</span> Fit lab</h1>
+      <a href="chunky.html">Avatar studio ↗</a>
+    </header>
+    <article>
+      <section>
+        <div id="view"></div>
+        <div class="tools">
+          <div class="row">
+            <button id="play">Pause</button
+            ><input aria-label="Pose" id="pose" type="range" min="0" max="16" value="0" /><label
+              id="frame"
+            ></label>
+          </div>
+          <div class="row">
+            <label><input id="wire" type="checkbox" /> Collision volumes</label
+            ><label><input id="hits" type="checkbox" checked /> Warnings</label
+            ><label><input id="low" type="checkbox" /> Squad detail</label>
+          </div>
+          <p>Drag the character to rotate. Scrub to replay a test pose.</p>
+        </div>
+      </section>
+      <aside>
+        <h2>Inspect an outfit</h2>
+        <div class="row">
+          <button id="prev" aria-label="Previous case">←</button
+          ><input id="seed" aria-label="Case" type="number" min="0" max="999999" value="0" /><button
+            id="next"
+            aria-label="Next case"
+          >
+            →</button
+          ><button id="pilot">Pilot</button>
+        </div>
+        <p id="outfit"></p>
+        <div id="state" role="status"></div>
+        <p id="info"></p>
+        <hr />
+        <h2>Check combinations</h2>
+        <div class="row">
+          <select id="count" aria-label="Outfit count">
+            <option>25</option>
+            <option>100</option>
+            <option>1000</option>
+            <option>2500</option></select
+          ><button class="primary" id="scan">Run sweep</button><button id="clear">Clear</button>
+        </div>
+        <p>
+          Each case checks 17 poses through one turn. Red marks possible overlap and orange marks a loose
+          attachment. Select a saved warning to replay it.
+        </p>
+        <progress max="1" value="0" id="progress"></progress>
+        <p id="report">No sweep running</p>
+        <div id="results"></div>
+        <hr />
+        <span class="tag">COVERAGE</span>
+        <p>
+          Handhelds against the body and wardrobe, beard against boots, grip and headwear contact. Boxes can
+          flag empty space around curved parts. Inspect the rendered pose before changing a fit.
+        </p>
+      </aside>
+    </article>
+  </main>
+  <script>
+    CODE;
+  </script>
+</html>

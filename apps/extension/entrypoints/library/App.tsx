@@ -1,7 +1,7 @@
 /** Your shelf: the games you liked, as a wall of covers. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchLike, sortLikes, type LikeRecord, type LikeSortKey } from "@jamful/extension-core";
-import { goNext, refreshMe, refreshSocial, restoreLike } from "../../lib/client";
+import { openAvatar, goNext, refreshMe, refreshSocial, restoreLike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { likesStore } from "../../lib/stores";
 import { userFriendlyError } from "../../lib/user-facing-errors";
@@ -96,7 +96,7 @@ export default function App() {
   return (
     <main className="mx-auto flex min-h-screen max-w-[1160px] flex-col gap-8 px-5 pt-6 pb-24" data-testid="library-root">
       <header className="flex flex-wrap items-center gap-3">
-        <Character me />
+        <button type="button" onClick={openAvatar} aria-label="Edit avatar" title="Edit avatar"><Character me /></button>
         <h1 className="mr-auto text-2xl font-bold">Your shelf</h1>
         {likes.length > 0 ? (
           <>

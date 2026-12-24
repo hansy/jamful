@@ -1,6 +1,8 @@
 /** You and everyone in the room. Press next and the ground slides away under you. */
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { RoomPerson } from "@jamful/shared";
+import { openAvatar } from "../../lib/client";
+import { PlayerAvatar } from "../player-avatar";
 import { Character } from "../character";
 import { crowdScale, ROW_HEIGHT, spotsFor, type Spot } from "./crowd-layout";
 import type { Talk } from "./use-talk";
@@ -67,7 +69,7 @@ type Props = {
 
 export const Stage = memo(function Stage({ url, others, you, friends, muted, talk, hops, away, arriving, onPerson }: Props) {
   const stage = useRef<HTMLDivElement>(null);
-  const me = useRef<HTMLSpanElement>(null);
+  const me = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = stage.current!;
@@ -181,9 +183,9 @@ export const Stage = memo(function Stage({ url, others, you, friends, muted, tal
         style={speakerX !== null && talk.speaker !== mine ? look(speakerX) : away ? look(70) : undefined}
       >
         <span className="grow-box">
-          <span ref={me} className="actor" data-me-actor role="img" aria-label="You">
-            <Character me />
-          </span>
+          <button type="button" ref={me} className="actor" data-me-actor aria-label="Edit avatar" title="Edit avatar" onClick={openAvatar}>
+            <PlayerAvatar moving />
+          </button>
         </span>
         {bubble(mine, 0)}
       </span>

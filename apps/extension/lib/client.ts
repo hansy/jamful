@@ -370,3 +370,7 @@ export function resetInvite(): Promise<InviteResponse> {
 export async function sendFeedback(url: string, text: string): Promise<void> {
   await callBackground("jamful:send-feedback", { url, text });
 }
+
+export async function openAvatar() {
+  await browser.tabs.create({ url: browser.runtime.getURL("/avatar.html" as never), active: true });
+}
