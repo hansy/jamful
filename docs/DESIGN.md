@@ -172,12 +172,18 @@ offers Follow or Add friend.
 
 ## Sign up
 
-Email, then a six-digit code, then a username.
+Google, X, or email with a six-digit code. Then a username. **The Google and X screens are proposed, not
+approved yet.**
+
+Google and X open in a tab of their own, because a popup closes as soon as it loses focus. The tab ends on
+a page saying it worked or didn't. Opening Jamful from there carries on, which works the same in every
+browser, Safari included.
 
 |   |   |   |
 | --- | --- | --- |
-| **Email**<br>![Sign up: Email](design/sign-up-1-email.webp) | **Wrong email**<br>![Sign up: Wrong email](design/sign-up-2-wrong-email.webp) | **Code**<br>![Sign up: Code](design/sign-up-3-code.webp) |
-| **Wrong code**<br>![Sign up: Wrong code](design/sign-up-4-wrong-code.webp) | **Username**<br>![Sign up: Username](design/sign-up-5-username.webp) | **Taken**<br>![Sign up: Taken](design/sign-up-6-taken.webp) |
+| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Back from Google or X**<br>![Sign up: Back from Google or X](design/sign-up-2-back-from-google-or-x.webp) | **Cancelled at Google or X**<br>![Sign up: Cancelled at Google or X](design/sign-up-3-cancelled-at-google-or-x.webp) |
+| **Wrong email**<br>![Sign up: Wrong email](design/sign-up-4-wrong-email.webp) | **Code**<br>![Sign up: Code](design/sign-up-5-code.webp) | **Wrong code**<br>![Sign up: Wrong code](design/sign-up-6-wrong-code.webp) |
+| **Username**<br>![Sign up: Username](design/sign-up-7-username.webp) | **Taken**<br>![Sign up: Taken](design/sign-up-8-taken.webp) |   |
 
 ## Settings
 

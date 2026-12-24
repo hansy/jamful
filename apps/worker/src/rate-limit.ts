@@ -1,5 +1,6 @@
 import {
   MAX_FEEDBACK_PER_HOUR,
+  MAX_FOLLOWS_PER_HOUR,
   MAX_FRIEND_REQUESTS_PER_HOUR,
   MAX_REPORTS_PER_HOUR,
   MAX_USAGE_REPORTS_PER_HOUR,
@@ -20,6 +21,9 @@ export const RATE_LIMITS = {
   emailSendPerIp: { limit: 20, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   invitePreviewPerIp: { limit: 300, windowMs: HOUR },
+  oauthPerIp: { limit: 60, windowMs: HOUR },
+  followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
+  savedWritesPerUser: { limit: 600, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
   feedbackPerUser: { limit: MAX_FEEDBACK_PER_HOUR, windowMs: HOUR },
   reportsPerUser: { limit: MAX_REPORTS_PER_HOUR, windowMs: HOUR },

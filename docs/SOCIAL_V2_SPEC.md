@@ -15,15 +15,17 @@ Jamful becomes useful to one person with no account, and social on top of that.
 
 Decisions already made by the product owner (do not relitigate):
 
-- No AT Protocol, no DIDs, no X follow-graph import, no Discord. Centralized backend.
+- No X follow-graph import, no Discord. AT Protocol was ruled out here at first and added on 2026-12-24:
+  see `docs/ATPROTO.md`.
 - The extension works immediately. A server account is created lazily at the first social action,
   with a generated username such as `swift-otter-482`.
-- A custom username requires a verified email **or** a linked X account.
+- A custom username requires a verified email, **or** a linked Google or X account.
 - Usernames are unique, with no numeric discriminator.
 - Anyone can send anyone a friend request by exact username. The recipient must accept.
 - "Join" is a plain link to the game URL for now, labeled **Play**. `join_url` exists in the
   contract but is always empty until a developer SDK exists.
-- Privacy first: minimal permissions, minimal data to the server, likes stay local.
+- Privacy first: minimal permissions, minimal data to the server. Likes stay local until you sign up. After
+  that they are also kept with your account (`docs/ATPROTO.md`).
 
 ## 2. Privacy rules (apply to every component)
 

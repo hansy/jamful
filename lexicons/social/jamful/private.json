@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "social.jamful.private",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A player's saved games and friends. Only the player's own account can read it.",
+      "key": "literal:self",
+      "title": "Jamful",
+      "collections": ["social.jamful.library.game", "social.jamful.graph.friend"]
+    }
+  }
+}

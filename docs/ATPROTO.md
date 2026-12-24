@@ -1,0 +1,124 @@
+# AT Protocol
+
+Every signed-up player gets an AT Protocol account that Jamful makes and runs for them. They never see
+it and never need to know about it. Their saved games, friends and follows are kept there as well as in
+Jamful's own database.
+
+**Status, 2026-12-24:** the server side is built and off. It turns on when all four `ATPROTO_*` settings are
+set. Without them everything else works the same. The extension doesn't use the new sign-in, saved-games or
+following routes yet.
+
+## What goes where
+
+| What | Record type | Who can read it on AT Protocol |
+| --- | --- | --- |
+| Follows | `social.jamful.graph.follow` | Everyone. These are ordinary public records. |
+| Saved games | `social.jamful.library.game` | Only the player's own account, and Jamful, which runs it |
+| Friends | `social.jamful.graph.friend` | Only the player's own account, and Jamful, which runs it |
+
+The definitions are in `lexicons/`. Friends are private because `docs/DESIGN.md` says strangers must not be
+able to see who someone's friends are.
+
+Saved games and friends sit in a private "space" (`social.jamful.private`, key `self`). Three things to know
+about spaces:
+
+- They went into public beta on 2026-12-01 and can still change. Jamful's database holds its own full copy, so a
+  change there can't lose anything.
+- They are private, **not encrypted**. Whoever runs the server can read them.
+- They need the official server, `@atproto/pds`, version 0.7.3 or later. That is the version this was tested on.
+
+An account's identifier (DID) and every handle it has had are public for good, even after the
+player deletes their account. The username is part of the handle.
+
+## How it works
+
+1. The database is what Jamful reads and writes. Each change also marks the record as out of date, in the same
+   transaction (`src/atproto/changes.ts`).
+2. Right after the response goes out, `syncAccount` (`src/atproto/sync.ts`) makes the account if there isn't
+   one, then brings the marked records in line.
+3. Anything that fails stays marked. A job every 5 minutes tries it again, waiting longer each time, up to 6 hours.
+
+So a player never waits for the AT Protocol server, and nothing breaks for them while it is down.
+
+It only goes one way, from Jamful to AT Protocol. Nobody else can write to these accounts, because only Jamful
+has their passwords.
+
+- **When accounts are made:** once a player has signed up and picked a username, or an hour after signing up if
+  they haven't.
+- **Handles:** `alice` becomes `alice.<handle domain>`. Handles can't have underscores and allow 18 characters at
+  most, so some come out slightly different. A taken one gets four digits.
+- **Email:** the server insists on an address, and Jamful doesn't store real ones. Each account gets a
+  made-up one at `users.jamful.social`, which must never receive mail.
+- **Deleting an account** deletes it on the AT Protocol server too, along with other people's follow and
+  friend records that name it.
+
+## Setting it up
+
+These steps need the owner. Do them in this order.
+
+1. **Pick the server's domain.** It should be separate from `jamful.social`, and it is hard to change later,
+   because every account points to it.
+2. **Run the server.** It can't run on Cloudflare Workers: it needs a small always-on machine with a disk
+   (Ubuntu, 1 GB of memory, 20 GB of disk, ports 80 and 443 open). Follow the
+   [official instructions](https://github.com/bluesky-social/pds). Then:
+   - keep invite codes required, or anyone can make accounts on it;
+   - set `PDS_SERVICE_HANDLE_DOMAINS` to the handle domain with a dot in front, such as `.jamful.social`;
+   - back up the disk every day to somewhere else.
+3. **Handles.** For handles like `alice.jamful.social`, add a wildcard DNS record (`*`) for `jamful.social`, and
+   a Worker route for `*.jamful.social/.well-known/atproto-did` to `jamful-api`. The Worker already answers it.
+   Names that already have their own DNS record, such as `api`, are not affected.
+4. **Settings**, each with `wrangler secret put` in `apps/worker`:
+
+   | Name | Value |
+   | --- | --- |
+   | `ATPROTO_PDS_URL` | The server's address, such as `https://pds.example.com` |
+   | `ATPROTO_PDS_ADMIN_PASSWORD` | `PDS_ADMIN_PASSWORD` from the server |
+   | `ATPROTO_HANDLE_DOMAIN` | `jamful.social` |
+   | `ATPROTO_ACCOUNT_KEY` | `openssl rand -hex 32` |
+
+5. **Ask the relays** (the services that pass public records around the network) about their limit on accounts
+   from new servers before opening sign-ups widely. Going over it delays public follows showing up elsewhere. It
+   doesn't affect Jamful.
+6. **Update the privacy page** before players' data starts going there. It says likes stay in the browser and
+   lists what an account stores. It has to mention Google, saved games, follows, and the permanent public
+   identifier.
+7. Publish the definitions in `lexicons/`, which needs a DNS record for `jamful.social`. Other apps need this to
+   understand the records. Jamful doesn't.
+
+### Never lose these
+
+| What | If it is lost |
+| --- | --- |
+| `ATPROTO_ACCOUNT_KEY` | Jamful can't open the account passwords it stored. Each has to be reset with the server's admin password. |
+| The server's `PDS_PLC_ROTATION_KEY` | Nobody can move or fix the accounts' identities, ever. |
+| The server's disk | The accounts' own signing keys are on it. The records themselves can be rebuilt from the database. |
+
+Keep the first two in a password manager, apart from the server and its backups.
+
+## Signing in with Google and X
+
+Players can sign in with Google, X or email. An account can have all three. Nobody signs in with AT Protocol.
+
+- **Google:** in Google Cloud, make an OAuth client of the type "Web application". The redirect address is
+  `https://api.jamful.social/v2/auth/oauth/google/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **X:** in the X developer portal, add `https://api.jamful.social/v2/auth/oauth/x/callback` to the app. Set
+  `X_CLIENT_ID` and `X_CLIENT_SECRET`. X charges for each profile it hands over, and every sign-in needs one:
+  $0.010 each on its [price list](https://docs.x.com/x-api/getting-started/pricing) on 2026-12-24. Google
+  sign-in has no such charge.
+
+Leave both settings empty to keep one of them off.
+
+The steps, in `src/oauth.ts`:
+
+1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start`, and opens the address it gets back
+   in a tab.
+2. Google or X sends the tab to the callback, which checks who it is and moves on to
+   `jamful.social/signed-in#flow=…&code=…`, or `#error=cancelled` or `#error=failed`.
+3. The extension reads the code from that page and sends it with its secret to `/v2/auth/oauth/claim`, which
+   signs it in. The code alone is no use to anyone else, and it works once.
+
+No new browser permission is needed. The website still needs its `/signed-in` page.
+
+Only a hash of the Google address is kept, as with email sign-in. If that address already has an account, Google
+signs in to it when the address is Gmail or Google Workspace. For other addresses the person has to use
+email, because Google doesn't guarantee they still own the address.

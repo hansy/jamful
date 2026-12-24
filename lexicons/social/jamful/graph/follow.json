@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "social.jamful.graph.follow",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Following another player. Public. The record key is the DID being followed.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "subject",
+          "createdAt"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "format": "did"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

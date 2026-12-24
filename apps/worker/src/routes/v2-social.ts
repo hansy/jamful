@@ -1,4 +1,5 @@
 import type { OkResponse } from "@jamful/shared";
+import { syncSoon } from "../atproto/sync";
 import {
   acceptFriendRequest,
   blockUser,
@@ -32,17 +33,22 @@ export function registerSocialRoutes(router: Router): void {
     return json(await listFriends(env.JAMFUL_D1, user.id));
   });
 
-  router.post("/v2/friends/requests", async ({ request, env }) => {
+  router.post("/v2/friends/requests", async (c) => {
+    const { request, env } = c;
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);
     const username = requireString(body, "username", 64);
     await enforceRateLimit(env, request, "friendRequestsPerUser", user.id);
-    return json(await sendFriendRequest(env.JAMFUL_D1, user, username));
+    const sent = await sendFriendRequest(env.JAMFUL_D1, user, username);
+    if (sent.status === "accepted") syncSoon(c, user.id);
+    return json(sent);
   });
 
-  router.post("/v2/friends/requests/:userId/accept", async ({ request, env, params }) => {
+  router.post("/v2/friends/requests/:userId/accept", async (c) => {
+    const { request, env, params } = c;
     const user = await requireUser(request, env);
     await acceptFriendRequest(env.JAMFUL_D1, user, userIdParam(params));
+    syncSoon(c, user.id, userIdParam(params));
     return json(OK);
   });
 
@@ -58,9 +64,11 @@ export function registerSocialRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.delete("/v2/friends/:userId", async ({ request, env, params }) => {
+  router.delete("/v2/friends/:userId", async (c) => {
+    const { request, env, params } = c;
     const user = await requireUser(request, env);
     await removeFriend(env.JAMFUL_D1, user, userIdParam(params));
+    syncSoon(c, user.id, userIdParam(params));
     return json(OK);
   });
 
@@ -71,10 +79,13 @@ export function registerSocialRoutes(router: Router): void {
     return json(await listBlocks(env.JAMFUL_D1, user.id));
   });
 
-  router.post("/v2/blocks", async ({ request, env }) => {
+  router.post("/v2/blocks", async (c) => {
+    const { request, env } = c;
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);
-    await blockUser(env.JAMFUL_D1, user, requireString(body, "user_id", 128));
+    const target = requireString(body, "user_id", 128);
+    await blockUser(env.JAMFUL_D1, user, target);
+    syncSoon(c, user.id, target);
     return json(OK);
   });
 
@@ -102,8 +113,11 @@ export function registerSocialRoutes(router: Router): void {
     return json(await previewInvite(env.JAMFUL_D1, params.code ?? ""));
   });
 
-  router.post("/v2/invites/:code/accept", async ({ request, env, params }) => {
+  router.post("/v2/invites/:code/accept", async (c) => {
+    const { request, env, params } = c;
     const user = await requireUser(request, env);
-    return json(await acceptInvite(env.JAMFUL_D1, user, params.code ?? ""));
+    const accepted = await acceptInvite(env.JAMFUL_D1, user, params.code ?? "");
+    syncSoon(c, user.id, accepted.friend.id);
+    return json(accepted);
   });
 }

@@ -6,6 +6,7 @@ import {
   type UserPreview,
   type UsernameCheckResponse,
 } from "@jamful/shared";
+import { accountRemoved, wake } from "./atproto/changes";
 import { isUniqueViolation, uniqueViolationColumn } from "./db";
 import { ApiError } from "./http";
 import { customUsernameProblem, generateUsername, normalizeUsernameInput } from "./usernames";
@@ -19,6 +20,7 @@ export type UserRow = {
   x_user_id: string | null;
   x_username: string | null;
   email_hash: string | null;
+  google_user_id: string | null;
   friend_request_policy: FriendRequestPolicy;
   avatar_url: string | null;
   created_at: number;
@@ -27,7 +29,7 @@ export type UserRow = {
 };
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
-  x_user_id, x_username, email_hash, friend_request_policy, avatar_url,
+  x_user_id, x_username, email_hash, google_user_id, friend_request_policy, avatar_url,
   created_at, updated_at, last_login_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
@@ -62,7 +64,7 @@ export function userPreview(user: UserRow): UserPreview {
 }
 
 export function canCustomizeUsername(user: UserRow): boolean {
-  return Boolean(user.email_hash || user.x_user_id);
+  return Boolean(user.email_hash || user.google_user_id || user.x_user_id);
 }
 
 export function usernameChangeAvailableAt(user: UserRow, now = Date.now()): number | null {
@@ -79,6 +81,7 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     avatar_url: user.avatar_url || null,
     verified: {
       email: Boolean(user.email_hash),
+      google: Boolean(user.google_user_id),
       x_username: user.x_user_id ? (user.x_username ?? null) : null,
     },
     can_customize_username: canCustomizeUsername(user),
@@ -116,6 +119,13 @@ export async function getUserByEmailHash(db: D1Database, emailHash: string): Pro
     .first<UserRow>();
 }
 
+export async function getUserByGoogleId(db: D1Database, googleUserId: string): Promise<UserRow | null> {
+  return db
+    .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE google_user_id = ?`)
+    .bind(googleUserId)
+    .first<UserRow>();
+}
+
 const CREATE_USER_ATTEMPTS = 12;
 
 /**
@@ -125,7 +135,7 @@ const CREATE_USER_ATTEMPTS = 12;
  */
 export async function createUser(
   db: D1Database,
-  options: { xUserId?: string; xUsername?: string; avatarUrl?: string | null; emailHash?: string } = {},
+  options: { xUserId?: string; xUsername?: string; avatarUrl?: string | null; emailHash?: string; googleUserId?: string } = {},
 ): Promise<UserRow> {
   const now = Date.now();
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
@@ -136,9 +146,9 @@ export async function createUser(
         .prepare(
           `INSERT INTO users (
             id, username, username_norm, username_is_generated, username_changed_at,
-            x_user_id, x_username, email_hash, friend_request_policy, avatar_url,
+            x_user_id, x_username, email_hash, google_user_id, friend_request_policy, avatar_url,
             created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -147,6 +157,7 @@ export async function createUser(
           options.xUserId ?? null,
           options.xUserId ? (options.xUsername ?? null) : null,
           options.emailHash ?? null,
+          options.googleUserId ?? null,
           options.avatarUrl || null,
           now,
           now,
@@ -223,7 +234,7 @@ export async function checkUsername(
 /** Claims or changes a custom username. Returns the updated row. */
 export async function changeUsername(db: D1Database, user: UserRow, input: string): Promise<UserRow> {
   if (!canCustomizeUsername(user)) {
-    throw new ApiError("verification_required", "Verify an email address or link X to choose a username.");
+    throw new ApiError("verification_required", "Confirm an email address, or connect Google or X, to choose a username.");
   }
   const norm = normalizeUsernameInput(input);
   const problem = customUsernameProblem(norm);
@@ -253,6 +264,7 @@ export async function changeUsername(db: D1Database, user: UserRow, input: strin
       SET username = ?, username_norm = ?, username_is_generated = 0, username_changed_at = ?, updated_at = ?
       WHERE id = ?`,
     ).bind(norm, norm, now, now, user.id),
+    wake(db, user.id, now),
   ];
   if (!user.username_is_generated) {
     // The old custom name is held for its owner for USERNAME_HOLD_MS.
@@ -289,7 +301,10 @@ export async function updateFriendRequestPolicy(
 
 /** Deletes the user. Every child row goes with it via ON DELETE CASCADE. */
 export async function deleteUser(db: D1Database, user: UserRow): Promise<void> {
-  const statements = [db.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id)];
+  const statements = [
+    ...accountRemoved(db, user.id),
+    db.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id),
+  ];
   if (user.email_hash) {
     statements.push(db.prepare(`DELETE FROM dev_email_outbox WHERE email_hash = ?`).bind(user.email_hash));
   }

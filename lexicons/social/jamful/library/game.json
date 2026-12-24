@@ -1,0 +1,32 @@
+{
+  "lexicon": 1,
+  "id": "social.jamful.library.game",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A saved game. Kept in a private space. The record key is made from the address, so each game is there once.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "createdAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

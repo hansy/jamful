@@ -1,0 +1,247 @@
+import { OAUTH_DONE_PATH, OAUTH_FLOW_TTL_MS, type OAuthProvider } from "@jamful/shared";
+import { buildXAuthorizationUrl, exchangeXAuthorizationCode, fetchXMe, type XUser } from "./auth-x";
+import { fromBase64url, toBase64url } from "./bytes";
+import { isUniqueViolation } from "./db";
+import { hashEmail, normalizeEmail } from "./email";
+import { ApiError, optionalVar, requireVar } from "./http";
+import { logWorkerError } from "./public-errors";
+import { createUser, getUserByEmailHash, getUserByGoogleId, getUserById, type UserRow } from "./users";
+import { resolveXUser } from "./x-account";
+
+/** Signing in with Google or X in an ordinary tab. The steps are in packages/shared/src/social.ts. */
+
+const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+type Identity =
+  | { provider: "x"; user: XUser }
+  | {
+      provider: "google";
+      id: string;
+      /** Keyed hash of the address, only when Google itself vouches for who owns it. */
+      email_hash: string | null;
+      /** Keyed hash of any other address, only to notice that an account already uses it. */
+      unproven_email_hash: string | null;
+    };
+
+type Flow = {
+  id: string;
+  provider: OAuthProvider;
+  redirect_uri: string;
+  code_verifier: string;
+  claim_challenge: string;
+  link_user_id: string | null;
+  code_hash: string | null;
+  identity: string | null;
+};
+
+function randomToken(): string {
+  return toBase64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function sha256(text: string): Promise<string> {
+  return toBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+}
+
+export async function startOAuth(
+  env: Env,
+  apiOrigin: string,
+  input: { provider: OAuthProvider; claimChallenge: string; linkUserId: string | null },
+): Promise<{ flow: string; authorization_url: string }> {
+  const clientId = requireVar(env, input.provider === "google" ? "GOOGLE_CLIENT_ID" : "X_CLIENT_ID");
+  const flow = randomToken();
+  const codeVerifier = randomToken();
+  const redirectUri = `${apiOrigin}/v2/auth/oauth/${input.provider}/callback`;
+  const now = Date.now();
+  await env.JAMFUL_D1.batch([
+    env.JAMFUL_D1.prepare(`DELETE FROM oauth_flows WHERE expires_at < ?`).bind(now),
+    env.JAMFUL_D1.prepare(
+      `INSERT INTO oauth_flows (id, provider, redirect_uri, code_verifier, claim_challenge, link_user_id, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      flow,
+      input.provider,
+      redirectUri,
+      codeVerifier,
+      input.claimChallenge,
+      input.linkUserId,
+      now + OAUTH_FLOW_TTL_MS,
+    ),
+  ]);
+  const codeChallenge = await sha256(codeVerifier);
+  if (input.provider === "x") {
+    return { flow, authorization_url: buildXAuthorizationUrl({ clientId, redirectUri, state: flow, codeChallenge }) };
+  }
+  const url = new URL(GOOGLE_AUTHORIZE_URL);
+  url.search = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    // The address is hashed, then dropped, so that Google and email codes lead to the same account.
+    scope: "openid email",
+    state: flow,
+    nonce: flow,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
+    prompt: "select_account",
+  }).toString();
+  return { flow, authorization_url: url.href };
+}
+
+/** Where to send the tab once Google or X is done with it. */
+export async function finishOAuth(env: Env, provider: OAuthProvider, params: URLSearchParams): Promise<string> {
+  const done = (fragment: Record<string, string>) =>
+    `${optionalVar(env, "SITE_URL") ?? "https://jamful.social"}${OAUTH_DONE_PATH}#${new URLSearchParams(fragment)}`;
+  const db = env.JAMFUL_D1;
+  const state = params.get("state") ?? "";
+  // A second visit to the same address finds `identity` set, so a code is only ever tried once.
+  const flow = await db
+    .prepare(
+      `UPDATE oauth_flows SET identity = '' WHERE id = ? AND provider = ? AND identity IS NULL AND expires_at > ?
+      RETURNING *`,
+    )
+    .bind(state, provider, Date.now())
+    .first<Flow>();
+  if (!flow) return done({ error: "failed" });
+
+  const authorizationCode = params.get("code");
+  if (!authorizationCode || params.has("error")) {
+    await db.prepare(`DELETE FROM oauth_flows WHERE id = ?`).bind(flow.id).run();
+    return done({ error: params.get("error") === "access_denied" ? "cancelled" : "failed" });
+  }
+  try {
+    const identity = provider === "google"
+      ? await googleIdentity(env, flow, authorizationCode)
+      : await xIdentity(env, flow, authorizationCode);
+    const code = randomToken();
+    await db
+      .prepare(`UPDATE oauth_flows SET identity = ?, code_hash = ? WHERE id = ?`)
+      .bind(JSON.stringify(identity), await sha256(code), flow.id)
+      .run();
+    return done({ flow: flow.id, code });
+  } catch (error) {
+    logWorkerError("oauth sign-in failed", error, { provider });
+    await db.prepare(`DELETE FROM oauth_flows WHERE id = ?`).bind(flow.id).run();
+    return done({ error: "failed" });
+  }
+}
+
+async function xIdentity(env: Env, flow: Flow, code: string): Promise<Identity> {
+  const tokens = await exchangeXAuthorizationCode(requireVar(env, "X_CLIENT_ID"), optionalVar(env, "X_CLIENT_SECRET"), {
+    code,
+    codeVerifier: flow.code_verifier,
+    redirectUri: flow.redirect_uri,
+  });
+  const { user } = await fetchXMe(tokens.access_token);
+  return { provider: "x", user };
+}
+
+/** Google's tokens are read once and dropped. */
+async function googleIdentity(env: Env, flow: Flow, code: string): Promise<Identity> {
+  const clientId = requireVar(env, "GOOGLE_CLIENT_ID");
+  const response = await fetch(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      client_id: clientId,
+      client_secret: requireVar(env, "GOOGLE_CLIENT_SECRET"),
+      redirect_uri: flow.redirect_uri,
+      code_verifier: flow.code_verifier,
+    }),
+  });
+  const { id_token } = (await response.json()) as { id_token?: string };
+  if (!response.ok || !id_token) throw new Error(`google token exchange: ${response.status}`);
+  // Straight from Google over TLS, so the signature needs no check. The rest does.
+  const claims = JSON.parse(
+    new TextDecoder().decode(fromBase64url(id_token.split(".")[1]!)),
+  ) as Record<string, unknown>;
+  const issuers = ["https://accounts.google.com", "accounts.google.com"];
+  if (
+    !issuers.includes(String(claims.iss)) ||
+    claims.aud !== clientId ||
+    claims.nonce !== flow.id ||
+    typeof claims.sub !== "string" ||
+    !claims.sub ||
+    typeof claims.exp !== "number" ||
+    claims.exp * 1000 < Date.now()
+  ) {
+    throw new Error("google id token rejected");
+  }
+  const identity: Identity = { provider: "google", id: claims.sub, email_hash: null, unproven_email_hash: null };
+  if (typeof claims.email === "string" && claims.email_verified === true) {
+    const email = normalizeEmail(claims.email);
+    // Google runs these mailboxes. For any other address it only checked once,
+    // maybe years ago, so the address may belong to someone else by now.
+    const google = email.endsWith("@gmail.com") || typeof claims.hd === "string";
+    identity[google ? "email_hash" : "unproven_email_hash"] = await hashEmail(env, email);
+  }
+  return identity;
+}
+
+/** Ends the flow and returns the account it leads to. */
+export async function claimOAuth(
+  env: Env,
+  input: { flow: string; code: string; claimVerifier: string },
+  caller: UserRow | null,
+): Promise<UserRow> {
+  const db = env.JAMFUL_D1;
+  const flow = await db
+    .prepare(
+      `DELETE FROM oauth_flows WHERE id = ? AND code_hash = ? AND claim_challenge = ? AND expires_at > ?
+      RETURNING *`,
+    )
+    .bind(input.flow, await sha256(input.code), await sha256(input.claimVerifier), Date.now())
+    .first<Flow>();
+  if (!flow?.identity || flow.link_user_id !== (caller?.id ?? null)) {
+    throw new ApiError("sign_in_failed", "That sign-in didn't work. Try again.");
+  }
+  const identity = JSON.parse(flow.identity) as Identity;
+  return identity.provider === "x" ? resolveXUser(db, identity.user, caller) : resolveGoogleUser(db, identity, caller);
+}
+
+/**
+ * 1. Google already connected to an account: that account.
+ * 2. Else, signed in: connect it to the caller.
+ * 3. Else, an account has the same Google-run email address: connect it to that one.
+ * 4. Else: a new account.
+ */
+async function resolveGoogleUser(
+  db: D1Database,
+  identity: Extract<Identity, { provider: "google" }>,
+  caller: UserRow | null,
+): Promise<UserRow> {
+  const linked = await getUserByGoogleId(db, identity.id);
+  if (linked) return linked;
+  const owner = caller ?? (identity.email_hash ? await getUserByEmailHash(db, identity.email_hash) : null);
+  if (owner) {
+    // An account keeps the Google account it has.
+    if (owner.google_user_id) {
+      throw new ApiError("google_account_in_use", "Your Jamful account is connected to another Google account.");
+    }
+    try {
+      await db
+        .prepare(`UPDATE users SET google_user_id = ?, updated_at = ? WHERE id = ? AND google_user_id IS NULL`)
+        .bind(identity.id, Date.now(), owner.id)
+        .run();
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      throw new ApiError("google_account_in_use", "That Google account is already used by another Jamful account.");
+    }
+    const updated = await getUserById(db, owner.id);
+    if (!updated) throw new ApiError("unauthorized");
+    return updated;
+  }
+  if (identity.unproven_email_hash && (await getUserByEmailHash(db, identity.unproven_email_hash))) {
+    throw new ApiError("email_in_use", "An account already uses that email. Sign in with an email code.");
+  }
+  try {
+    return await createUser(db, { googleUserId: identity.id, emailHash: identity.email_hash ?? undefined });
+  } catch (error) {
+    // Lost a race with the same person signing in twice at once.
+    const winner = await getUserByGoogleId(db, identity.id);
+    if (winner) return winner;
+    throw error;
+  }
+}

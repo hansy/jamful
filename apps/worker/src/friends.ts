@@ -6,6 +6,7 @@ import {
   type SendFriendRequestResponse,
   type UserPreview,
 } from "@jamful/shared";
+import { friendshipChanged, personChanged } from "./atproto/changes";
 import { ApiError } from "./http";
 import { getUserById, getUserByUsername, previewColumns, toPreview, type PreviewRow, type UserRow } from "./users";
 
@@ -46,6 +47,7 @@ function befriendStatements(db: D1Database, a: string, b: string, now: number): 
       `DELETE FROM friend_requests
       WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)`,
     ).bind(a, b, b, a),
+    ...friendshipChanged(db, a, b),
   ];
 }
 
@@ -182,13 +184,13 @@ export async function cancelFriendRequest(db: D1Database, user: UserRow, toUserI
 }
 
 export async function removeFriend(db: D1Database, user: UserRow, friendId: string): Promise<void> {
-  await db
-    .prepare(
+  await db.batch([
+    db.prepare(
       `DELETE FROM friendships
       WHERE (user_id = ? AND friend_user_id = ?) OR (user_id = ? AND friend_user_id = ?)`,
-    )
-    .bind(user.id, friendId, friendId, user.id)
-    .run();
+    ).bind(user.id, friendId, friendId, user.id),
+    ...friendshipChanged(db, user.id, friendId),
+  ]);
 }
 
 export async function listBlocks(db: D1Database, userId: string): Promise<BlocksResponse> {
@@ -205,7 +207,7 @@ export async function listBlocks(db: D1Database, userId: string): Promise<Blocks
 }
 
 /**
- * Blocks a user. Friendship is removed both ways and the blocker's own
+ * Blocks a user. Friendship and follows are removed both ways and the blocker's own
  * outgoing request is deleted. The blocked user's pending request to the
  * blocker is kept but made hidden, so their `outgoing` list doesn't change
  * and the block isn't revealed.
@@ -223,6 +225,13 @@ export async function blockUser(db: D1Database, user: UserRow, targetId: string)
     ).bind(user.id, targetId, targetId, user.id),
     db.prepare(`DELETE FROM friend_requests WHERE from_user_id = ? AND to_user_id = ?`).bind(user.id, targetId),
     db.prepare(`UPDATE friend_requests SET hidden = 1 WHERE from_user_id = ? AND to_user_id = ?`).bind(targetId, user.id),
+    db.prepare(
+      `DELETE FROM follows
+      WHERE (follower_user_id = ? AND followed_user_id = ?) OR (follower_user_id = ? AND followed_user_id = ?)`,
+    ).bind(user.id, targetId, targetId, user.id),
+    ...friendshipChanged(db, user.id, targetId),
+    ...personChanged(db, "follow", user.id, targetId),
+    ...personChanged(db, "follow", targetId, user.id),
   ]);
 }
 

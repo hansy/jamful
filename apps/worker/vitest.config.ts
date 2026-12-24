@@ -22,6 +22,12 @@ export default defineConfig({
             SITE_URL: "https://jamful.test",
             X_CLIENT_ID: "test-x-client",
             X_CLIENT_SECRET: "",
+            GOOGLE_CLIENT_ID: "test-google-client",
+            GOOGLE_CLIENT_SECRET: "test-google-secret",
+            ATPROTO_PDS_URL: "",
+            ATPROTO_PDS_ADMIN_PASSWORD: "",
+            ATPROTO_HANDLE_DOMAIN: "",
+            ATPROTO_ACCOUNT_KEY: "",
             DEV_RELAX_RATE_LIMITS: "0",
           },
           d1Databases: {

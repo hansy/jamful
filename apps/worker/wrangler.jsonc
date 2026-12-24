@@ -11,7 +11,9 @@
     "SITE_URL": "https://jamful.social",
     "EMAIL_FROM_ADDRESS": "no-reply@jamful.social",
   },
-  // Secrets (wrangler secret put): JWT_SECRET, EMAIL_HASH_KEY, X_CLIENT_ID, X_CLIENT_SECRET.
+  // Secrets (wrangler secret put): JWT_SECRET, EMAIL_HASH_KEY, X_CLIENT_ID, X_CLIENT_SECRET,
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and for AT Protocol (docs/ATPROTO.md)
+  // ATPROTO_PDS_URL, ATPROTO_PDS_ADMIN_PASSWORD, ATPROTO_HANDLE_DOMAIN, ATPROTO_ACCOUNT_KEY.
   "d1_databases": [
     {
       "binding": "JAMFUL_D1",
@@ -41,6 +43,8 @@
       "deleted_classes": ["UserPresenceDO"],
     },
   ],
+  // Retries AT Protocol writes that didn't get through.
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Per-IP brake on the presence and room routes, with no database writes.
   // Generous because a school shares one address.
   "ratelimits": [

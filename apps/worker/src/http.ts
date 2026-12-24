@@ -22,6 +22,11 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   code_expired: 400,
   x_auth_failed: 400,
   x_account_in_use: 409,
+  google_account_in_use: 409,
+  sign_in_failed: 400,
+  library_full: 409,
+  cannot_follow_self: 400,
+  too_many_follows: 409,
   internal_error: 500,
 };
 

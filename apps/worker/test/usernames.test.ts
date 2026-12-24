@@ -8,7 +8,7 @@ describe("username rules", () => {
     expect(user.me.username).toMatch(GENERATED_USERNAME_PATTERN);
     expect(user.me.username_is_generated).toBe(true);
     expect(user.me.can_customize_username).toBe(false);
-    expect(user.me.verified).toEqual({ email: false, x_username: null });
+    expect(user.me.verified).toEqual({ email: false, google: false, x_username: null });
     expect(user.me.settings.friend_requests).toBe("anyone");
   });
 

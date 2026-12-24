@@ -15,11 +15,15 @@ export const USERNAME_NOUNS = [
   "quokka", "raven", "salmon", "tapir", "walrus", "yak", "zebra", "fox",
 ] as const;
 
+/** Staff-like names, then names that are or may become pages, since profiles are at jamful.social/<username>. */
 export const RESERVED_USERNAMES = new Set([
   "jamful", "admin", "administrator", "support", "official", "mod", "mods",
   "moderator", "moderators", "staff", "help", "system", "root", "null",
   "undefined", "me", "you", "everyone", "here", "sysadmin", "team",
   "security", "api", "www",
+  "about", "add", "app", "assets", "blog", "contact", "covers", "download", "games", "install",
+  "legal", "login", "logout", "pds", "press", "privacy", "settings", "signin", "signup", "status",
+  "terms", "tos",
 ]);
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" };

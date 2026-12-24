@@ -26,9 +26,10 @@ export type Me = {
   avatar_url: string | null;
   verified: {
     email: boolean;
+    google: boolean;
     x_username: string | null;
   };
-  /** True once email or X is verified; required to claim a custom username. */
+  /** True once email, Google or X is verified; required to claim a custom username. */
   can_customize_username: boolean;
   /** Epoch ms when the next rename is allowed, or null if allowed now. */
   username_change_available_at: number | null;
@@ -134,6 +135,11 @@ export type ApiErrorCode =
   | "code_expired"
   | "x_auth_failed"
   | "x_account_in_use"
+  | "google_account_in_use"
+  | "sign_in_failed"
+  | "library_full"
+  | "cannot_follow_self"
+  | "too_many_follows"
   /** Unexpected server failure (HTTP 500). Added by the worker agent. */
   | "internal_error";
 
@@ -342,3 +348,74 @@ export const USAGE_MAX_DAY_AGE_DAYS = 35;
 export const USAGE_VERSION_PATTERN = /^\d{1,5}(\.\d{1,5}){0,3}$/;
 /** Per IP. High because a school or household shares one address. */
 export const MAX_USAGE_REPORTS_PER_HOUR = 120;
+
+/* ---- Signing in with Google or X (POST /v2/auth/oauth/*) ---- */
+
+/**
+ * The sign-in happens in an ordinary tab, so it works in every browser and
+ * needs no extra permission:
+ *
+ * 1. The extension makes a random `claim_verifier`, calls `start` with its
+ *    SHA-256 and opens `authorization_url` in a tab.
+ * 2. Google or X sends that tab to `/v2/auth/oauth/:provider/callback`, which
+ *    sends it on to `OAUTH_DONE_PATH` on the website with `#flow=...&code=...`,
+ *    or `#error=cancelled` / `#error=failed`.
+ * 3. The extension reads the code from that tab (the page messages it where
+ *    `externally_connectable` exists; elsewhere `activeTab` shows the address
+ *    when the person opens the popup) and calls `claim`.
+ *
+ * `claim` needs the code, which only the browser that signed in has, and the
+ * verifier, which only the extension that started has. So nobody can start a
+ * sign-in, have someone else finish it, and collect their account.
+ */
+export const OAUTH_PROVIDERS = ["google", "x"] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+export const OAUTH_DONE_PATH = "/signed-in";
+export const OAUTH_FLOW_TTL_MS = 10 * 60 * 1000;
+
+/** Send a Bearer token to add this way of signing in to the current account. */
+export type OAuthStartRequest = {
+  provider: OAuthProvider;
+  /** base64url SHA-256 of `claim_verifier`. */
+  claim_challenge: string;
+};
+
+export type OAuthStartResponse = { flow: string; authorization_url: string };
+
+/** Returns `SessionResponse`. Works once. Needs the Bearer token again when adding. */
+export type OAuthClaimRequest = { flow: string; code: string; claim_verifier: string };
+
+/* ---- Saved games (accounts only) ---- */
+
+export type SavedGame = {
+  /** Origin and path only. */
+  url: string;
+  title: string;
+  saved_at: number;
+};
+
+/** `GET /v2/saved`, newest first. Only ever the caller's own. */
+export type SavedGamesResponse = { games: SavedGame[] };
+
+/** `POST /v2/saved`. Adds or updates up to `SAVED_MAX_BATCH`. Returns `OkResponse`. */
+export type SaveGamesRequest = { games: SavedGame[] };
+
+/** `POST /v2/saved/remove`. Returns `OkResponse`. */
+export type RemoveSavedGamesRequest = { urls: string[] };
+
+export const SAVED_MAX_BATCH = 100;
+export const SAVED_MAX_GAMES = 2000;
+
+/* ---- Following ---- */
+
+/** `GET /v2/following`: people you follow, and people who follow you. */
+export type FollowsResponse = {
+  following: UserPreview[];
+  followers: UserPreview[];
+};
+
+/** `POST /v2/following`. Returns the person followed. */
+export type FollowRequest = { username: string };
+
+export const MAX_FOLLOWING = 2000;
+export const MAX_FOLLOWS_PER_HOUR = 60;

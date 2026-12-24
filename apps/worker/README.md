@@ -36,7 +36,8 @@ Health check: `curl http://127.0.0.1:8787/health` returns `{"ok":true}`.
 | `DEV_RELAX_RATE_LIMITS` | `1` | rate limits x100 for automated testing |
 | `SITE_URL` | `https://jamful.localhost` | base of invite URLs |
 
-`X_CLIENT_ID` / `X_CLIENT_SECRET` are only needed for X sign-in. Existing values are
+`X_CLIENT_ID` / `X_CLIENT_SECRET` are only needed for X sign-in, and `GOOGLE_CLIENT_ID` /
+`GOOGLE_CLIENT_SECRET` for Google. The `ATPROTO_*` ones are in `docs/ATPROTO.md`. Existing values are
 never overwritten; delete a line and rerun `dev:setup` to restore the default.
 
 The dev-only flags work only when the var is exactly `1` **and** the request reaches the
@@ -89,11 +90,15 @@ Request and response types are in `packages/shared/src/social.ts` and `room.ts`.
 | `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none / optional | X sign-in and linking |
 | `POST /v2/me/email/start`, `POST /v2/me/email/verify` | yes | Email verification with a 6-digit code |
 | `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
+| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google or X sign-in, or adding one to the signed-in account |
+| `GET /v2/auth/oauth/:provider/callback` | none | Where Google and X send the browser back |
 | `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
 | `GET /v2/friends`, `POST /v2/friends/requests`, `POST …/requests/:id/accept`, `POST …/requests/:id/decline`, `DELETE …/requests/:id`, `DELETE /v2/friends/:id` | yes | Friends and requests |
 | `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks |
 | `GET /v2/invites/mine`, `POST /v2/invites/reset`, `POST /v2/invites/:code/accept` | yes | Invites |
 | `GET /v2/invites/:code` | none | Public invite preview |
+| `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time |
+| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following |
 | `POST /v2/presence`, `POST /v2/presence/stop` | optional | Start, renew or end a visit lease. Signed in with `share`, friends see it. |
 | `GET /v2/room?url=` | optional (subprotocols) | WebSocket: who is in your room, and its chat |
 | `POST /v2/reports` | yes | Report someone met in a room. Write-only. |
@@ -290,6 +295,9 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/routes/v1.ts` | legacy stubs |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
+| `src/oauth.ts`, `src/routes/v2-oauth.ts` | Google and X sign-in |
+| `src/saved.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved games and following |
+| `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
 | `src/friends.ts`, `src/invites.ts` | social graph logic |
 | `src/email.ts` | email normalization/HMAC, 6-digit codes, Email Service / dev outbox |
 | `src/rate-limit.ts` | fixed-window limits in D1 (`rate_limits`, subjects stored as HMACs) |

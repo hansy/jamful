@@ -4,6 +4,8 @@ import {
   type OkResponse,
   type XAuthorizeUrlResponse,
 } from "@jamful/shared";
+import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
+import { wake } from "../atproto/changes";
 import { consumeEmailCode, hashEmail, issueEmailCode, normalizeEmail } from "../email";
 import { isUniqueViolation } from "../db";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
@@ -59,7 +61,8 @@ export function registerAccountRoutes(router: Router): void {
     return json(toMe(updated));
   });
 
-  router.delete("/v2/me", async ({ request, env }) => {
+  router.delete("/v2/me", async (c) => {
+    const { request, env } = c;
     const user = await requireUser(request, env);
     // Rooms are per game, so only the shared one is known. Elsewhere a lease
     // lapses by itself and a socket is closed the next time it speaks.
@@ -67,6 +70,7 @@ export function registerAccountRoutes(router: Router): void {
       .bind(user.id)
       .first<{ url: string }>();
     await deleteUser(env.JAMFUL_D1, user);
+    deleteAccountsSoon(c);
     if (shared) await gameRoom(env, shared.url).remove(user.id);
     return json(OK);
   });
@@ -124,6 +128,7 @@ export function registerAccountRoutes(router: Router): void {
       }
       throw error;
     }
+    await wake(env.JAMFUL_D1, user.id).run();
     const updated = await getUserById(env.JAMFUL_D1, user.id);
     if (!updated) throw new ApiError("unauthorized");
     return json(toMe(updated));
@@ -151,6 +156,7 @@ export function registerAccountRoutes(router: Router): void {
     await consumeEmailCode(env, { purpose: "recover", emailHash, code: body.code });
     const user = await findOrCreateByEmail(env.JAMFUL_D1, emailHash);
     await touchLogin(env.JAMFUL_D1, user.id);
+    await wake(env.JAMFUL_D1, user.id).run();
     return json(await sessionResponse(env, user));
   });
 
@@ -164,12 +170,14 @@ export function registerAccountRoutes(router: Router): void {
     return json(await checkUsername(env.JAMFUL_D1, user, name));
   });
 
-  router.put("/v2/me/username", async ({ request, env }) => {
+  router.put("/v2/me/username", async (c) => {
+    const { request, env } = c;
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);
     const username = requireString(body, "username", 64);
     await enforceRateLimit(env, request, "usernameChangePerUser", user.id);
     const updated = await changeUsername(env.JAMFUL_D1, user, username);
+    syncSoon(c, user.id);
     return json(toMe(updated));
   });
 }
