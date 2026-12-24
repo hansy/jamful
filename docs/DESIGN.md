@@ -1,12 +1,19 @@
 # Jamful design
 
-The approved design for the extension, as of 2026-12-23. **It is not built yet.** Where this
-file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what the
-extension shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply.
+The approved design for the extension and profile pages, as of 2026-12-24. **It is not built yet.** Where this
+file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what
+Jamful shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply,
+except where "Who sees what" below changes them.
 
-The pictures in `docs/design/` are copies of the "Pages" tab of the
+The pictures in `docs/design/` are copies of the "Map" and "Pages" tabs of the
 [Jamful flows canvas](https://claude.ai/artifact/JzpFuAxcu6KZqRLarAKgNx), which only the
 project owner can open. If the canvas changes, update the pictures and this file together.
+
+## Map
+
+The main way through each part, starting from Home. The rest of this file has every state.
+
+![Map of the main screens, joined by arrows](design/map.webp)
 
 ## What matters, in order
 
@@ -16,30 +23,56 @@ project owner can open. If the canvas changes, update the pictures and this file
 4. Friends: who is playing, and adding people
 5. Squads: exploring games together with friends you invite
 
+Following people was added after this list was made and has no place in the order yet.
+
 ## Rules
 
-- The popup is the main navigation. Full pages hold content only, never extra features.
+- The popup is the main navigation. Full pages are for content: your games, and people's profiles.
 - Each screen has one lead thing. Reach everything else through icons.
 - Labels only. The interface never explains itself in sentences.
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
-- Random game, saving and saved games need no account. Friends and squads do.
+- Random game, saving and saved games need no account. Friends, squads and following do.
 
 ## Dropped, do not bring back
 
 - Chat of any kind, and with it muting and reporting. The worry was spam.
 - Anything about strangers on the same page, including a count of them.
-- Tabs in the popup header.
+- Tabs in the popup header. The two tabs on the Games page are fine.
+- Profiles inside the popup, and any sign of what the people you follow are playing.
 - The Discover page and Recently played.
 - The characters, the hop animation and the black-and-white look.
 - "Stayed" or catching up in a squad.
 
+## Who sees what
+
+Following is one way and needs no approval. Anyone can follow anyone. Being friends includes
+everything following gives, and two people following each other are not friends.
+
+| | Anyone | Follower | Friend |
+| --- | --- | --- | --- |
+| Open their profile page | Yes | Yes | Yes |
+| See their saved games | Yes | Yes | Yes |
+| Their games appear in your Friends & following tab | No | Yes | Yes |
+| See what they are playing | No | No | Yes |
+| Invite them to a squad | No | No | Yes |
+
+- Hidden stops friends seeing what you are playing. It does not hide your saved games.
+- Share, in a game's menu, hides that one game from everyone when off.
+- "Who can add me" is about friend requests only. It does not stop people following you.
+- You can remove or block a follower.
+- How long you have played a game is only ever shown to you.
+
+Saved games never leave the browser today. For this they have to be stored on the server, for
+people with an account only. Before that ships, `SOCIAL_V2_SPEC.md` section 2 and the website's
+privacy page, which both promise otherwise, have to be rewritten.
+
 ## What the code still has
 
 The code is from before this design. It still has the character look, page chat with its mute and
-report features, and the list of people on the same page. Squads do not exist yet, on either the
-extension or the server.
+report features, and the list of people on the same page. Squads, following and profile pages do
+not exist yet, in the extension, on the server or on the website.
 
 The look to return to is in commit `158b786`. Take sizes, colours, wording and components from
 there, for example `git show 158b786:apps/extension/entrypoints/popup/home-view.tsx`. That
@@ -118,13 +151,24 @@ From top to bottom:
 
 ## Add friends
 
-By exact username or invite link. Requests have to be accepted.
+By exact username or invite link. Requests have to be accepted. Find looks up the username, then
+offers Follow or Add friend.
 
 |   |   |   |
 | --- | --- | --- |
 | **Add friends**<br>![Add friends: Add friends](design/add-friends-1-add-friends.webp) | **No friends yet**<br>![Add friends: No friends yet](design/add-friends-2-no-friends-yet.webp) | **Wrong name**<br>![Add friends: Wrong name](design/add-friends-3-wrong-name.webp) |
 | **Request sent**<br>![Add friends: Request sent](design/add-friends-4-request-sent.webp) | **Link copied**<br>![Add friends: Link copied](design/add-friends-5-link-copied.webp) | **More**<br>![Add friends: More](design/add-friends-6-more.webp) |
 | **Remove**<br>![Add friends: Remove](design/add-friends-7-remove.webp) |   |   |
+
+## Follow
+
+- Pressing someone's name anywhere opens their profile page in a new tab.
+- The people you follow are listed under your friends on the Add friends screen.
+- Your followers are listed in Settings.
+
+|   |   |   |
+| --- | --- | --- |
+| **Find someone**<br>![Follow: Find someone](design/follow-1-find-someone.webp) | **Everyone you follow**<br>![Follow: Everyone you follow](design/follow-2-everyone-you-follow.webp) | **Your followers**<br>![Follow: Your followers](design/follow-3-your-followers.webp) |
 
 ## Sign up
 
@@ -137,7 +181,7 @@ Email, then a six-digit code, then a username.
 
 ## Settings
 
-The avatar opens a small menu; Settings is inside it.
+The avatar opens a small menu. Profile, your own page, and Settings are inside it.
 
 |   |   |   |
 | --- | --- | --- |
@@ -145,18 +189,51 @@ The avatar opens a small menu; Settings is inside it.
 
 ## Games page
 
-A full tab, opened from the Games icon. Saved games only, with search, sort and genre chips.
-Only genres you have saved appear, most common first.
+A full tab, opened from the Games icon, with two tabs of its own. Both have search, sort and genre
+chips. Only genres in the list appear, most common first.
+
+- **Saved:** your saved games.
+- **Friends & following:** games saved by your friends and the people you follow, most saved first,
+  including ones you have saved too. Each shows who saved it. Pressing a face opens that person's
+  page. The green dot is for friends who are playing it now, never for people you only follow.
 
 |   |   |
 | --- | --- |
-| **Games**<br>![Games page: Games](design/games-page-1-games.webp) | **Filtered**<br>![Games page: Filtered](design/games-page-2-filtered.webp) |
-| **Searched**<br>![Games page: Searched](design/games-page-3-searched.webp) | **No matches**<br>![Games page: No matches](design/games-page-4-no-matches.webp) |
-| **No saved games**<br>![Games page: No saved games](design/games-page-5-no-saved-games.webp) | **More**<br>![Games page: More](design/games-page-6-more.webp) |
-| **Feedback**<br>![Games page: Feedback](design/games-page-7-feedback.webp) | **Pinned**<br>![Games page: Pinned](design/games-page-8-pinned.webp) |
-| **Removed**<br>![Games page: Removed](design/games-page-9-removed.webp) |   |
+| **Saved**<br>![Games page: Saved](design/games-page-1-saved.webp) | **Friends & following**<br>![Games page: Friends & following](design/games-page-2-friends-following.webp) |
+| **Friends & following, filtered**<br>![Games page: Friends & following, filtered](design/games-page-3-filtered.webp) | **Nobody added yet**<br>![Games page: Nobody added yet](design/games-page-4-nobody-added-yet.webp) |
+| **Filtered**<br>![Games page: Filtered](design/games-page-5-filtered.webp) | **Searched**<br>![Games page: Searched](design/games-page-6-searched.webp) |
+| **No matches**<br>![Games page: No matches](design/games-page-7-no-matches.webp) | **No saved games**<br>![Games page: No saved games](design/games-page-8-no-saved-games.webp) |
+| **More**<br>![Games page: More](design/games-page-9-more.webp) | **Feedback**<br>![Games page: Feedback](design/games-page-10-feedback.webp) |
+| **Pinned**<br>![Games page: Pinned](design/games-page-11-pinned.webp) | **Removed**<br>![Games page: Removed](design/games-page-12-removed.webp) |
+
+## Profile page
+
+A public web page at `jamful.social/<username>`. It works without the extension.
+
+- Saved games, with search, sort and genre chips. No tabs, because a friends tab would show
+  strangers who that person's friends are.
+- Friends also see what the person is playing, large at the top, with Play.
+- Follow and Add friend are at the top right. A friend's page shows neither. Your own has Copy link.
+- Without the extension, Add to Chrome takes their place. On a phone there is no install button.
+- **The invite link is a different link.** `jamful.social/add/<code>` holds a secret code that makes
+  two people friends at once and expires after 7 days. The profile address must never do that. Both
+  use this page design; the invite link shows Accept.
+
+|   |   |
+| --- | --- |
+| **Someone new**<br>![Profile page: Someone new](design/profile-page-1-someone-new.webp) | **Following**<br>![Profile page: Following](design/profile-page-2-following.webp) |
+| **A friend, playing**<br>![Profile page: A friend, playing](design/profile-page-3-a-friend-playing.webp) | **A friend, not playing**<br>![Profile page: A friend, not playing](design/profile-page-4-a-friend-not-playing.webp) |
+| **No saved games**<br>![Profile page: No saved games](design/profile-page-5-no-saved-games.webp) | **Your own**<br>![Profile page: Your own](design/profile-page-6-your-own.webp) |
+| **Without Jamful**<br>![Profile page: Without Jamful](design/profile-page-7-without-jamful.webp) | **From an invite link**<br>![Profile page: From an invite link](design/profile-page-8-from-an-invite-link.webp) |
+| **Wrong name**<br>![Profile page: Wrong name](design/profile-page-9-wrong-name.webp) | **On a phone**<br>![Profile page: On a phone](design/profile-page-10-on-a-phone.webp) |
 
 ## Limits to build around
+
+- Profile pages share the site's addresses, so page names such as `add`, `privacy` and `tos` have
+  to be blocked as usernames. `RESERVED_USERNAMES` does not have them yet.
+- Follow, Add friend and seeing what a friend is playing need the website to talk to the extension.
+  Firefox has no `externally_connectable`, so it needs another way. Safari has not been checked.
+- Profile pages should ask search engines not to list them, as the invite page does.
 
 - The extension holds a live connection only while the popup is open. Closed, it checks in about
   once a minute, so nothing can rely on an instant move with the popup closed.
