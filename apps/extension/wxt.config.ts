@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 import { loadEnv } from "vite";
 import { PRODUCT_METADATA } from "@jamful/shared";
-import { apiHostPermissionPattern, normalizeApiBase } from "./lib/api-base";
+import { normalizeApiBase } from "./lib/api-base";
 
 const extensionRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(extensionRoot, "..", "..");
@@ -65,15 +65,13 @@ export default defineConfig({
     },
   },
   manifest: (env) => {
-    const apiBase = loadApiBase(env.mode);
+    loadApiBase(env.mode); // fails the build on a bad address
     const dev = env.mode !== "production";
     const e2e = isE2E(env.mode);
     if (e2e && env.mode === "production") {
       throw new Error("WXT_E2E=1 must not be combined with a production build. Use `bun run build:e2e`.");
     }
 
-    // Deduped: an E2E build pointed at e.g. http://127.0.0.1:8787 would otherwise list 127.0.0.1 twice.
-    const hostPermissions = [...new Set([apiHostPermissionPattern(apiBase), ...(e2e ? LOCAL_GAME_HOSTS : [])])];
     const optionalHostPermissions = ["https://*/*", ...(dev && !e2e ? LOCAL_GAME_HOSTS : [])];
 
     const manifest = {
@@ -82,12 +80,7 @@ export default defineConfig({
       description: PRODUCT_METADATA.chromeStoreSummary,
       action: {
         default_title: PRODUCT_METADATA.name,
-        // Grey until the background paints it: colour means the page is a liked game.
-        default_icon: {
-          "16": "icon/idle-16.png",
-          "24": "icon/idle-24.png",
-          "32": "icon/idle-32.png",
-        },
+        default_icon: { "16": "icon/16.png", "24": "icon/24.png", "32": "icon/32.png" },
       },
       icons: {
         "16": "icon/16.png",
@@ -97,14 +90,15 @@ export default defineConfig({
         "96": "icon/96.png",
         "128": "icon/128.png",
       },
-      // No `tabs`, `<all_urls>`, `scripting`, `history` or `bookmarks` (spec section 2).
-      permissions: ["storage", "alarms", "activeTab", "identity"],
-      host_permissions: hostPermissions,
+      // Nothing here makes the browser show a warning. No site access at install, not even to
+      // Jamful's own server, which accepts requests from the extension (CORS).
+      permissions: ["storage", "alarms", "activeTab"],
+      ...(e2e ? { host_permissions: LOCAL_GAME_HOSTS } : {}),
       optional_host_permissions: optionalHostPermissions,
       commands: {
         _execute_action: {
           suggested_key: { default: "Alt+Shift+J", mac: "Alt+Shift+J" },
-          description: "Open Jamful (like the current game)",
+          description: "Open Jamful",
         },
       },
     };

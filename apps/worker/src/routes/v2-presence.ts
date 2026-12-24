@@ -4,7 +4,6 @@ import { getFeed } from "../feed";
 import { parseFeedback, storeFeedback } from "../feedback";
 import { enforceRateLimit } from "../rate-limit";
 import { ApiError, devFlag, json, readJsonObject } from "../http";
-import { parseHeartbeat } from "../presence";
 import type { Router } from "../router";
 import { requireUser } from "../session";
 import { canCustomizeUsername } from "../users";
@@ -12,22 +11,6 @@ import { canCustomizeUsername } from "../users";
 const OK: OkResponse = { ok: true };
 
 export function registerPresenceRoutes(router: Router): void {
-  router.post("/v2/presence/heartbeat", async ({ request, env }) => {
-    const user = await requireUser(request, env);
-    const body = await readJsonObject(request);
-    const game = parseHeartbeat(body, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
-    const stub = env.USER_PRESENCE.get(env.USER_PRESENCE.idFromName(user.id));
-    await stub.heartbeat(user.id, game);
-    return json(OK);
-  });
-
-  router.post("/v2/presence/stop", async ({ request, env }) => {
-    const user = await requireUser(request, env);
-    const stub = env.USER_PRESENCE.get(env.USER_PRESENCE.idFromName(user.id));
-    await stub.stop(user.id);
-    return json(OK);
-  });
-
   // Private note from a player to a game's developer. Write-only: no read route yet.
   router.post("/v2/feedback", async ({ request, env }) => {
     const user = await requireUser(request, env);

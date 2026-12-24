@@ -133,23 +133,3 @@ export function formatPlayTime(ms: number): string {
   if (h === 0) return `${m}m`;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
-
-export type PresenceEligibilityInput = {
-  hasAccount: boolean;
-  invisible: boolean;
-  like: Pick<LikeRecord, "sharePresence" | "trackingEnabled"> | null;
-  /** Firefox data-collection consent for browsing activity (always true on Chrome). */
-  consent: boolean;
-};
-
-/** Presence is sent only with an account, not invisible, for a tracked like with sharing on. */
-export function isPresenceEligible(input: PresenceEligibilityInput): boolean {
-  return (
-    input.hasAccount &&
-    !input.invisible &&
-    input.consent &&
-    input.like != null &&
-    input.like.trackingEnabled &&
-    input.like.sharePresence
-  );
-}

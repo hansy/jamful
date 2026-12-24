@@ -16,18 +16,19 @@ import {
   coerceFeedCache,
   coerceFriendsCache,
   coercePlayState,
-  coerceSelfPresence,
+  coerceMuted,
+  coerceVisit,
   coerceStoredAccount,
   coerceStoredLikes,
   emptyFeedCache,
   emptyFriendsCache,
-  inactiveSelfPresence,
   likesList,
   type AccountSnapshot,
   type EmailFlow,
   type FeedCache,
   type FriendsCache,
-  type SelfPresence,
+  type MutedPerson,
+  type Visit,
 } from "./state";
 
 export type ReadableStore<T> = {
@@ -128,11 +129,17 @@ export const friendsStore: ReadableStore<FriendsCache> = createStorageStore(
   emptyFriendsCache(),
 );
 
-/** What this user is sharing right now. Check freshness with `isSelfPresenceFresh`. */
-export const selfPresenceStore: ReadableStore<SelfPresence> = createStorageStore(
-  [STORAGE_KEYS.selfPresence],
-  (r) => coerceSelfPresence(r[STORAGE_KEYS.selfPresence]),
-  inactiveSelfPresence(),
+/** The game being visited, or null. Others can see you there once `sentAt` is set. */
+export const visitStore: ReadableStore<Visit | null> = createStorageStore(
+  [STORAGE_KEYS.visit],
+  (r) => coerceVisit(r[STORAGE_KEYS.visit]),
+  null,
+);
+
+export const mutedStore: ReadableStore<MutedPerson[]> = createStorageStore(
+  [STORAGE_KEYS.muted],
+  (r) => coerceMuted(r[STORAGE_KEYS.muted]),
+  [],
 );
 
 /** Local play session (works without an account). `current.likeId` is the game being played. */

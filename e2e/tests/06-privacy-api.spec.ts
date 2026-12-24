@@ -24,6 +24,9 @@ function filesUnder(dir: string): string[] {
 const FORBIDDEN = ["tabs", "<all_urls>", "scripting", "history", "bookmarks"];
 const PREVIEW_KEYS = ["avatar_url", "id", "username", "x_username"];
 
+/** A visit id, as the extension makes one per visit. */
+const SID = "e2e-visit-0123456789abcdef";
+
 test.describe("production build and manifest", () => {
   test("Chrome production manifest matches spec 4.1 / section 2 and contains no E2E or dev paths", async () => {
     test.setTimeout(240_000);
@@ -34,8 +37,8 @@ test.describe("production build and manifest", () => {
     });
     const m = JSON.parse(readFileSync(join(PROD_EXTENSION_BUILD, "manifest.json"), "utf8"));
     expect(m.manifest_version).toBe(3);
-    expect([...m.permissions].sort()).toEqual(["activeTab", "alarms", "identity", "storage"]);
-    expect(m.host_permissions).toEqual(["https://api.jamful.social/*"]);
+    expect([...m.permissions].sort()).toEqual(["activeTab", "alarms", "sidePanel", "storage"]);
+    expect(m.host_permissions, "no site access at install").toBeUndefined();
     expect(m.optional_host_permissions).toEqual(["https://*/*"]);
     expect(m.externally_connectable).toEqual({ matches: ["https://jamful.social/*"] });
     expect(m.commands?._execute_action?.suggested_key).toBeTruthy();
@@ -176,7 +179,7 @@ test.describe("API contract and privacy", () => {
     }
     // Authenticated JSON routes too.
     const u = await newApiUser();
-    const hb = await raw("/v2/presence/heartbeat", { "Content-Type": "text/plain" }, JSON.stringify({ url: "https://game.example.com/" }), u.token);
+    const hb = await raw("/v2/presence", { "Content-Type": "text/plain" }, JSON.stringify({ url: "https://game.example.com/", sid: SID }), u.token);
     expect(hb.status).toBe(400);
     const patch = await fetch(`${WORKER_DIRECT}/v2/me/settings`, {
       method: "PATCH",
@@ -190,7 +193,6 @@ test.describe("API contract and privacy", () => {
     expect(anon.status).toBe(200);
     const reset = await raw("/v2/invites/reset", {}, undefined, u.token);
     expect(reset.status).toBe(200);
-    expect((await raw("/v2/presence/stop", {}, undefined, u.token)).status).toBe(200);
     // v1 routes accept any content type (old installs).
     const v1 = await raw("/presence/heartbeat", { "Content-Type": "text/plain" }, JSON.stringify({ game_id: "x" }), u.token);
     expect(v1.status).toBe(200);
@@ -209,7 +211,7 @@ test.describe("API contract and privacy", () => {
     await api(`/v2/friends/requests/${B.id}/accept`, { method: "POST", token: A.token });
     await api("/v2/friends/requests", { token: C.token, body: { username: A.username } });
     await api("/v2/friends/requests", { token: A.token, body: { username: uniq("nobody") } });
-    await api("/v2/presence/heartbeat", { token: A.token, body: { url: "https://game.example.com/x?y=1", title: "G" } });
+    await api("/v2/presence", { token: A.token, body: { url: "https://game.example.com/x?y=1", title: "G", sid: SID, share: true } });
     const inv = (await api("/v2/invites/mine", { token: A.token })).body;
 
     const responses: Record<string, unknown> = {
@@ -228,6 +230,7 @@ test.describe("API contract and privacy", () => {
     expect(all).not.toContain(email.split("@")[0]!);
     expect(all).not.toMatch(/email_hash|x_user_id|username_norm|friend_request_policy|code_hash|refresh/);
     expect(all).not.toContain("y=1");
+    expect(all, "the visit id is secret").not.toContain(SID);
     const previews = [
       ...(responses.friendsA as any).friends,
       ...(responses.friendsA as any).incoming.map((r: any) => r.user),
@@ -277,7 +280,8 @@ test.describe("API contract and privacy", () => {
     const F = await newApiUser();
     await api("/v2/friends/requests", { token: F.token, body: { username: A.username } });
     await api(`/v2/friends/requests/${F.id}/accept`, { method: "POST", token: A.token });
-    const hb = (body: unknown, base = WORKER_DIRECT, token = A.token) => api("/v2/presence/heartbeat", { token, body, base });
+    const hb = (body: object, base = WORKER_DIRECT, token = A.token) =>
+      api("/v2/presence", { token, body: { sid: SID, share: true, ...body }, base });
 
     for (const bad of ["javascript:alert(1)", "ftp://x.example/", "data:text/html,hi", "not a url", "chrome://settings"]) {
       expect((await hb({ url: bad })).status, bad).toBe(400);
@@ -292,7 +296,6 @@ test.describe("API contract and privacy", () => {
     const ok = await hb({
       url: "https://Game.Example.com/Play/Level/?sid=abc#frag",
       title: "T".repeat(300),
-      join_url: "https://evil.example/steal",
     });
     expect(ok.status).toBe(200);
     const feed = await pollUntil(
@@ -303,12 +306,7 @@ test.describe("API contract and privacy", () => {
     expect(feed.entries).toHaveLength(1);
     expect(feed.entries[0].game.url).toBe("https://game.example.com/Play/Level");
     expect(feed.entries[0].game.name.length).toBeLessThanOrEqual(120);
-    expect(feed.entries[0].join_url, "cross-origin join_url dropped").toBeNull();
-    await hb({ url: "https://game.example.com/Play/Level", join_url: "https://game.example.com/Play/Level?room=1" });
-    await new Promise((r) => setTimeout(r, 3_000));
-    const feed2 = (await api("/v2/feed", { token: F.token })).body;
-    test.info().annotations.push({ type: "same-origin join_url kept", description: String(feed2.entries[0]?.join_url) });
-    expect((await api("/v2/presence/stop", { token: A.token, body: {} })).status).toBe(200);
+    expect((await api("/v2/presence/stop", { token: A.token, body: { url: "https://game.example.com/Play/Level", sid: SID } })).status).toBe(200);
     await pollUntil(async () => (await api("/v2/feed", { token: F.token })).body.entries, (e) => e.length === 0, {
       message: "presence gone after stop",
     });

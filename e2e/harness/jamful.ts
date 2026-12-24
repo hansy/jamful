@@ -179,48 +179,6 @@ export class JamUser {
     return { page, tabId: await this.tabIdFor(page), url };
   }
 
-  async openPopup(tabId?: number): Promise<Page> {
-    const page = await this.ctx.newPage();
-    page.on("console", (m) => {
-      if (m.type() === "error") this.consoleErrors.push(`popup console: ${m.text()}`);
-    });
-    await page.setViewportSize({ width: 380, height: 600 });
-    await page.goto(`chrome-extension://${EXTENSION_ID}/popup.html${tabId != null ? `?e2eTabId=${tabId}` : ""}`);
-    await expect(page.getByTestId("popup-root")).toBeVisible();
-    return page;
-  }
-
-  /**
-   * Opens popup.html in its own unfocused popup window, so the game tab stays the active tab
-   * of the last-focused window (closest to the real toolbar popup, which never steals the tab).
-   */
-  async openPopupWindow(tabId?: number): Promise<Page> {
-    const sw = await this.sw();
-    const url = `chrome-extension://${EXTENSION_ID}/popup.html${tabId != null ? `?e2eTabId=${tabId}` : ""}`;
-    const pagePromise = this.ctx.waitForEvent("page", { predicate: (p) => p.url().startsWith(url.split("?")[0]!) });
-    await sw.evaluate(
-      (u) => chrome.windows.create({ url: u, focused: false, type: "popup", width: 380, height: 600 }),
-      url,
-    );
-    const page = await pagePromise;
-    page.on("console", (m) => {
-      if (m.type() === "error") this.consoleErrors.push(`popup console: ${m.text()}`);
-    });
-    await expect(page.getByTestId("popup-root")).toBeVisible();
-    return page;
-  }
-
-  async openLibrary(width = 1280, height = 900): Promise<Page> {
-    const page = await this.ctx.newPage();
-    page.on("console", (m) => {
-      if (m.type() === "error") this.consoleErrors.push(`library console: ${m.text()}`);
-    });
-    await page.setViewportSize({ width, height });
-    await page.goto(`chrome-extension://${EXTENSION_ID}/library.html`);
-    await expect(page.getByTestId("library-root")).toBeVisible();
-    return page;
-  }
-
   async storage<T = any>(key: string): Promise<T> {
     const sw = await this.sw();
     return sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key) as Promise<T>;
@@ -238,28 +196,6 @@ export class JamUser {
   async likes(): Promise<any[]> {
     const l = await this.storage<{ items: Record<string, any> } | undefined>("likes");
     return l ? Object.values(l.items) : [];
-  }
-
-  /** Likes a game through the popup's E2E mode; returns the open game page and tab id. */
-  async likeGame(slug: string, suffix = ""): Promise<{ page: Page; tabId: number; url: string }> {
-    const game = await this.openGame(slug, suffix);
-    const popup = await this.openPopup(game.tabId);
-    await popup.getByTestId("like-button").click();
-    await expect(popup.getByTestId("liked-state")).toBeVisible();
-    await popup.close();
-    await game.page.bringToFront();
-    return game;
-  }
-
-  /** "Get started" from the Friends view; returns the account's username. */
-  async getStarted(popup?: Page): Promise<string> {
-    const p = popup ?? (await this.openPopup());
-    await p.getByTestId("nav-friends").click();
-    await p.getByTestId("get-started-button").click();
-    await expect(p.getByTestId("friends-view")).toBeVisible({ timeout: 15_000 });
-    const name = (await p.getByTestId("my-username").textContent())!.trim();
-    if (!popup) await p.close();
-    return name;
   }
 
   async screenshot(page: Page, file: string, fullPage = true): Promise<string> {

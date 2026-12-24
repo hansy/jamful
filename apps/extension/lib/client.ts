@@ -7,50 +7,28 @@
  * whose `code` is an `ApiErrorCode` or `BackgroundErrorCode` and whose `message`
  * is safe to show. Use `userFriendlyError(err, fallback)` for display.
  */
-import { browser, type Browser } from "wxt/browser";
+import { browser } from "wxt/browser";
 import type {
-  CuratedGamesResponse,
-  BlocksResponse,
   FriendRequestPolicy,
-  Game,
   InviteResponse,
   Me,
   SendFriendRequestResponse,
   UsernameCheckResponse,
 } from "@jamful/shared";
-import {
-  buildLikesExport,
-  isLikeableUrl,
-  matchLike,
-  normalizeGameUrl,
-  urlIsUnder,
-  normalizeRegistryUrl,
-  type LikePatch,
-  type LikeRecord,
-} from "@jamful/extension-core";
+import { buildLikesExport, type LikePatch, type LikeRecord } from "@jamful/extension-core";
 import { IS_E2E_BUILD } from "./build-flags";
-import { getConfiguredApiBaseOrNull } from "./runtime-config";
-import { findRegistryGame } from "./bundled-games";
 import { blobToDataUrl, getCoverBlob } from "./covers";
 import type {
   BackgroundMessageType,
   BackgroundParams,
   BackgroundReply,
   BackgroundResult,
+  Here,
   ImportLikesResult,
-  LikeTabResult,
   RemovedLike,
-  TabSnapshot,
-  XAuthResult,
 } from "./messages";
-import {
-  canTrackUrl,
-  hasHostPermission,
-  requestHostPermissions,
-  requestSocialConsent,
-  willPromptFor,
-} from "./permissions";
-import type { EmailFlow, FeedCache, FriendsCache } from "./state";
+import { askConsentOnce, canTrackUrl, requestHostPermissions, requestSocialConsent } from "./permissions";
+import type { EmailFlow, MutedPerson } from "./state";
 import { likesStore } from "./stores";
 import { JamfulClientError } from "./user-facing-errors";
 
@@ -98,38 +76,9 @@ export async function callBackground<K extends BackgroundMessageType>(
   return reply.data;
 }
 
-// ---- Current tab (popup) -------------------------------------------------------------
+// ---- Where you are, and going elsewhere ------------------------------------------
 
-export type CurrentTab =
-  | {
-      status: "unavailable";
-      /**
-       * `no-tab`: no active tab. `unsupported`: not a likeable page (chrome://, new tab,
-       * extension pages, web stores, file:). `no-access`: Jamful cannot see the URL
-       * (page opened without the toolbar button, so no `activeTab` grant).
-       */
-      reason: "no-tab" | "unsupported" | "no-access";
-    }
-  | {
-      status: "ready";
-      /** Pass to `likeCurrentTab`. Holds the full URL in memory only. */
-      tab: TabSnapshot;
-      /** URL a like would be saved under (registry URL or origin + path). */
-      likeUrl: string;
-      /** Title a like would get (registry name or page title or hostname). */
-      title: string;
-      /** Icon to show before liking (registry icon or favicon), or null. */
-      iconUrl: string | null;
-      registryGame: Game | null;
-      /** Play tracking can be enabled for this page in this build (https; localhost in dev/E2E). */
-      canTrack: boolean;
-      /** Host permission already granted for this origin. */
-      hasPermission: boolean;
-      /** The browser will show its own permission prompt when this page is added. */
-      willPrompt: boolean;
-    };
-
-/** E2E builds only: `?e2eTabId=123` on popup.html / library.html targets that tab. */
+/** E2E builds only: `?e2eTabId=123` stands in for the tab the popup was opened on. */
 function e2eTabIdFromLocation(): number | null {
   if (!IS_E2E_BUILD) return null;
   const raw = new URL(globalThis.location.href).searchParams.get("e2eTabId");
@@ -137,115 +86,71 @@ function e2eTabIdFromLocation(): number | null {
   return Number.isInteger(id) && id >= 0 ? id : null;
 }
 
-/**
- * Read the page the popup was opened on. Opening the popup from the toolbar
- * button (or the keyboard shortcut) grants `activeTab`, which exposes that
- * tab's URL, title and favicon. Call on popup mount.
- */
-export async function getCurrentTab(): Promise<CurrentTab> {
-  let tab: Browser.tabs.Tab | undefined;
+/** The tab the popup or panel is beside. */
+export async function besideTabId(): Promise<number | null> {
+  const e2eId = e2eTabIdFromLocation();
+  if (e2eId != null) return e2eId;
   try {
-    const e2eId = IS_E2E_BUILD ? e2eTabIdFromLocation() : null;
-    if (IS_E2E_BUILD && e2eId != null) {
-      tab = await browser.tabs.get(e2eId);
-    } else {
-      [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-    }
+    return (await browser.tabs.query({ active: true, currentWindow: true }))[0]?.id ?? null;
   } catch {
-    tab = undefined;
+    return null;
   }
-  if (!tab || tab.id == null || tab.windowId == null) return { status: "unavailable", reason: "no-tab" };
-  if (!tab.url) return { status: "unavailable", reason: "no-access" };
-  if (!isLikeableUrl(tab.url)) return { status: "unavailable", reason: "unsupported" };
-
-  const registryGame = findRegistryGame(tab.url);
-  const likeUrl = (registryGame && normalizeRegistryUrl(registryGame.url)) || normalizeGameUrl(tab.url)!.url;
-  const title =
-    registryGame?.name || tab.title?.trim() || normalizeGameUrl(tab.url)!.hostname.replace(/^www\./, "");
-  return {
-    status: "ready",
-    tab: {
-      tabId: tab.id,
-      windowId: tab.windowId,
-      url: tab.url,
-      title: tab.title ?? null,
-      favIconUrl: tab.favIconUrl ?? null,
-    },
-    likeUrl,
-    title,
-    iconUrl: registryGame?.icon_url || tab.favIconUrl || null,
-    registryGame,
-    canTrack: canTrackUrl(tab.url),
-    hasPermission: await hasHostPermission(tab.url),
-    willPrompt: await willPromptFor(tab.url),
-  };
 }
 
-/** The like the current page belongs to (same origin, path under the like; longest wins), or null. */
-export function likeForTab(tab: CurrentTab, likes: readonly LikeRecord[]): LikeRecord | null {
-  return tab.status === "ready" ? matchLike(tab.tab.url, likes) : null;
+export async function getHere(): Promise<Here | null> {
+  const tabId = await besideTabId();
+  return tabId == null ? null : callBackground("jamful:here", { tabId });
 }
 
-export type LikeCurrentTabResult = LikeTabResult & {
-  /** Whether play tracking is on after the permission prompt (false if denied or not possible). */
-  trackingEnabled: boolean;
-};
+/** Go to another game. MUST be called synchronously from the click handler (Firefox asks for consent once). */
+export async function goNext(tabId: number | null): Promise<{ url: string }> {
+  await askConsentOnce();
+  return callBackground("jamful:next", { tabId, fromPopup: isToolbarPopup() });
+}
+
+/** Open a game, or go to the tab it is already in. */
+export function openGame(url: string): Promise<null> {
+  return callBackground("jamful:open", { url, fromPopup: isToolbarPopup() });
+}
+
+/** Open a page that is not a game in a new tab. */
+export async function openUrl(url: string): Promise<void> {
+  if (/^https?:\/\//i.test(url)) await browser.tabs.create({ url, active: true });
+}
+
+/** Your shelf (`library.html`), in a tab. */
+export async function openShelf(): Promise<void> {
+  await browser.tabs.create({ url: browser.runtime.getURL("/library.html" as never), active: true });
+}
+
+type SidePanel = { open(o: { windowId: number }): Promise<void> };
+const sidePanel = (browser as unknown as { sidePanel?: SidePanel }).sidePanel;
+const sidebarAction = (browser as unknown as { sidebarAction?: { open(): Promise<void> } }).sidebarAction;
+
+/** Chrome and Firefox can keep Jamful open beside the page. Safari cannot. */
+export const canOpenPanel = sidePanel != null || sidebarAction != null;
+
+/** Call synchronously from a click handler. `windowId` comes from `currentWindowId()`, read beforehand. */
+export function openPanel(windowId: number): Promise<void> {
+  return sidePanel ? sidePanel.open({ windowId }) : (sidebarAction?.open() ?? Promise.resolve());
+}
+
+export async function currentWindowId(): Promise<number | null> {
+  return (await browser.windows.getCurrent().catch(() => null))?.id ?? null;
+}
+
+// ---- Likes ---------------------------------------------------------------------------
 
 /**
- * Like the current page. By default it also asks for play-tracking permission
- * for the page's origin; pass `askPermission: false` to only save the like and
- * ask later with `requestTrackingPermission(like)` (e.g. after telling the user
- * what the browser's prompt is for).
- *
- * When it asks, it MUST be called synchronously from the click handler (it calls
- * `permissions.request` before any await). The like itself is saved by the
- * background, so it is kept even if Chrome closes the popup when the permission
- * dialog opens. If permission is denied the like is saved with
- * `trackingEnabled: false`.
+ * Like where you are. Never waits on a permission: the like is saved whatever
+ * happens. Signed in, the browser is also asked whether Jamful may see this one
+ * site, so friends can see you there when you come back on your own.
+ * MUST be called synchronously from the click handler.
  */
-export function likeCurrentTab(
-  current: Extract<CurrentTab, { status: "ready" }>,
-  opts: { askPermission?: boolean } = {},
-): Promise<LikeCurrentTabResult> {
-  const likePromise = callBackground("jamful:like-tab", { tab: current.tab });
-  const permissionPromise =
-    opts.askPermission !== false && current.canTrack && !current.hasPermission
-      ? requestHostPermissions([current.tab.url])
-      : Promise.resolve(current.hasPermission);
-  return Promise.all([likePromise, permissionPromise]).then(async ([result, granted]) => {
-    if (granted && !result.like.trackingEnabled) {
-      await callBackground("jamful:reconcile-permissions", {}).catch(() => null);
-    }
-    return { ...result, trackingEnabled: granted };
-  });
-}
-
-export type AddGameResult = { added: true; like: LikeRecord } | { added: false };
-
-/**
- * Add the current page as a game, all or nothing: the browser is asked for the
- * page's site permission and the game is saved only if that is granted. A page
- * whose site is already allowed (or cannot be tracked at all) is saved directly.
- *
- * MUST be called synchronously from the click handler (it calls
- * `permissions.request` before any await). Chrome may close the popup while its
- * prompt is open; the background then finishes the add when the permission
- * arrives, so this promise may never settle.
- */
-export function addCurrentTabAsGame(current: Extract<CurrentTab, { status: "ready" }>): Promise<AddGameResult> {
-  const save = () => callBackground("jamful:like-tab", { tab: current.tab }).then((r) => ({ added: true as const, like: r.like }));
-  if (!current.canTrack || current.hasPermission) return save();
-
-  const parked = callBackground("jamful:add-when-allowed", { tab: current.tab }).catch(() => null);
-  const permission = requestHostPermissions([current.tab.url]);
-  return Promise.all([parked, permission]).then(async ([, granted]) => {
-    if (!granted) {
-      await callBackground("jamful:cancel-pending-add", {}).catch(() => null);
-      return { added: false as const };
-    }
-    // The background may already have added it; liking again returns that same game.
-    return save();
-  });
+export function likeHere(here: Here, signedIn: boolean): Promise<LikeRecord> {
+  const saved = callBackground("jamful:like", { tabId: here.tabId });
+  if (signedIn && here.page) void requestHostPermissions([here.page.url]);
+  return saved;
 }
 
 /**
@@ -261,8 +166,6 @@ export function requestTrackingPermission(likes: Pick<LikeRecord, "url"> | Reado
   });
 }
 
-// ---- Likes ---------------------------------------------------------------------------
-
 /** All likes, most recently liked first (one-off read; subscribe with `likesStore`). */
 export function getLikes(): Promise<LikeRecord[]> {
   return likesStore.load();
@@ -277,13 +180,14 @@ export function unlike(id: string): Promise<RemovedLike | null> {
 }
 
 /**
- * Undo `unlike`. Removing released the game's site permission, so this asks for
- * it back first (the browser returns a permission it granted before without a
- * prompt). MUST be called synchronously from the click handler.
+ * Undo `unlike`. Removing released the game's site permission if there was one,
+ * so this asks for it back first (the browser returns a permission it granted
+ * before without a prompt). MUST be called synchronously from the click handler.
  */
 export function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
   const url = removed.record?.url;
-  const permission = url && canTrackUrl(url) ? requestHostPermissions([url]) : Promise.resolve(false);
+  const had = removed.record?.trackingEnabled === true;
+  const permission = had && url && canTrackUrl(url) ? requestHostPermissions([url]) : Promise.resolve(false);
   return permission
     .then(() => callBackground("jamful:restore-like", { removed }))
     .then(async (like) => {
@@ -342,60 +246,26 @@ export async function importLikes(input: string | Blob): Promise<ImportLikesResu
 
 // ---- Account -----------------------------------------------------------------------
 
-/**
- * Create the server account on first use (anonymous, generated username) or
- * return the existing one. Call from the first social action only. On Firefox,
- * call `requestSocialConsent()` synchronously in the same click handler first;
- * without consent this rejects with code `consent_required`.
- */
-export function ensureAccount(): Promise<Me> {
-  return callBackground("jamful:ensure-account", {});
-}
-
-/**
- * `requestSocialConsent()` + `ensureAccount()` for a "Get started" button.
- * Call synchronously from the click handler.
- */
-export function startSocial(): Promise<Me> {
-  const consent = requestSocialConsent();
-  return consent.then((ok) => {
-    if (!ok) throw new JamfulClientError("consent_required", "Allow Jamful to share account data to use friends features.");
-    return ensureAccount();
-  });
-}
-
 /** Re-fetch `Me` (updates `accountStore`). Null when there is no account. */
 export function refreshMe(): Promise<Me | null> {
   return callBackground("jamful:refresh-me", {});
 }
 
-/** Link X to the current account (PKCE in the background; survives the popup closing). */
-export function linkX(): Promise<XAuthResult> {
-  return callBackground("jamful:x-auth", { mode: "link" });
+/**
+ * Sign up or sign in: sends a 6-digit code. The pending step is in `emailFlowStore`,
+ * so it survives the popup closing. Call synchronously from the submit handler.
+ */
+export async function startSignIn(email: string): Promise<EmailFlow> {
+  if (!(await requestSocialConsent())) throw new JamfulClientError("consent_required", "Allow Jamful to share account data.");
+  return callBackground("jamful:sign-in", { email });
 }
 
-/** Sign in to an existing account with X (recovery). Replaces the current session. */
-export function recoverWithX(): Promise<XAuthResult> {
-  return callBackground("jamful:x-auth", { mode: "recover" });
+export function confirmSignIn(code: string): Promise<Me> {
+  return callBackground("jamful:sign-in-code", { code });
 }
 
-/** Step 1 of email verification: sends a 6-digit code. The pending state is in `emailFlowStore`. */
-export function startEmailVerification(email: string): Promise<EmailFlow> {
-  return callBackground("jamful:email-start", { purpose: "verify", email });
-}
-
-/** Step 1 of recovery by email: always succeeds; a code is sent only if an account matches. */
-export function startEmailRecovery(email: string): Promise<EmailFlow> {
-  return callBackground("jamful:email-start", { purpose: "recover", email });
-}
-
-/** Step 2 for whichever email flow is pending (verify or recover). */
-export function confirmEmailCode(code: string): Promise<{ me: Me; switchedAccount: boolean }> {
-  return callBackground("jamful:email-confirm", { code });
-}
-
-export function cancelEmailFlow(): Promise<null> {
-  return callBackground("jamful:email-cancel", {});
+export function cancelSignIn(): Promise<null> {
+  return callBackground("jamful:sign-in-cancel", {});
 }
 
 /** Live availability check (validates locally first). Debounce in the UI (~300 ms). */
@@ -418,10 +288,7 @@ export function deleteAccount(): Promise<null> {
   return callBackground("jamful:delete-account", {});
 }
 
-/**
- * Forget the session on this browser only (likes stay). Warning for the UI:
- * an account with no verified email or X cannot be recovered afterwards.
- */
+/** Forget the session on this browser only (likes stay). */
 export function signOut(): Promise<null> {
   return callBackground("jamful:sign-out", {});
 }
@@ -438,15 +305,24 @@ export function setUsageSharing(enabled: boolean): Promise<null> {
   return callBackground("jamful:set-usage-sharing", { enabled });
 }
 
-// ---- Feed and friends ----------------------------------------------------------------
+// ---- People --------------------------------------------------------------------------
 
-/** Ask the background to refresh the feed (deduped; skipped if <45 s old unless `force`). */
-export function refreshFeed(opts: { force?: boolean } = {}): Promise<FeedCache> {
-  return callBackground("jamful:refresh-feed", { force: opts.force === true });
+/** Hide someone in every chat, on this browser only. */
+export function mute(person: MutedPerson): Promise<null> {
+  return callBackground("jamful:mute", { person });
 }
 
-export function refreshFriends(): Promise<FriendsCache> {
-  return callBackground("jamful:refresh-friends", {});
+export function unmute(id: string): Promise<null> {
+  return callBackground("jamful:unmute", { id });
+}
+
+export function report(userId: string, url: string, text?: string): Promise<null> {
+  return callBackground("jamful:report", { userId, url, text });
+}
+
+/** Load friends and what they are playing. No-op without an account, or if just done. */
+export function refreshSocial(looking = false): Promise<null> {
+  return callBackground("jamful:refresh-social", { looking });
 }
 
 /** Send a request by exact username. `{status: "accepted"}` when they had already asked you. */
@@ -470,18 +346,6 @@ export function removeFriend(userId: string): Promise<null> {
   return callBackground("jamful:remove-friend", { userId });
 }
 
-export function getBlocks(): Promise<BlocksResponse> {
-  return callBackground("jamful:get-blocks", {});
-}
-
-export function blockUser(userId: string): Promise<null> {
-  return callBackground("jamful:block-user", { userId });
-}
-
-export function unblockUser(userId: string): Promise<null> {
-  return callBackground("jamful:unblock-user", { userId });
-}
-
 /** Personal invite link (created if none is live). */
 export function getMyInvite(): Promise<InviteResponse> {
   return callBackground("jamful:get-invite", {});
@@ -492,15 +356,6 @@ export function resetInvite(): Promise<InviteResponse> {
   return callBackground("jamful:reset-invite", {});
 }
 
-/**
- * Refresh both the feed and the friends list (in parallel). Call when the popup
- * opens; `useFriendsWithPresence()` does this for you on mount. Never rejects;
- * failures land in `feedStore.error` / `friendsStore.error`. No-op without an account.
- */
-export async function refreshSocial(opts: { force?: boolean } = {}): Promise<void> {
-  await Promise.allSettled([refreshFeed(opts), refreshFriends()]);
-}
-
 // ---- Feedback ------------------------------------------------------------------------
 
 /**
@@ -508,80 +363,10 @@ export async function refreshSocial(opts: { force?: boolean } = {}): Promise<voi
  * `url` is the game's URL (use `like.url`); only origin + path is sent. `text`
  * is trimmed and must be 1 to `FEEDBACK_MAX_LENGTH` (2000) characters; check
  * with `normalizeFeedbackText(text)` from `@jamful/extension-core` before calling.
- * Creates the anonymous account first if there is none (`ensureAccount`).
- * On Firefox, call `requestSocialConsent()` synchronously in the click handler first.
  * Rejects with `JamfulClientError`: `invalid_request` (bad URL or text),
  * `rate_limited` (server limit, 10 per hour), `consent_required` (Firefox),
  * `network_error`, `timeout`, `unauthorized`, ...
  */
 export async function sendFeedback(url: string, text: string): Promise<void> {
   await callBackground("jamful:send-feedback", { url, text });
-}
-
-// ---- Curated games --------------------------------------------------------------------
-
-export type CuratedQuery = { genre?: string | null; players?: "any" | "solo" | "multi"; q?: string; cursor?: string | null };
-
-/**
- * One page of curated games from the server. Sent without the account's session:
- * browsing Curated is not tied to who you are. Rejects when the server cannot be
- * reached; the caller then falls back to the bundled list.
- */
-export async function fetchCuratedGames(query: CuratedQuery = {}, signal?: AbortSignal): Promise<CuratedGamesResponse> {
-  const base = getConfiguredApiBaseOrNull();
-  if (!base) throw new Error("API base not configured");
-  const params = new URLSearchParams();
-  if (query.genre) params.set("genre", query.genre);
-  if (query.players && query.players !== "any") params.set("players", query.players);
-  if (query.q?.trim()) params.set("q", query.q.trim());
-  if (query.cursor) params.set("cursor", query.cursor);
-  const res = await fetch(`${base}/v2/games?${params}`, { credentials: "omit", signal });
-  if (!res.ok) throw new Error(`curated games: ${res.status}`);
-  return (await res.json()) as CuratedGamesResponse;
-}
-
-// ---- Navigation ----------------------------------------------------------------------
-
-/**
- * Launch a saved game: focus an existing tab already on it (same origin, path
- * under `url`, most recently used first) and its window, otherwise open a new
- * tab. Existing tabs can only be found on origins Jamful already has permission
- * for (play tracking on); nothing new is requested. Incognito tabs are never
- * reused. Ignores non-http(s) URLs. Focusing another window closes the popup.
- */
-export async function openGame(url: string): Promise<void> {
-  const target = normalizeGameUrl(url);
-  if (!target) return;
-  let tabs: Browser.tabs.Tab[] = [];
-  try {
-    tabs = await browser.tabs.query({});
-  } catch {
-    tabs = [];
-  }
-  const lastAccessed = (t: Browser.tabs.Tab) => (t as { lastAccessed?: number }).lastAccessed ?? 0;
-  const existing = tabs
-    .filter((t) => t.id != null && !t.incognito && !!t.url && urlIsUnder(t.url, target.url))
-    .sort((a, b) => Number(b.active) - Number(a.active) || lastAccessed(b) - lastAccessed(a))[0];
-  if (existing?.id != null) {
-    try {
-      await browser.tabs.update(existing.id, { active: true });
-      await browser.windows.update(existing.windowId, { focused: true }).catch(() => undefined);
-      return;
-    } catch {
-      /* tab went away; open a new one */
-    }
-  }
-  await browser.tabs.create({ url, active: true });
-}
-
-/** Open a URL in a new tab (e.g. a feed entry's Play button: `playUrlForEntry(entry)`). */
-export async function openUrl(url: string): Promise<void> {
-  if (!/^https?:\/\//i.test(url)) return;
-  await browser.tabs.create({ url, active: true });
-}
-
-/** Open Jamful's home page (`library.html`) in a new tab, optionally on its Curated tab. */
-export async function openLibrary(tab: "liked" | "curated" = "liked"): Promise<void> {
-  const url = browser.runtime.getURL("/library.html" as never) + (tab === "curated" ? "#curated" : "");
-  await browser.tabs.create({ url, active: true });
 }

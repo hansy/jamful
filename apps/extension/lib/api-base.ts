@@ -55,8 +55,3 @@ export function normalizeApiBase(
   const pathname = url.pathname.replace(/\/+$/, "");
   return `${url.origin}${pathname === "/" ? "" : pathname}`;
 }
-
-export function apiHostPermissionPattern(apiBase: string): string {
-  const url = new URL(apiBase);
-  return `${url.protocol}//${url.hostname}/*`;
-}

@@ -3,27 +3,21 @@ export const PRODUCT_METADATA = {
   name: "Jamful",
   shortName: "jamful",
   siteUrl: "https://jamful.social",
-  description:
-    "Save and organize the web games you play, and see what your friends are playing. Works on any web game, no account needed to start.",
-  chromeStoreSummary:
-    "Save the web games you play and see what friends are playing. Works on any web game. No account needed to start.",
+  description: "Press Next to hop to another small web game, and see who else is there.",
+  chromeStoreSummary: "Press Next to hop to another small web game, and see who else is there. No account needed.",
   chromeStoreUrl:
     "https://chromewebstore.google.com/detail/jamful/inokkjgpmlfdlojccnpcopcdfoghgffa",
   repositoryUrl: "https://github.com/hansy/jamful",
   feedbackEmail: "feedback@jamful.social",
   socialImagePath: "/social-image.png",
-  extensionPreviewPath: "/extension-preview.png",
   faviconPath: "/favicon.png",
-  themeColor: "#09090b",
+  themeColor: "#ffffff",
   chromeStore: {
     category: "Social & Communication",
     language: "en-US",
-    singlePurpose:
-      "Jamful keeps a personal library of the web games you like and, if you add friends, shows which of those games your friends are playing.",
-    permissions:
-      "activeTab reads the current page only when you click the Jamful button, so you can like it. Optional per-site access is requested only for the sites of games you like, to count play time, send the anonymous usage report and, if you share, show friends what you are playing. storage keeps your library and settings in your browser. alarms schedules presence updates and friend activity refreshes. identity opens the optional X sign-in window. Jamful does not request access to all sites, tabs, history or bookmarks.",
-    privacy:
-      "Your likes, covers, tags and exact play time stay in your browser. Once a day, Jamful sends one anonymous usage report for liked games (page address, play time range, session count; no account or identifier), which you can turn off in settings. An account is created only when you use friends features and stores a username, friendships, requests, blocks and invite codes; an optional keyed hash of your email (never the address) and optional X id, handle and avatar (no tokens). While you play a liked game with sharing on, its page origin, path and title are shared with mutual friends only.",
+    singlePurpose: "Jamful takes you from one small web game to the next and shows who else is on the same game, with a chat.",
+    permissions: "activeTab reads the current page only when you click the Jamful button, to know which game you are on. storage keeps your liked games and settings in your browser. alarms ends and renews your visit to a game. sidePanel lets you keep Jamful open beside a game. Optional access to a single site is asked for only when you like a game while signed in, so friends can see you playing there. Jamful asks for no site access when installed, and never for all sites, tabs, history or bookmarks.",
+    privacy: "Liked games, muted people and exact play time stay in your browser. While you are on a game, its address and a random id for that visit are sent to Jamful so you can be counted there; signed in, people on that game see your username. The Hidden setting stops this. Chat messages can be read by anyone on that game and are deleted within 24 hours. Friends see your game only if you liked it and share it. An account stores a username, a keyed hash of your email (never the address), friendships, requests and reports. Once a day, Jamful sends one anonymous usage report for liked games, which you can turn off.",
   },
 } as const;
 
@@ -81,4 +75,6 @@ export type GraphStatusResponse = {
   last_run: GraphSyncRunSummary | null;
 };
 
+export * from "./character";
+export * from "./room";
 export * from "./social";

@@ -4,14 +4,13 @@ import { STORAGE_KEYS } from "../storage-keys";
 import {
   coerceFeedCache,
   coerceFriendsCache,
-  coerceSelfPresence,
+  coerceMuted,
   coerceStoredAccount,
   emptyFeedCache,
   emptyFriendsCache,
-  inactiveSelfPresence,
   type FeedCache,
   type FriendsCache,
-  type SelfPresence,
+  type MutedPerson,
   type StoredAccount,
 } from "../state";
 
@@ -41,12 +40,8 @@ export async function isInvisible(): Promise<boolean> {
   return (await getStored(STORAGE_KEYS.presenceInvisible)) === true;
 }
 
-export async function getSelfPresence(): Promise<SelfPresence> {
-  return coerceSelfPresence(await getStored(STORAGE_KEYS.selfPresence));
-}
-
-export async function setSelfPresence(next: SelfPresence): Promise<void> {
-  await setStored({ [STORAGE_KEYS.selfPresence]: next });
+export async function getMuted(): Promise<MutedPerson[]> {
+  return coerceMuted(await getStored(STORAGE_KEYS.muted));
 }
 
 export async function getFeedCache(): Promise<FeedCache> {
@@ -70,7 +65,6 @@ export async function clearSocialState(): Promise<void> {
   await setStored({
     [STORAGE_KEYS.feedCache]: emptyFeedCache(),
     [STORAGE_KEYS.friendsCache]: emptyFriendsCache(),
-    [STORAGE_KEYS.selfPresence]: inactiveSelfPresence(),
   });
 }
 

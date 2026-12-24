@@ -6,28 +6,20 @@ import {
   ACCESS_TOKEN_REFRESH_HEADER,
   type AcceptInviteResponse,
   type ApiErrorCode,
-  type BlocksResponse,
   type FeedResponse,
   type FriendRequestPolicy,
   type FriendsResponse,
   type InvitePreviewResponse,
   type InviteResponse,
   type Me,
-  type PresenceHeartbeatRequest,
+  type PresenceRequest,
+  type PresenceStopRequest,
+  type ReportRequest,
   type SendFeedbackRequest,
   type SendFriendRequestResponse,
   type SessionResponse,
   type UsageReportRequest,
   type UsernameCheckResponse,
-  type XAuthorizeUrlRequest,
-  type XAuthorizeUrlResponse,
-  type XTokenRequest,
-} from "@jamful/shared";
-
-export type {
-  XAuthorizeUrlRequest,
-  XAuthorizeUrlResponse,
-  XTokenRequest,
 } from "@jamful/shared";
 
 /** Error thrown for any non-2xx response. `code` is the `ApiErrorCode` when the server sent one. */
@@ -160,24 +152,6 @@ export class JamfulApiClient {
     await this.request("/v2/me", { method: "DELETE" });
   }
 
-  /** `POST /v2/auth/x/authorize-url`. */
-  getXAuthorizationUrl(body: XAuthorizeUrlRequest): Promise<XAuthorizeUrlResponse> {
-    return this.request("/v2/auth/x/authorize-url", { method: "POST", body, auth: "none" });
-  }
-
-  /**
-   * `POST /v2/auth/x/token`. With `link: true` the current token is sent, so X is
-   * linked to the current account (or the session of the account already linked
-   * to that X user is returned). Without it, this is sign-in / recovery.
-   */
-  exchangeXToken(body: XTokenRequest, opts: { link: boolean }): Promise<SessionResponse> {
-    return this.request("/v2/auth/x/token", {
-      method: "POST",
-      body,
-      auth: opts.link ? "optional" : "none",
-    });
-  }
-
   // ---- Email -------------------------------------------------------------
 
   /** `POST /v2/me/email/start`: send a code to verify an email for the current account. */
@@ -190,13 +164,13 @@ export class JamfulApiClient {
     return this.request("/v2/me/email/verify", { method: "POST", body: { email, code } });
   }
 
-  /** `POST /v2/auth/email/start`: recovery. Always succeeds; a code is sent only if an account matches. */
-  async startEmailRecovery(email: string): Promise<void> {
+  /** `POST /v2/auth/email/start`: always sends a code, whether or not the email has an account. */
+  async startEmailSignIn(email: string): Promise<void> {
     await this.request("/v2/auth/email/start", { method: "POST", body: { email }, auth: "none" });
   }
 
-  /** `POST /v2/auth/email/verify`: recovery. Returns the session of the matching account. */
-  verifyEmailRecovery(email: string, code: string): Promise<SessionResponse> {
+  /** `POST /v2/auth/email/verify`: the email's account, created now if it had none. */
+  verifyEmailSignIn(email: string, code: string): Promise<SessionResponse> {
     return this.request("/v2/auth/email/verify", { method: "POST", body: { email, code }, auth: "none" });
   }
 
@@ -244,23 +218,6 @@ export class JamfulApiClient {
     await this.request(`/v2/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
-  // ---- Blocks ------------------------------------------------------------
-
-  /** `GET /v2/blocks`. */
-  getBlocks(): Promise<BlocksResponse> {
-    return this.request("/v2/blocks");
-  }
-
-  /** `POST /v2/blocks`. Also removes friendship and pending requests both ways. */
-  async blockUser(userId: string): Promise<void> {
-    await this.request("/v2/blocks", { method: "POST", body: { user_id: userId } });
-  }
-
-  /** `DELETE /v2/blocks/:userId`. */
-  async unblockUser(userId: string): Promise<void> {
-    await this.request(`/v2/blocks/${encodeURIComponent(userId)}`, { method: "DELETE" });
-  }
-
   // ---- Invites -----------------------------------------------------------
 
   /** `GET /v2/invites/mine`: creates a link if none is live. */
@@ -283,21 +240,24 @@ export class JamfulApiClient {
     return this.request(`/v2/invites/${encodeURIComponent(code)}/accept`, { method: "POST" });
   }
 
-  // ---- Presence and feed -------------------------------------------------
+  // ---- Presence, reports and feed ------------------------------------------
 
-  /** `POST /v2/presence/heartbeat`. */
-  async heartbeat(body: PresenceHeartbeatRequest): Promise<void> {
-    await this.request("/v2/presence/heartbeat", { method: "POST", body });
+  /** `POST /v2/presence`: start or renew a visit to a game. Works signed out. */
+  async arrive(body: PresenceRequest): Promise<void> {
+    await this.request("/v2/presence", { method: "POST", body, auth: "optional" });
   }
 
-  /** `POST /v2/presence/stop`. */
-  async stopPresence(): Promise<void> {
-    await this.request("/v2/presence/stop", { method: "POST" });
+  /** `POST /v2/presence/stop`: end a visit. Works signed out. */
+  async leave(body: PresenceStopRequest): Promise<void> {
+    await this.request("/v2/presence/stop", { method: "POST", body, auth: "optional" });
   }
 
-  // ---- Feedback ------------------------------------------------------------
+  /** `POST /v2/reports`. */
+  async report(body: ReportRequest): Promise<void> {
+    await this.request("/v2/reports", { method: "POST", body });
+  }
 
-  /** `POST /v2/feedback`: private feedback about a game, for its developer. Returns `OkResponse`. */
+  /** `POST /v2/feedback`: private feedback about a game, for its developer. */
   async sendFeedback(body: SendFeedbackRequest): Promise<void> {
     await this.request("/v2/feedback", { method: "POST", body });
   }

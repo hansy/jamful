@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
+import { JamApp } from "../../components/jam/app";
 import { isToolbarPopup } from "../../lib/client";
 import "./style.css";
 
@@ -11,6 +11,6 @@ if (!root) throw new Error("Missing #root");
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <JamApp surface="popup" />
   </StrictMode>,
 );

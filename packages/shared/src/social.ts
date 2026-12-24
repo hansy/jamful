@@ -86,18 +86,6 @@ export type AcceptInviteResponse = {
   friend: UserPreview;
 };
 
-export type PresenceHeartbeatRequest = {
-  /** Page URL of the game. The server keeps only origin + path. */
-  url: string;
-  /** Page title, used as the game name when the URL is not in the registry. */
-  title?: string;
-  /**
-   * Optional deep link that joins the player's session. Always empty today;
-   * reserved for the developer SDK. Must be same-origin with `url`.
-   */
-  join_url?: string;
-};
-
 export type FeedGame = {
   url: string;
   name: string;

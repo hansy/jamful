@@ -120,7 +120,7 @@ const PRIVATE_SUFFIXES = [
  * single-label names and reserved or private-use suffixes, so a report can
  * never carry a LAN address or an intranet page.
  */
-function isPublicHost(hostname: string): boolean {
+export function isPublicHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (!host || host === "localhost") return false;
   // IPv6 literals keep their brackets; the URL parser rewrites every IPv4 form

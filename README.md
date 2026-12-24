@@ -1,9 +1,8 @@
 # Jamful
 
-Jamful is a browser extension for saving and organizing the web games you play
-and seeing what your friends are playing. It works on any web game, and no
-account is needed to start: likes, covers, tags and exact play time stay in the
-browser, and play activity leaves only as an anonymous daily report you can turn off. An account is created only when you first use a friends feature.
+Jamful is a browser extension for hopping between small web games. Next takes you to
+another game on its own site, you see who else is on it, and you can chat with them.
+Liking, Next and reading chat need no account.
 
 See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
 
@@ -12,7 +11,7 @@ See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
 - `apps/website`: TanStack Start marketing/legal site and friend invite pages
   (`/add/$code`) at `jamful.localhost`. See `apps/website/README.md` for its
   environment variables.
-- `apps/extension`: WXT Chrome extension.
+- `apps/extension`: WXT extension for Chrome, Firefox and Safari.
 - `apps/worker`: Cloudflare Worker API.
 
 ## Common Commands
@@ -32,9 +31,9 @@ The website dev script uses Portless, so the local site is available at
 
 - Product copy and metadata live in `packages/shared/src/index.ts`.
 - The v2 API contract (shared by the worker, extension and website) lives in
-  `packages/shared/src/social.ts`.
+  `packages/shared/src/social.ts`; rooms, chat and presence in `room.ts` beside it.
 - `data/games.json` is the bundled game registry. Jamful works on any web game;
-  the registry supplies names and icons for known games and a Discover list.
+  the registry is what Next picks from. Rows with `is_up: 0` are skipped.
 - After editing `data/games.json`, run:
 
 ```bash

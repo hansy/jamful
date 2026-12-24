@@ -41,7 +41,9 @@ let mode: "pass" | "down" | "error500" | "ratelimit" = "pass";
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
-Bun.serve({
+type Pipe = { url: string; protocols: string[]; origin: string; up?: WebSocket };
+
+Bun.serve<Pipe>({
   hostname: "127.0.0.1",
   port: API_PORT,
   idleTimeout: 60,
@@ -62,6 +64,12 @@ Bun.serve({
         return json({ mode });
       }
       return json({ error: "no such control route" }, 404);
+    }
+
+    if (req.headers.get("upgrade")?.toLowerCase() === "websocket" && mode === "pass") {
+      const protocols = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
+      const data = { url: UPSTREAM.replace("http", "ws") + url.pathname + url.search, protocols, origin: req.headers.get("origin") ?? "" };
+      if (server.upgrade(req, { data, headers: { "Sec-WebSocket-Protocol": "jamful" } })) return undefined;
     }
 
     const body = req.method === "GET" || req.method === "HEAD" ? null : await req.text();
@@ -129,6 +137,21 @@ Bun.serve({
       entry.status = 502;
       return json({ error: "internal_error", message: `proxy: ${String(error)}` }, 502);
     }
+  },
+  websocket: {
+    open(ws) {
+      const { url, protocols, origin } = ws.data;
+      const up = new WebSocket(url, { protocols, headers: { Origin: origin } } as never);
+      ws.data.up = up;
+      up.onmessage = (e) => ws.send(e.data as string);
+      up.onclose = () => ws.close();
+    },
+    message(ws, data) {
+      ws.data.up?.send(data);
+    },
+    close(ws) {
+      ws.data.up?.close();
+    },
   },
 });
 

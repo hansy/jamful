@@ -5,6 +5,10 @@ import { NotFoundPage } from '#/components/not-found-page'
 
 import appCss from '../styles.css?url'
 
+// Local until PRODUCT_METADATA describes the current product.
+const DESCRIPTION =
+  'Hop into tiny web games and see who else is there. A browser extension.'
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -20,7 +24,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'description',
-        content: PRODUCT_METADATA.description,
+        content: DESCRIPTION,
       },
       {
         name: 'application-name',
@@ -36,7 +40,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'theme-color',
-        content: PRODUCT_METADATA.themeColor,
+        content: '#ffffff',
       },
       {
         property: 'og:type',
@@ -52,7 +56,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:description',
-        content: PRODUCT_METADATA.description,
+        content: DESCRIPTION,
       },
       {
         property: 'og:url',
@@ -84,7 +88,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'twitter:description',
-        content: PRODUCT_METADATA.description,
+        content: DESCRIPTION,
       },
       {
         name: 'twitter:image',

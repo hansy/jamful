@@ -9,7 +9,6 @@
 import { browser } from "wxt/browser";
 import { hostPermissionPattern, isUrlCoveredByPatterns } from "@jamful/extension-core";
 import { IS_FIREFOX } from "./build-flags";
-import { STORAGE_KEYS } from "./storage-keys";
 
 /** Host patterns that may be requested at runtime or are always granted (manifest). */
 export function declaredHostPatterns(): string[] {
@@ -60,40 +59,6 @@ export function requestHostPermissions(urls: readonly string[]): Promise<boolean
   }
 }
 
-/** Background only: note host patterns the browser reports as granted (see `STORAGE_KEYS.allowedBefore`). */
-export async function rememberAllowed(patterns: readonly string[] | undefined): Promise<void> {
-  if (!patterns || patterns.length === 0) return;
-  try {
-    const key = STORAGE_KEYS.allowedBefore;
-    const stored = (await browser.storage.local.get(key))[key];
-    const known = new Set<string>(Array.isArray(stored) ? (stored as string[]) : []);
-    const before = known.size;
-    for (const p of patterns) known.add(p);
-    if (known.size !== before) await browser.storage.local.set({ [key]: [...known] });
-  } catch {
-    /* the UI then assumes a prompt will appear, which is the safe wording */
-  }
-}
-
-/**
- * Will the browser show its own permission prompt if Jamful asks for this page's site now?
- * Not when the site is already allowed, and (in Chrome) not when it was allowed before:
- * Chrome re-grants those silently.
- */
-export async function willPromptFor(url: string): Promise<boolean> {
-  const pattern = hostPermissionPattern(url);
-  if (!pattern || !canTrackUrl(url)) return false;
-  if (await hasHostPermission(url)) return false;
-  if (IS_FIREFOX) return true;
-  try {
-    const key = STORAGE_KEYS.allowedBefore;
-    const stored = (await browser.storage.local.get(key))[key];
-    return !(Array.isArray(stored) && (stored as string[]).includes(pattern));
-  } catch {
-    return true;
-  }
-}
-
 /** Remove host permission patterns (no gesture needed). */
 export async function removeHostPatterns(patterns: readonly string[]): Promise<void> {
   if (patterns.length === 0) return;
@@ -139,6 +104,16 @@ export function requestSocialConsent(): Promise<boolean> {
   } catch {
     return Promise.resolve(false);
   }
+}
+
+/**
+ * Firefox only: ask once, the first time someone uses Next, so they can be
+ * counted on the games they visit. Everything still works if they refuse.
+ */
+export async function askConsentOnce(): Promise<void> {
+  if (!IS_FIREFOX || localStorage.getItem("askedConsent")) return;
+  localStorage.setItem("askedConsent", "1");
+  await requestSocialConsent();
 }
 
 /** True when the given data type may be sent (always true on Chrome). */

@@ -1,0 +1,10 @@
+@import "../../assets/tailwind.css";
+@import "../../assets/jam.css";
+
+/* The same app, filling whatever room the browser gives the panel. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}

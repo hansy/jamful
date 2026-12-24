@@ -102,7 +102,7 @@ describe("email verification (dev outbox)", () => {
   });
 });
 
-describe("email recovery (dev outbox)", () => {
+describe("email sign-in and sign-up (dev outbox)", () => {
   it("signs back in to the account that owns the email", async () => {
     const user = await newUser();
     const email = freshEmail();
@@ -122,12 +122,30 @@ describe("email recovery (dev outbox)", () => {
     expect(me.body.id).toBe(user.id);
   });
 
-  it("always answers ok and sends nothing for unknown emails", async () => {
+  it("creates an account with a verified email when there is none, then signs back into it", async () => {
     const email = freshEmail();
-    expect((await api("POST", "/v2/auth/email/start", { body: { email } })).body).toEqual({ ok: true });
-    expect((await api("GET", `/v2/dev/outbox?email=${encodeURIComponent(email)}`)).status).toBe(404);
-    const res = await api("POST", "/v2/auth/email/verify", { body: { email, code: "123456" } });
-    expect(res.body.error).toBe("code_invalid");
+    const signIn = async () => {
+      expect((await api("POST", "/v2/auth/email/start", { body: { email } })).body).toEqual({ ok: true });
+      const code = await outboxCode(email);
+      const res = await api<SessionResponse>("POST", "/v2/auth/email/verify", { body: { email, code } });
+      expect(res.status).toBe(200);
+      expect((await api("POST", "/v2/auth/email/verify", { body: { email, code } })).body.error).toBe("code_invalid");
+      return res.body.user;
+    };
+    const created = await signIn();
+    expect(created.verified.email).toBe(true);
+    expect(created.can_customize_username).toBe(true);
+    expect((await signIn()).id).toBe(created.id);
+  });
+
+  it("rejects a wrong code without creating anything", async () => {
+    const email = freshEmail();
+    const count = async () => (await env.JAMFUL_D1.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>())!.n;
+    const before = await count();
+    await api("POST", "/v2/auth/email/start", { body: { email } });
+    const code = wrongCode(await outboxCode(email));
+    expect((await api("POST", "/v2/auth/email/verify", { body: { email, code } })).body.error).toBe("code_invalid");
+    expect(await count()).toBe(before);
   });
 
   it("verify codes can't be used for recovery and vice versa", async () => {

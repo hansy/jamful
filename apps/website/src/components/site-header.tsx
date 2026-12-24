@@ -1,26 +1,14 @@
-import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 
-import { cn } from "#/lib/utils";
+import { Character } from "#/components/character";
 
-export function SiteHeader({
-  children,
-  maxWidth = "max-w-6xl",
-}: {
-  children?: ReactNode;
-  maxWidth?: string;
-}) {
+export function SiteHeader() {
   return (
-    <header
-      className={cn(
-        "mx-auto flex w-full items-center justify-between px-6 py-5",
-        maxWidth,
-      )}
-    >
-      <Link to="/" className="text-lg font-semibold tracking-tight">
-        jamful
+    <header className="mx-auto flex h-[66px] w-[min(1160px,100%-40px)] flex-none items-center">
+      <Link to="/" className="inline-flex min-h-11 items-center gap-[9px] text-lg font-bold">
+        <Character seed={null} className="[&>svg]:h-[30px] [&>svg]:w-[26px]" />
+        Jamful
       </Link>
-      {children ? <nav className="flex items-center gap-2">{children}</nav> : null}
     </header>
   );
 }

@@ -2,11 +2,92 @@
 
 html,
 body {
-  margin: 0;
-  padding: 0;
   min-height: 100%;
 }
 
-select {
-  color-scheme: dark;
+@layer components {
+  /* Safari only rounds a select it does not draw itself. */
+  .sort {
+    width: auto;
+    padding-right: 40px;
+    appearance: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23111' stroke-width='2'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E")
+      no-repeat right 16px center / 12px;
+  }
+  .shelf {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+    gap: 30px 0;
+  }
+  .book {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The covers of a row stand on one long line. */
+  .stand {
+    position: relative;
+    padding: 0 10px;
+    border-bottom: 3px solid var(--color-ink);
+  }
+  .cover {
+    display: block;
+    border-radius: 5px 5px 0 0;
+    transition: transform 0.15s;
+  }
+  .cover:hover {
+    transform: translateY(-4px);
+  }
+  .corner {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 99px;
+    opacity: 0;
+  }
+  .corner span {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 2px solid var(--color-ink);
+    border-radius: 99px;
+    background: var(--color-paper);
+  }
+  .book:hover .corner,
+  .corner:focus-visible,
+  .corner[data-state="open"],
+  .corner[aria-pressed="true"] {
+    opacity: 1;
+  }
+  /* Nothing to hover with: always there. */
+  @media (hover: none) {
+    .corner {
+      opacity: 1;
+    }
+  }
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 4px 4px 18px;
+    border-radius: 99px;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-weight: 600;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+}
+
+:root {
+  --sheet-width: 420px;
 }

@@ -2,10 +2,13 @@
  * React hooks over the stores in `lib/stores.ts`. Each re-renders when the
  * underlying storage changes (from any extension context).
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { mergeFriendsWithFeed, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
-import { getCurrentTab, likeForTab, refreshSocial, type CurrentTab } from "./client";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { browser } from "wxt/browser";
+import { mergeFriendsWithFeed, type FriendWithPresence } from "@jamful/extension-core";
+import { getHere, refreshSocial } from "./client";
 import { getCoverObjectUrl } from "./covers";
+import type { Here } from "./messages";
+import { CLOSED_ROOM, connectRoom, type RoomConnection, type RoomState } from "./room";
 import {
   accountStore,
   emailFlowStore,
@@ -13,7 +16,8 @@ import {
   friendsStore,
   likesStore,
   playStateStore,
-  selfPresenceStore,
+  mutedStore,
+  visitStore,
   settingsStore,
   type ReadableStore,
 } from "./stores";
@@ -31,30 +35,69 @@ export const useLikes = () => useStore(likesStore);
 export const useAccount = () => useStore(accountStore);
 export const useFeed = () => useStore(feedStore);
 export const useFriends = () => useStore(friendsStore);
-export const useSelfPresence = () => useStore(selfPresenceStore);
+export const useVisit = () => useStore(visitStore);
+export const useMuted = () => useStore(mutedStore);
 export const usePlayState = () => useStore(playStateStore);
 export const useSettings = () => useStore(settingsStore);
 export const useEmailFlow = () => useStore(emailFlowStore);
 
 /**
- * Current tab for the popup plus its matching like (live as likes change).
- * `tab` is null while loading. Call `reload()` after liking if you need fresh
- * `hasPermission`; `like.trackingEnabled` updates on its own.
+ * What the tab beside the popup or panel is on; follows the tab as it moves.
+ * Null while loading, or when there is no tab.
  */
-export function useCurrentTab(): { tab: CurrentTab | null; like: LikeRecord | null; reload: () => void } {
-  const likes = useLikes();
-  const [tab, setTab] = useState<CurrentTab | null>(null);
-  const [nonce, setNonce] = useState(0);
+export function useHere(): Here | null {
+  const [here, setHere] = useState<Here | null>(null);
+  // Which games are liked, not their play time: reading `here` updates that, and would set off the next read.
+  const likes = useLikes()
+    .map((l) => `${l.id} ${l.url}`)
+    .join();
+  const { invisible } = useSettings();
   useEffect(() => {
-    let cancelled = false;
-    void getCurrentTab().then((t) => {
-      if (!cancelled) setTab(t);
-    });
-    return () => {
-      cancelled = true;
+    let live = true;
+    let latest = 0;
+    let timer: number | undefined;
+    const read = () => {
+      const turn = ++latest;
+      void getHere()
+        .then((next) => {
+          if (live && turn === latest) setHere((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+        })
+        .catch(() => undefined);
     };
-  }, [nonce]);
-  return { tab, like: tab ? likeForTab(tab, likes) : null, reload: () => setNonce((n) => n + 1) };
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(read, 60);
+    };
+    read();
+    browser.tabs.onUpdated.addListener(soon);
+    browser.tabs.onActivated.addListener(soon);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+      browser.tabs.onUpdated.removeListener(soon);
+      browser.tabs.onActivated.removeListener(soon);
+    };
+  }, [likes, invisible]);
+  return here;
+}
+
+/** The room of the game beside you: who is there, and its chat. Closed while there is none. */
+export function useRoom(room: Here["room"], signedInAs: string | null): RoomState & { say: (text: string) => boolean } {
+  const [state, setState] = useState<RoomState>(CLOSED_ROOM);
+  const connection = useRef<RoomConnection | null>(null);
+  const { url, sid, hidden } = room ?? {};
+  useEffect(() => {
+    setState(CLOSED_ROOM);
+    if (!url || !sid) return;
+    const c = connectRoom({ url, sid, hidden: hidden === true }, setState);
+    connection.current = c;
+    return () => {
+      connection.current = null;
+      c.close();
+    };
+  }, [url, sid, hidden, signedInAs]);
+  const say = useCallback((text: string) => connection.current?.say(text) ?? false, []);
+  return { ...state, say };
 }
 
 /** Object URL for a like's cover, or null (no cover / loading). */
@@ -77,48 +120,28 @@ export function useCoverUrl(coverId: string | null | undefined): string | null {
 export type FriendsWithPresence = {
   /** Every friend, those playing now first (with `playing` set), then the rest; each group by username. */
   rows: FriendWithPresence[];
-  /** True once the friends list has been fetched at least once (avoid flashing an empty state). */
-  loaded: boolean;
   /** User-facing error from the last friends or feed refresh, or null. */
   error: string | null;
-  /** True while `refresh()` (or the mount refresh) is running. */
-  refreshing: boolean;
-  /** Refresh feed and friends now. Never rejects. */
-  refresh: () => Promise<void>;
 };
 
 /**
- * The popup's single friends list, built from `friendsStore` + `feedStore`
- * (no extra API calls). By default it refreshes both once on mount when an
- * account exists; the feed also refreshes every 60 s in the background.
+ * The popup's single friends list, built from `friendsStore` + `feedStore` and
+ * refreshed when it appears. `looking` is for the screen that lists them: it
+ * asks again even if the popup itself just did. Nothing polls.
  */
-export function useFriendsWithPresence(opts: { refreshOnMount?: boolean } = {}): FriendsWithPresence {
-  const refreshOnMount = opts.refreshOnMount !== false;
-  const account = useAccount();
+export function useFriendsWithPresence(looking = false): FriendsWithPresence {
+  const active = useAccount().status === "active";
   const friends = useFriends();
   const feed = useFeed();
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await refreshSocial();
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-  const active = account.status === "active";
   useEffect(() => {
-    if (refreshOnMount && active) void refresh();
-  }, [refreshOnMount, active, refresh]);
+    if (active) void refreshSocial(looking).catch(() => undefined);
+  }, [active, looking]);
   const rows = useMemo(
     () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], feed.feed?.entries ?? []) : []),
     [active, friends.data, feed.feed],
   );
   return {
     rows,
-    loaded: friends.data != null,
     error: friends.error ?? feed.error,
-    refreshing,
-    refresh,
   };
 }

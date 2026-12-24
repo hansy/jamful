@@ -125,7 +125,7 @@ const CREATE_USER_ATTEMPTS = 12;
  */
 export async function createUser(
   db: D1Database,
-  options: { xUserId?: string; xUsername?: string; avatarUrl?: string | null } = {},
+  options: { xUserId?: string; xUsername?: string; avatarUrl?: string | null; emailHash?: string } = {},
 ): Promise<UserRow> {
   const now = Date.now();
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
@@ -138,7 +138,7 @@ export async function createUser(
             id, username, username_norm, username_is_generated, username_changed_at,
             x_user_id, x_username, email_hash, friend_request_policy, avatar_url,
             created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 1, NULL, ?, ?, NULL, 'anyone', ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -146,6 +146,7 @@ export async function createUser(
           username,
           options.xUserId ?? null,
           options.xUserId ? (options.xUsername ?? null) : null,
+          options.emailHash ?? null,
           options.avatarUrl || null,
           now,
           now,
@@ -166,6 +167,21 @@ export async function createUser(
     return user;
   }
   throw new ApiError("internal_error", "Couldn't pick a username. Try again.");
+}
+
+/** The account that owns a proven email address, made now if there is none. */
+export async function findOrCreateByEmail(db: D1Database, emailHash: string): Promise<UserRow> {
+  const owner = await getUserByEmailHash(db, emailHash);
+  if (owner) return owner;
+  try {
+    return await createUser(db, { emailHash });
+  } catch (error) {
+    // Someone else claimed the address between the lookup and the insert.
+    if (!isUniqueViolation(error)) throw error;
+    const winner = await getUserByEmailHash(db, emailHash);
+    if (!winner) throw error;
+    return winner;
+  }
 }
 
 export async function touchLogin(db: D1Database, userId: string): Promise<void> {

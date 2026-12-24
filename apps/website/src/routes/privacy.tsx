@@ -1,308 +1,145 @@
-import type { ReactNode } from "react"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { PRODUCT_METADATA } from "@jamful/shared";
 
-import { SiteFooter } from "#/components/site-footer"
-import { SiteHeader } from "#/components/site-header"
-import { Separator } from "#/components/ui/separator"
+import { LegalPage, Section } from "#/components/legal-page";
 
-export const Route = createFileRoute("/privacy")({ component: PrivacyPage })
+export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
 
 function PrivacyPage() {
   return (
-    <main className="min-h-screen">
-      <SiteHeader maxWidth="max-w-4xl" />
+    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+      <p className="leading-7">
+        Jamful is a browser extension for hopping between tiny web games and seeing who else is on them.
+      </p>
 
-      <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-6 py-16">
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">Last updated December 11, 2026</p>
-          <h1 className="text-4xl font-semibold tracking-tight">Privacy Policy</h1>
-          <p className="text-lg leading-8 text-muted-foreground">
-            Jamful is a browser extension for saving the web games you play and,
-            if you choose, seeing what your friends are playing. This page
-            explains what information Jamful uses, where it is kept, and how to
-            remove it.
-          </p>
-        </div>
+      <Section title="Kept in your browser">
+        <p>
+          Your likes, muted people, play time and settings stay in your browser. Liking a game never needs an
+          account. Removing the extension removes them.
+        </p>
+        <p>Pictures of games on Jamful's own list are loaded from jamful.social when they are shown.</p>
+      </Section>
 
-        <PolicySection title="What stays in your browser">
-          <p>
-            You can use Jamful without an account. The games you like and
-            everything about them stay in browser extension storage on your
-            device: each game's address, title, icon and cover image, your tags
-            and pins, play counts, play time, when you last played, and your
-            per-game sharing switches. Jamful never sends your likes, covers,
-            tags, titles or exact play time to its servers. A summary of your
-            play goes out only as the anonymous report described below.
-          </p>
-          <p>
-            If you use friends features, the extension also keeps your Jamful
-            session token and cached friends and activity data in extension
-            storage. You can export your likes to a file and import them again.
-            Removing the extension removes this data from your browser.
-          </p>
-        </PolicySection>
+      <Section title="Who is on a game">
+        <p>
+          When you are on a game Jamful knows (one from its game list, or one you liked), Jamful tells its server
+          the game's address (the site and path, without the query) so you can be counted there and see who else
+          is there.
+        </p>
+        <ul>
+          <li>Signed out, you are a random id that changes on each visit.</li>
+          <li>Signed up, people on the same game see your username.</li>
+          <li>The Hidden setting stops this. You can turn it on at any time.</li>
+        </ul>
+        <p>
+          A visit is reported after about half a minute on a game, renewed about every 10 minutes, and ended when
+          you leave. If your browser closes suddenly, it expires within 12 minutes.
+        </p>
+      </Section>
 
-        <PolicySection title="Your Jamful account">
-          <p>
-            Jamful creates an account only when you choose to use friends
-            features, by selecting Get started in the extension's Friends view
-            or accepting an invite link. A new account gets a randomly generated
-            username, such as{" "}
-            <span className="whitespace-nowrap">swift-otter-482</span>. For
-            that account, Jamful's servers store:
-          </p>
-          <ul className="flex list-disc flex-col gap-2 pl-5">
-            <li>your username, and your setting for who can send you friend requests;</li>
-            <li>your friendships, pending friend requests you sent or received, and people you block;</li>
-            <li>your invite link codes and when they expire;</li>
-            <li>
-              if you verify an email address, a keyed hash of that address (not
-              the address itself);
-            </li>
-            <li>
-              if you link an X account, your X user id, handle and profile image
-              address;
-            </li>
-            <li>
-              while you are playing and sharing, your current presence (see
-              below);
-            </li>
-            <li>
-              basic timestamps needed to run these features, such as when a
-              friend request was sent or a username was changed.
-            </li>
-          </ul>
-        </PolicySection>
+      <Section title="Chat">
+        <p>Anyone on a game can read its chat, so treat every message as public.</p>
+        <ul>
+          <li>Posting needs an account with a confirmed email address.</li>
+          <li>Each room keeps its last 50 messages, for up to 24 hours.</li>
+          <li>Links are not allowed.</li>
+          <li>Muting someone is saved in your browser.</li>
+          <li>
+            If you report someone, we keep the report: who sent it, who it is about, the game and the message.
+          </li>
+        </ul>
+      </Section>
 
-        <PolicySection title="Email addresses">
-          <p>
-            Verifying an email address is optional. It lets you claim a custom
-            username and recover your account later. When you enter an address,
-            Jamful sends a 6-digit code to it. Jamful stores only an HMAC-SHA256
-            hash of the trimmed, lowercased address, made with a secret key, and
-            never stores the address itself. That means Jamful cannot read your
-            address back or email you about anything else. Verification codes
-            are stored hashed, can be used once, and expire after 10 minutes.
-          </p>
-        </PolicySection>
+      <Section title="Friends">
+        <p>
+          Friends see the game you are playing only if you have liked it and sharing is on for it. The page's
+          title may be sent with its address, so the game has a name.
+        </p>
+      </Section>
 
-        <PolicySection title="Linking X">
-          <p>
-            Linking an X account is optional. It verifies your account, lets you
-            claim a custom username, and lets you sign back in. Jamful asks X
-            only for read-only access to basic account details and the basic
-            post information X requires for sign-in. Jamful stores your X user
-            id, handle and profile image address. It does not store X access or
-            refresh tokens, does not read who you follow, and cannot post, like,
-            follow or send messages for you.
-          </p>
-        </PolicySection>
+      <Section title="Your account">
+        <p>For an account, Jamful's server stores:</p>
+        <ul>
+          <li>your username;</li>
+          <li>
+            a keyed hash of your email address. The address itself is not stored and Jamful cannot read it back;
+          </li>
+          <li>your friends, friend requests and blocked people;</li>
+          <li>your invite link codes. Anyone who opens your invite link can see your username.</li>
+        </ul>
+        <p>Email codes are stored hashed, work once and expire after 10 minutes.</p>
+      </Section>
 
-        <PolicySection title="Presence: what friends see">
-          <p>
-            When you play a game you have liked, Jamful can show your friends
-            what you are playing, with a Play link to the game. The extension
-            sends presence only when all of these are true: you have an account,
-            the game is one you liked, that game's "share with friends" switch is
-            on, and you are not in invisible mode.
-          </p>
-          <p>
-            Presence contains the game page's address and title. Only the origin
-            and path of the address are kept; query strings and fragments are
-            dropped. Presence is updated
-            while you play and is meant to show current activity, not to keep a
-            gameplay history.
-          </p>
-          <p>
-            Only mutual friends can see your presence. Your friends, and people
-            you have sent a friend request to or received one from, can see your
-            username, your avatar and your linked X handle if you have one.
-            Anyone who opens your invite link can see your username and avatar.
-            Jamful has no user directory, search or browse: people can only find
-            you by your exact username or an invite link you share.
-          </p>
-        </PolicySection>
+      <Section title="Browser permissions">
+        <ul>
+          <li>Installing Jamful gives it no access to the game sites you visit.</li>
+          <li>It can see a page's address when you click its button.</li>
+          <li>In tabs it opened, it knows which game it opened.</li>
+          <li>
+            If you are signed in and like a game, your browser asks whether Jamful may see that one site, so you
+            show as playing when you go there on your own. Saying no keeps the like.
+          </li>
+          <li>Storage keeps your likes and settings, and alarms schedule background work.</li>
+        </ul>
+      </Section>
 
-        <PolicySection title="Anonymous usage statistics">
-          <p>
-            Once a day, the extension sends one report about the previous UTC
-            day to Jamful's API. It covers only games you have liked, and
-            contains:
-          </p>
-          <ul className="flex list-disc flex-col gap-2 pl-5">
-            <li>the game's page address, origin and path only, with no query string or fragment;</li>
-            <li>
-              a play time range for that day (under 5, 5–15, 15–30, 30–60,
-              60–120 or over 120 minutes) and the number of play sessions;
-            </li>
-            <li>whether you liked or unliked the game that day;</li>
-            <li>
-              yes or no flags: whether it was your first time playing the game,
-              or your first this week or this month, and whether you also
-              played it the week before;
-            </li>
-            <li>
-              yes or no flags for whether it is your first active day of the
-              week or month;
-            </li>
-            <li>
-              the size of your library and the number of games with tracking
-              allowed, as ranges (0, 1–2, 3–9, 10+);
-            </li>
-            <li>your browser family and the extension version.</li>
-          </ul>
-          <p>
-            The report has no account, username, install or device identifier,
-            and is sent without your session token. Nothing is finer than a
-            day, so it has no session start times. Covers, tags, titles, pins,
-            exact play times and counts, and when you last played are not sent.
-            Presence and friends are not part of it. Local and private network
-            addresses are never sent.
-          </p>
-          <p>
-            The server adds the report to per-game, per-day totals and does not
-            keep the report. The totals hold no account or device identifier,
-            and the IP address is not stored with them. As with other API
-            requests, it is used for rate limiting and kept only as a keyed hash
-            for at most two days. Games in Jamful's bundled list are counted under that
-            game. Other addresses are counted under the address itself, and
-            totals for an address few people play are deleted after 45 days.
-          </p>
-          <p>
-            You can turn this off in Jamful's settings. When it is off, nothing
-            is recorded for reporting or sent. It is on by default. On Firefox,
-            reports are sent only after you grant Firefox's "browsing activity"
-            data consent, which Jamful asks for when you first use a friends
-            feature.
-          </p>
-        </PolicySection>
+      <Section title="Anonymous usage statistics">
+        <p>
+          Once a day, the extension sends one report about the previous UTC day. It covers only games you have
+          liked, and contains:
+        </p>
+        <ul>
+          <li>the game's address, without the query;</li>
+          <li>a play time range for that day and the number of play sessions;</li>
+          <li>whether you liked or unliked the game that day;</li>
+          <li>
+            yes or no flags: whether it was your first time playing the game, or your first this week or month,
+            whether you also played it the week before, and whether it was your first active day of the week or
+            month;
+          </li>
+          <li>how many games you have liked and how many have tracking allowed, as ranges;</li>
+          <li>your browser family and the extension version.</li>
+        </ul>
+        <p>
+          The report has no account, username, install or device identifier, is sent without your session, and
+          nothing in it is finer than a day. Local and private network addresses are never sent.
+        </p>
+        <p>
+          The server adds it to per-game, per-day totals and does not keep the report. Totals for an address that
+          few people play are deleted after 45 days. We use the totals to see which games are popular, how long
+          people play and whether they come back, and later to give game developers basic numbers.
+        </p>
+        <p>
+          You can turn the report off in Jamful's settings. It is on by default. On Firefox, it is sent only if
+          you have granted Firefox's "browsing activity" data consent.
+        </p>
+      </Section>
 
-        <PolicySection title="Browser permissions">
-          <p>Jamful asks for as little browser access as it can:</p>
-          <ul className="flex list-disc flex-col gap-2 pl-5">
-            <li>
-              <strong className="font-medium text-foreground">activeTab</strong>{" "}
-              lets Jamful see the tab you are on only when you open Jamful from
-              the toolbar, so you can like that page.
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">Per-site access</strong>{" "}
-              is optional and requested one site at a time, only for games you
-              like. It lets Jamful notice when you are playing that game, so it
-              can count play time, send the anonymous usage report and, if you
-              share, update your presence. If you decline, the like is still saved. Jamful releases
-              the access when you unlike the last game on that site.
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">storage</strong>{" "}
-              keeps your likes, settings and session in your browser.
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">alarms</strong>{" "}
-              schedules periodic background work, such as updating your presence
-              and refreshing your friends' activity.
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">identity</strong>{" "}
-              opens the X sign-in window when you choose to link X.
-            </li>
-          </ul>
-          <p>
-            The extension can also reach Jamful's own API server. Jamful does not
-            ask for access to all websites, your tabs, your browsing history or
-            your bookmarks, and it does not see sites you have not liked.
-          </p>
-        </PolicySection>
+      <Section title="Sharing">
+        <p>
+          Jamful does not sell your personal information and uses no third-party analytics. It runs on Cloudflare,
+          which also delivers its emails. To limit abuse, the server uses your IP address for rate limits. Where it
+          records one, it is only as a keyed hash, cleared after about two days.
+        </p>
+      </Section>
 
-        <PolicySection title="How we use information">
-          <p>
-            We use this information to create and recover your account, verify
-            your email or X account, manage usernames, friends, requests, blocks
-            and invite links, and show your presence to your friends. To limit
-            abuse, Jamful's API uses your IP address, and for email codes the
-            email hash, to apply rate limits. We use the anonymous usage statistics to see which
-            games are popular and trending, how long people play and whether
-            they come back, to rank the Discover list and, later, to give game
-            developers basic numbers.
-          </p>
-        </PolicySection>
+      <Section title="Deleting your data">
+        <p>
+          You can delete your account from the extension's settings. This removes your username, email hash,
+          friends, friend requests, blocks and invite links, and the reports about you. Reports you sent are kept
+          without your account. Chat messages you posted are gone within about a day.
+        </p>
+        <p>
+          Invite links stop working after 7 days. See the <Link to="/tos">Terms of Service</Link> for username
+          rules.
+        </p>
+      </Section>
 
-        <PolicySection title="Sharing">
-          <p>
-            Jamful does not sell your personal information. Jamful runs on
-            Cloudflare infrastructure for the API, database, usage statistics,
-            presence coordination and sending verification emails. Jamful uses
-            no third-party analytics service. If you link X, Jamful
-            relies on X for that sign-in.
-          </p>
-        </PolicySection>
-
-        <PolicySection title="Usernames">
-          <p>
-            When you change a custom username, your old one is held for 30 days
-            and only you can take it back during that time. Some names are
-            reserved, and Jamful may reclaim usernames from inactive accounts at
-            its discretion. The{" "}
-            <Link className="underline underline-offset-4" to="/tos">
-              Terms of Service
-            </Link>{" "}
-            describe the full username rules.
-          </p>
-        </PolicySection>
-
-        <PolicySection title="Deleting your data">
-          <p>
-            You can delete your Jamful account from the extension's account
-            settings. This deletes the account and everything attached to it on
-            Jamful's servers, including your username, friendships, friend
-            requests, blocks, invite links, presence, email hash and X link.
-            Your likes stay in your browser until you remove them or the
-            extension.
-          </p>
-          <p>
-            Otherwise, account records are kept while your account exists.
-            Invite links stop working after 7 days or when you reset them.
-          </p>
-        </PolicySection>
-
-        <PolicySection title="If you used an earlier version">
-          <p>
-            Earlier versions of Jamful required X sign-in and stored X tokens to
-            read who you follow. Accounts from those versions were carried over:
-            your username was set from your X handle where possible, and Jamful
-            follows became friendships or pending friend requests. Jamful no
-            longer stores X tokens or reads follow lists.
-          </p>
-        </PolicySection>
-
-        <PolicySection title="Contact">
-          <p>
-            Questions or requests can be sent to{" "}
-            <a className="underline underline-offset-4" href="mailto:feedback@jamful.social">
-              feedback@jamful.social
-            </a>
-            .
-          </p>
-        </PolicySection>
-      </article>
-
-      <SiteFooter maxWidth="max-w-4xl" />
-    </main>
-  )
-}
-
-function PolicySection({
-  title,
-  children,
-}: {
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-4">
-      <Separator />
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <div className="flex flex-col gap-4 leading-7 text-muted-foreground">{children}</div>
-    </section>
-  )
+      <Section title="Contact">
+        <p>
+          <a href={`mailto:${PRODUCT_METADATA.feedbackEmail}`}>{PRODUCT_METADATA.feedbackEmail}</a>
+        </p>
+      </Section>
+    </LegalPage>
+  );
 }

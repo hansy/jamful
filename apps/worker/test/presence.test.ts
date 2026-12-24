@@ -1,209 +1,357 @@
-import type { FeedResponse } from "@jamful/shared";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { api, befriend, env, newUser, type TestUser } from "./helpers";
+import {
+  CHAT_BURST,
+  PRESENCE_LEASE_MS,
+  ROOM_SIZE,
+  type FeedResponse,
+  type RoomServerEvent,
+} from "@jamful/shared";
+import { SELF, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterAll, describe, expect, it } from "vitest";
+import { gameKey } from "../src/room-key";
+import { BASE, api, befriend, env, freshIp, newUser, verifyEmail, type TestUser } from "./helpers";
 
-async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, timeoutMs = 10_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await fn();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error("timed out waiting");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+type Event<T extends RoomServerEvent["type"]> = Extract<RoomServerEvent, { type: T }>;
+
+/** Every frame any socket received, checked at the end for leaked visit ids. */
+const frames: string[] = [];
+const sids: string[] = [];
+
+function newSid(): string {
+  const sid = crypto.randomUUID();
+  sids.push(sid);
+  return sid;
+}
+
+let games = 0;
+const newGame = () => `https://example.com/room-${++games}`;
+
+const roomStub = (url: string) => env.ROOM.get(env.ROOM.idFromName(gameKey(url)));
+const pause = () => new Promise((resolve) => setTimeout(resolve, 150));
+
+async function upgrade(
+  url: string,
+  options: { sid?: string; token?: string; hidden?: boolean; origin?: string; base?: string; ip?: string } = {},
+) {
+  const protocols = ["jamful", `sid.${options.sid ?? newSid()}`];
+  if (options.token) protocols.push(`jwt.${options.token}`);
+  if (options.hidden) protocols.push("hidden");
+  const headers: Record<string, string> = {
+    Upgrade: "websocket",
+    "Sec-WebSocket-Protocol": protocols.join(", "),
+    "CF-Connecting-IP": options.ip ?? freshIp(),
+  };
+  if (options.origin) headers.Origin = options.origin;
+  return SELF.fetch(`${options.base ?? BASE}/v2/room?url=${encodeURIComponent(url)}`, { headers });
+}
+
+async function connect(url: string, options: Parameters<typeof upgrade>[1] = {}) {
+  const response = await upgrade(url, options);
+  expect(response.status).toBe(101);
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("jamful");
+  const ws = response.webSocket!;
+  const inbox: RoomServerEvent[] = [];
+  const pongs: string[] = [];
+  ws.accept();
+  ws.addEventListener("message", (message) => {
+    const data = message.data as string;
+    frames.push(data);
+    if (data === "pong") pongs.push(data);
+    else inbox.push(JSON.parse(data) as RoomServerEvent);
+  });
+
+  async function next<T extends RoomServerEvent["type"]>(type: T): Promise<Event<T>> {
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const index = inbox.findIndex((event) => event.type === type);
+      if (index >= 0) return inbox.splice(index, 1)[0] as Event<T>;
+      if (Date.now() > deadline) throw new Error(`no ${type} event`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   }
+
+  const hello = await next("hello");
+  return {
+    ws,
+    inbox,
+    pongs,
+    hello,
+    next,
+    say: (text: string) => ws.send(JSON.stringify({ type: "say", text })),
+    close: async () => {
+      ws.close(1000);
+      await pause();
+    },
+  };
 }
 
-async function feed(user: TestUser): Promise<FeedResponse> {
-  const res = await api<FeedResponse>("GET", "/v2/feed", { token: user.token });
+async function arrive(url: string, sid: string, options: { token?: string; share?: boolean; title?: string } = {}) {
+  const res = await api("POST", "/v2/presence", {
+    token: options.token,
+    body: { url, sid, share: options.share, title: options.title },
+  });
   expect(res.status).toBe(200);
-  return res.body;
 }
 
-async function presenceRow(userId: string) {
-  return env.JAMFUL_D1.prepare("SELECT * FROM presence_current WHERE user_id = ?").bind(userId).first<{
-    session_id: string;
-    url: string;
-    title: string | null;
-    join_url: string | null;
-  }>();
+async function stop(url: string, sid: string, token?: string) {
+  expect((await api("POST", "/v2/presence/stop", { token, body: { url, sid } })).status).toBe(200);
 }
 
-describe("presence routes and feed", () => {
-  it("rejects bad heartbeat bodies", async () => {
-    const user = await newUser();
-    for (const body of [{}, { url: "" }, { url: "http://example.com" }, { url: 5 }]) {
-      const res = await api("POST", "/v2/presence/heartbeat", { token: user.token, body });
-      expect(res.status).toBe(400);
-      expect(res.body.error).toBe("invalid_request");
+/** Who a newcomer finds. A hidden look, so it changes nothing. */
+async function peopleIn(url: string) {
+  const look = await connect(url, { hidden: true });
+  const ids = look.hello.people.map((p) => p.id);
+  await look.close();
+  return ids;
+}
+
+async function verified(): Promise<TestUser> {
+  const user = await newUser();
+  await verifyEmail(user);
+  return user;
+}
+
+afterAll(() => {
+  const all = frames.join("\n");
+  expect(frames.length).toBeGreaterThan(0);
+  for (const sid of sids) expect(all).not.toContain(sid);
+});
+
+describe("rooms", () => {
+  it("two people see each other and chat", async () => {
+    const url = newGame();
+    const user = await verified();
+    const a = await connect(url, { token: user.token });
+    expect(a.hello.you).toBe(user.id);
+    expect(a.hello.can_post).toBe(true);
+    expect(a.hello.people).toEqual([{ id: user.id, username: user.me.username }]);
+
+    const b = await connect(`${url}/?ref=1#x`);
+    expect(b.hello.you).toMatch(/^[0-9a-f]{16}$/);
+    expect(b.hello.people.map((p) => p.id).sort()).toEqual([user.id, b.hello.you].sort());
+    expect((await a.next("join")).person).toEqual({ id: b.hello.you, username: null });
+
+    a.say("  hello\n\n  \u202Ethere\u200B 👨‍👩‍👧  ");
+    const said = await b.next("say");
+    expect(said.message).toMatchObject({ user_id: user.id, username: user.me.username, text: "hello there 👨‍👩‍👧" });
+    expect((await a.next("say")).message).toEqual(said.message);
+    expect((await connect(url)).hello.messages).toEqual([said.message]);
+
+    a.ws.send("ping");
+    await pause();
+    expect(a.pongs).toEqual(["pong"]);
+
+    await b.close();
+    expect((await a.next("leave")).id).toBe(b.hello.you);
+  });
+
+  it("puts the 26th person in a second room", async () => {
+    const url = newGame();
+    const first = newSid();
+    await arrive(url, first);
+    for (let i = 1; i < ROOM_SIZE; i += 1) await arrive(url, newSid());
+    const extra = newSid();
+    await arrive(url, extra);
+    const late = await connect(url, { sid: extra });
+    expect(late.hello.people.map((p) => p.id)).toEqual([late.hello.you]);
+    const early = await connect(url, { sid: first });
+    expect(early.hello.people).toHaveLength(ROOM_SIZE);
+    // Freeing a place moves nobody.
+    await stop(url, newSid());
+    await early.close();
+    await stop(url, first);
+    await arrive(url, extra);
+    expect((await connect(url, { sid: extra })).hello.people).toHaveLength(1);
+  });
+
+  it("signed-out and unverified people read but cannot post", async () => {
+    const url = newGame();
+    const anon = await newUser();
+    for (const socket of [await connect(url), await connect(url, { token: anon.token }), await connect(url, { token: "junk" })]) {
+      expect(socket.hello.can_post).toBe(false);
+      socket.say("hi");
+      expect((await socket.next("error")).error).toBe("verification_required");
     }
-    expect((await api("POST", "/v2/presence/heartbeat", { body: { url: "https://example.com" } })).status).toBe(401);
   });
 
-  it("accepts https only, plus http://localhost and 127.0.0.1 in dev", async () => {
-    const user = await newUser();
-    const beat = (url: unknown) => api("POST", "/v2/presence/heartbeat", { token: user.token, body: { url } });
-    for (const url of ["http://example.com/g", "ftp://example.com", "javascript:alert(1)", "chrome://newtab",
-      "not a url", "file:///etc/passwd", "http://10.0.0.1/game", "data:text/html,hi"]) {
-      const res = await beat(url);
-      expect(res.status, url).toBe(400);
-      expect(res.body.error, url).toBe("invalid_request");
+  it("rejects links and junk, then limits how fast someone talks", async () => {
+    const url = newGame();
+    const user = await verified();
+    const a = await connect(url, { token: user.token });
+    for (const text of ["http://x.y", "go to www.foo", "foo.com", "foo.com/x", "discord.gg/abc", "bit.ly/1", "x.zz/y", "1.2.3.4"]) {
+      a.say(text);
+      expect((await a.next("error")).error, text).toBe("no_links");
     }
-    for (const url of ["https://example.com", "http://localhost:5173/game?x", "http://127.0.0.1/game"]) {
-      expect((await beat(url)).status, url).toBe(200);
+    for (const frame of ["nope", JSON.stringify({ type: "say", text: " \u200B " }), JSON.stringify({ type: "say", text: "x".repeat(201) })]) {
+      a.ws.send(frame);
+      expect((await a.next("error")).error).toBe("invalid_request");
     }
+    const fine = ["gg.wp", "3.5 stars", "ok...so", "nice.game", "x".repeat(200)];
+    expect(fine).toHaveLength(CHAT_BURST);
+    for (const text of fine) {
+      a.say(text);
+      expect((await a.next("say")).message.text).toBe(text);
+    }
+    a.say("one more");
+    expect((await a.next("error")).error).toBe("too_fast");
+    // Reconnecting does not reset the limit.
+    await a.close();
+    const again = await connect(url, { token: user.token });
+    again.say("one more");
+    expect((await again.next("error")).error).toBe("too_fast");
+    again.ws.send("x".repeat(20_000));
+    expect((await again.next("error")).error).toBe("invalid_request");
   });
 
-  it("caps the normalized URL at 512 characters, ignoring the dropped query", async () => {
+  it("a lease keeps someone present after their socket closes, until stopped or lapsed", async () => {
+    const url = newGame();
+    const sid = newSid();
+    await arrive(url, sid);
+    const watcher = await connect(url, { hidden: true });
+    const id = watcher.hello.people[0]!.id;
+    const own = await connect(url, { sid });
+    await own.close();
+    await arrive(url, sid);
+    expect(watcher.inbox).toEqual([]);
+    expect(await peopleIn(url)).toEqual([id]);
+
+    await stop(url, sid);
+    expect((await watcher.next("leave")).id).toBe(id);
+    expect(await peopleIn(url)).toEqual([]);
+
+    const lapsing = newSid();
+    await arrive(url, lapsing);
+    const joined = (await watcher.next("join")).person.id;
+    await runInDurableObject(roomStub(url), async (_instance, state) => {
+      const { expires_at } = state.storage.sql.exec<{ expires_at: number }>("SELECT expires_at FROM leases").one();
+      expect(expires_at).toBeGreaterThan(Date.now() + PRESENCE_LEASE_MS - 60_000);
+      state.storage.sql.exec("UPDATE leases SET expires_at = 1");
+    });
+    await arrive(url, newSid());
+    expect((await watcher.next("leave")).id).toBe(joined);
+  });
+
+  it("hidden sockets never appear", async () => {
+    const url = newGame();
+    const seen = await connect(url);
+    const user = await verified();
+    const hidden = await connect(url, { token: user.token, hidden: true });
+    expect(hidden.hello.people.map((p) => p.id)).toEqual([seen.hello.you]);
+    hidden.say("boo");
+    expect((await seen.next("say")).message.username).toBe(user.me.username);
+    await hidden.close();
+    expect(seen.inbox).toEqual([]);
+  });
+
+  it("replaces the visitor when the same visit signs in", async () => {
+    const url = newGame();
     const user = await newUser();
-    const base = "https://example.com/";
-    const beat = (url: string) => api("POST", "/v2/presence/heartbeat", { token: user.token, body: { url } });
-    expect((await beat(base + "a".repeat(512 - base.length))).status).toBe(200);
-    expect((await beat(base + "a".repeat(512 - base.length + 1))).status).toBe(400);
-    expect((await beat(`${base}game?${"q".repeat(2000)}`)).status).toBe(200);
+    const watcher = await connect(url, { hidden: true });
+    const sid = newSid();
+    await arrive(url, sid);
+    const visitor = (await watcher.next("join")).person.id;
+    await arrive(url, sid, { token: user.token });
+    expect((await watcher.next("leave")).id).toBe(visitor);
+    expect((await watcher.next("join")).person).toEqual({ id: user.id, username: user.me.username });
   });
 
-  it("stores origin + path only and sanitizes title and join_url", async () => {
-    const player = await newUser();
-    const res = await api("POST", "/v2/presence/heartbeat", {
-      token: player.token,
-      body: {
-        url: "https://user:pw@Example.COM:443/Games/Snake//?token=secret#frag",
-        title: `  My\u0000 Game\n\t${"x".repeat(300)}`,
-        join_url: `https://example.com/${"j".repeat(1100)}`,
-      },
+  it("empties its storage once nothing is left", async () => {
+    const url = newGame();
+    const sid = newSid();
+    await arrive(url, sid);
+    await stop(url, sid);
+    expect(await runDurableObjectAlarm(roomStub(url))).toBe(true);
+    await runInDurableObject(roomStub(url), async (_instance, state) => {
+      expect(state.storage.sql.exec("SELECT name FROM sqlite_master WHERE name IN ('leases', 'messages')").toArray()).toEqual([]);
+      expect(await state.storage.getAlarm()).toBeNull();
     });
-    expect(res.status).toBe(200);
-    const row = await waitFor(() => presenceRow(player.id));
-    expect(row.url).toBe("https://example.com/Games/Snake");
-    expect(row.title!.startsWith("My Game x")).toBe(true);
-    expect(Array.from(row.title!).length).toBe(120);
-    expect(row.join_url).toBeNull();
-    const dump = JSON.stringify(await env.JAMFUL_D1.prepare("SELECT * FROM presence_current WHERE user_id = ?").bind(player.id).all());
-    expect(dump).not.toContain("secret");
-    expect(dump).not.toContain("pw@");
+    expect(await peopleIn(url)).toEqual([]);
   });
+});
 
-  it("drops javascript: and cross-origin join URLs", async () => {
-    const player = await newUser();
-    await api("POST", "/v2/presence/heartbeat", {
-      token: player.token,
-      body: { url: "https://example.net/g", join_url: "javascript:alert(1)" },
-    });
-    const row = await waitFor(() => presenceRow(player.id));
-    expect(row.join_url).toBeNull();
-  });
+describe("presence requests", () => {
+  const rows = async (userId: string) =>
+    (await env.JAMFUL_D1.prepare("SELECT * FROM presence_current WHERE user_id = ?").bind(userId).all()).results;
 
-  it("allows http://localhost only on a local dev host", async () => {
-    const user = await newUser();
-    const local = await api("POST", "/v2/presence/heartbeat", { token: user.token, body: { url: "http://localhost:5173/g" } });
-    expect(local.status).toBe(200);
-    const prod = await api("POST", "/v2/presence/heartbeat", {
-      token: user.token,
-      body: { url: "http://localhost:5173/g" },
-      base: "https://api.jamful.social",
-    });
-    expect(prod.status).toBe(400);
-  });
-
-  it("heartbeat flows through the queue into the friends-only feed", async () => {
+  it("friends see only shared presence", async () => {
     const player = await newUser();
     const friend = await newUser();
-    const stranger = await newUser();
     await befriend(player, friend);
+    const feed = async () => {
+      const { body } = await api<FeedResponse>("GET", "/v2/feed", { token: friend.token });
+      frames.push(JSON.stringify(body));
+      return body.entries;
+    };
+    const sid = newSid();
 
-    const res = await api("POST", "/v2/presence/heartbeat", {
-      token: player.token,
-      body: { url: "https://Example.com/Game/?session=secret#x", title: "Cool\u0000 Game", join_url: "https://evil.com/x" },
+    await arrive("https://example.com/quiet", sid, { token: player.token });
+    expect(await feed()).toEqual([]);
+
+    await arrive("https://Example.com/Game/?q=secret", sid, { token: player.token, share: true, title: "Cool\u0000 Game" });
+    const [entry] = await feed();
+    expect(entry).toMatchObject({
+      join_url: null,
+      game: { url: "https://example.com/Game", name: "Cool Game", icon_url: null },
     });
-    expect(res.body).toEqual({ ok: true });
 
-    const row = await waitFor(() => presenceRow(player.id));
-    expect(row.url).toBe("https://example.com/Game");
-    expect(row.title).toBe("Cool Game");
-    expect(row.join_url).toBeNull();
+    await arrive("https://example.com/Game", sid, { token: player.token });
+    expect(await feed()).toEqual([]);
 
-    const friendFeed = await feed(friend);
-    expect(friendFeed.entries).toHaveLength(1);
-    const entry = friendFeed.entries[0]!;
-    expect(entry.friend).toEqual({ id: player.id, username: player.me.username, avatar_url: null, x_username: null });
-    expect(entry.game).toEqual({ url: "https://example.com/Game", name: "Cool Game", icon_url: null });
-    expect(entry.join_url).toBeNull();
-    expect(entry.session_id).toBe(row.session_id);
-    expect(typeof entry.started_at).toBe("number");
-
-    expect((await feed(stranger)).entries).toEqual([]);
-    expect((await feed(player)).entries).toEqual([]);
-
-    // Pending requests are not friends either.
-    const requester = await newUser();
-    await api("POST", "/v2/friends/requests", { token: requester.token, body: { username: player.me.username } });
-    expect((await feed(requester)).entries).toEqual([]);
-
-    // Blocking hides presence immediately.
-    await api("POST", "/v2/blocks", { token: player.token, body: { user_id: friend.id } });
-    expect((await feed(friend)).entries).toEqual([]);
-
-    // Stop clears the row.
-    expect((await api("POST", "/v2/presence/stop", { token: player.token })).body).toEqual({ ok: true });
-    await waitFor(async () => !(await presenceRow(player.id)));
+    await arrive("https://example.com/Game", sid, { token: player.token, share: true });
+    await stop("https://example.com/Game", newSid(), player.token);
+    expect(await feed()).toHaveLength(1);
+    await env.JAMFUL_D1.prepare("UPDATE presence_current SET last_seen_at = ? WHERE user_id = ?")
+      .bind(Date.now() - PRESENCE_LEASE_MS, player.id)
+      .run();
+    expect(await feed()).toEqual([]);
+    await stop("https://example.com/Game", sid, player.token);
+    expect(await rows(player.id)).toEqual([]);
   });
 
-  it("keeps a same-origin join_url and switches sessions on URL change", async () => {
-    const player = await newUser();
-    await api("POST", "/v2/presence/heartbeat", {
-      token: player.token,
-      body: { url: "https://beatbackgame.com/", join_url: "https://beatbackgame.com/join?room=7" },
-    });
-    const first = await waitFor(() => presenceRow(player.id));
-    expect(first.join_url).toBe("https://beatbackgame.com/join?room=7");
-    expect(first.url).toBe("https://beatbackgame.com");
-
-    await api("POST", "/v2/presence/heartbeat", { token: player.token, body: { url: "https://example.org/other" } });
-    const second = await waitFor(async () => {
-      const row = await presenceRow(player.id);
-      return row && row.url === "https://example.org/other" ? row : null;
-    });
-    expect(second.session_id).not.toBe(first.session_id);
+  it("validates the body, the token, the host and the origin", async () => {
+    const url = "https://example.com/v";
+    const sid = newSid();
+    const post = (body: unknown, extra: Parameters<typeof api>[2] = {}) => api("POST", "/v2/presence", { body, ...extra });
+    for (const body of [{}, { url }, { url, sid: "short" }, { url: "http://example.com", sid }]) {
+      expect((await post(body)).status).toBe(400);
+    }
+    expect((await post({ url, sid }, { token: "junk" })).status).toBe(401);
+    for (const host of ["http://localhost:5173/g", "https://10.0.0.1/g", "https://nas.local/g", "https://intranet/g"]) {
+      expect((await post({ url: host, sid }, { base: "https://api.jamful.social" })).status, host).toBe(400);
+    }
+    expect((await upgrade(url, { origin: "https://evil.com" })).status).toBe(403);
+    expect((await upgrade(url, { origin: "chrome-extension://abc" })).status).toBe(101);
   });
 
-  it("keeps one session per URL and expires it when heartbeats stop", async () => {
-    const player = await newUser();
-    const friend = await newUser();
-    await befriend(player, friend);
-    const beat = () => api("POST", "/v2/presence/heartbeat", { token: player.token, body: { url: "https://example.com/a" } });
-    await beat();
-    const first = await waitFor(async () => (await feed(friend)).entries[0]);
-    await beat();
-    expect((await feed(friend)).entries.map((e) => e.session_id)).toEqual([first.session_id]);
-
-    // Simulate the 2-minute expiry window passing, then let the expiry alarm fire.
-    const stub = env.USER_PRESENCE.get(env.USER_PRESENCE.idFromName(player.id));
-    await runInDurableObject(stub, async (_instance, state) => {
-      const blob = await state.storage.get<{ last_seen_at: number }>("session");
-      await state.storage.put("session", { ...blob, last_seen_at: Date.now() - 10 * 60_000 });
-    });
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
-    await waitFor(async () => (await feed(friend)).entries.length === 0);
-    expect(await presenceRow(player.id)).toBeNull();
+  it("limits requests per IP", async () => {
+    const ip = freshIp();
+    let status = 200;
+    for (let i = 0; i < 260 && status === 200; i += 1) {
+      status = (await api("POST", "/v2/presence/stop", { ip, body: {} })).status === 429 ? 429 : 200;
+    }
+    expect(status).toBe(429);
   });
 
-  it("a deleted account leaves no presence behind", async () => {
+  it("deleting an account ends its presence", async () => {
+    const url = newGame();
     const player = await newUser();
-    await api("POST", "/v2/presence/heartbeat", { token: player.token, body: { url: "https://example.com/gone" } });
-    expect((await api("DELETE", "/v2/me", { token: player.token })).body).toEqual({ ok: true });
-    // Give any in-flight queue messages time to be delivered.
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    expect(await presenceRow(player.id)).toBeNull();
+    const watcher = await connect(url, { hidden: true });
+    await arrive(url, newSid(), { token: player.token, share: true });
+    await watcher.next("join");
+    expect((await api("DELETE", "/v2/me", { token: player.token })).status).toBe(200);
+    expect((await watcher.next("leave")).id).toBe(player.id);
+    expect(await rows(player.id)).toEqual([]);
   });
 
-  it("the feed ignores stale presence rows", async () => {
-    const player = await newUser();
-    const friend = await newUser();
-    await befriend(player, friend);
-    await env.JAMFUL_D1.prepare(
-      `INSERT INTO presence_current (user_id, session_id, url, title, join_url, started_at, last_seen_at)
-      VALUES (?, 'stale', 'https://example.com', NULL, NULL, 1, 1)`,
-    ).bind(player.id).run();
-    expect((await feed(friend)).entries).toEqual([]);
+  it("stores reports from accounts about other people", async () => {
+    const reporter = await newUser();
+    const other = await newUser();
+    const report = (body: unknown, token?: string) => api("POST", "/v2/reports", { token, body });
+    const url = "https://example.com/r";
+    expect((await report({ user_id: other.id, url })).status).toBe(401);
+    expect((await report({ user_id: reporter.id, url }, reporter.token)).status).toBe(400);
+    expect((await report({ user_id: "usr_nobody", url }, reporter.token)).body.error).toBe("user_not_found");
+    expect((await report({ user_id: other.id, url, text: "rude" }, reporter.token)).status).toBe(200);
+    const stored = await env.JAMFUL_D1.prepare("SELECT reporter_id, reported_id, game_url, text FROM reports").all();
+    expect(stored.results).toEqual([{ reporter_id: reporter.id, reported_id: other.id, game_url: url, text: "rude" }]);
   });
 });

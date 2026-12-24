@@ -7,7 +7,6 @@ import {
   coerceFeedResponse,
   coerceLikeRecord,
   coercePlayState,
-  SESSION_EXPIRY_MS,
   type LikeRecord,
   type PlayState,
 } from "@jamful/extension-core";
@@ -89,44 +88,36 @@ export function likesList(stored: StoredLikes): LikeRecord[] {
 
 export { coercePlayState, type PlayState };
 
-// ---- Self presence ---------------------------------------------------------
+// ---- Visit -------------------------------------------------------------------
 
-/** What this user is currently sharing with friends. */
-export type SelfPresence = {
-  active: boolean;
-  likeId: string | null;
-  /** Normalized URL that was sent. */
-  url: string | null;
-  title: string | null;
-  lastHeartbeatAt: number | null;
+/** Being on a game. See lib/background/visit.ts. */
+export type Visit = {
+  /** The game's own address. */
+  url: string;
+  title: string;
+  /** Random, new for every visit. Known only to this browser and the server. */
+  sid: string;
+  tabId: number;
+  /** Friends may see it too: a liked game with sharing on. */
+  share: boolean;
+  startedAt: number;
+  /** When the server last heard about it, or null if it has not yet. */
+  sentAt: number | null;
+  awaySince: number | null;
 };
 
-export function inactiveSelfPresence(): SelfPresence {
-  return { active: false, likeId: null, url: null, title: null, lastHeartbeatAt: null };
+export function coerceVisit(raw: unknown): Visit | null {
+  const v = raw as Visit | null | undefined;
+  return v && typeof v === "object" && typeof v.url === "string" && typeof v.sid === "string" ? v : null;
 }
 
-export function coerceSelfPresence(raw: unknown): SelfPresence {
-  if (!raw || typeof raw !== "object") return inactiveSelfPresence();
-  const v = raw as Record<string, unknown>;
-  if (
-    v.active !== true ||
-    typeof v.likeId !== "string" ||
-    typeof v.url !== "string" ||
-    typeof v.lastHeartbeatAt !== "number"
-  ) {
-    return inactiveSelfPresence();
-  }
-  return {
-    active: true,
-    likeId: v.likeId,
-    url: v.url,
-    title: typeof v.title === "string" ? v.title : null,
-    lastHeartbeatAt: v.lastHeartbeatAt,
-  };
-}
+// ---- Muted people ------------------------------------------------------------
 
-export function isSelfPresenceFresh(p: SelfPresence, now = Date.now()): boolean {
-  return p.active && p.lastHeartbeatAt != null && now - p.lastHeartbeatAt <= SESSION_EXPIRY_MS;
+/** Kept on this browser only. */
+export type MutedPerson = { id: string; username: string };
+
+export function coerceMuted(raw: unknown): MutedPerson[] {
+  return Array.isArray(raw) ? raw.filter((m) => typeof m?.id === "string" && typeof m?.username === "string") : [];
 }
 
 // ---- Feed cache --------------------------------------------------------------
@@ -189,8 +180,6 @@ export function coerceFriendsCache(raw: unknown): FriendsCache {
  * or expiry.
  */
 export type EmailFlow = {
-  /** `verify`: verify an email for the current account. `recover`: sign in to an existing account. */
-  purpose: "verify" | "recover";
   email: string;
   startedAt: number;
   /** After this the code is expired and the flow is ignored. */
@@ -201,7 +190,6 @@ export function coerceEmailFlow(raw: unknown, now = Date.now()): EmailFlow | nul
   if (!raw || typeof raw !== "object") return null;
   const v = raw as Record<string, unknown>;
   if (
-    (v.purpose !== "verify" && v.purpose !== "recover") ||
     typeof v.email !== "string" ||
     typeof v.startedAt !== "number" ||
     typeof v.expiresAt !== "number"
@@ -209,5 +197,5 @@ export function coerceEmailFlow(raw: unknown, now = Date.now()): EmailFlow | nul
     return null;
   }
   if (v.expiresAt <= now) return null;
-  return { purpose: v.purpose, email: v.email, startedAt: v.startedAt, expiresAt: v.expiresAt };
+  return { email: v.email, startedAt: v.startedAt, expiresAt: v.expiresAt };
 }

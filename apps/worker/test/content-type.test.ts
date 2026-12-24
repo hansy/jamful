@@ -43,7 +43,7 @@ describe("v2 JSON bodies require Content-Type: application/json", () => {
 
   it("bodyless POSTs don't need a Content-Type", async () => {
     const user = await newUser();
-    expect((await raw("/v2/presence/stop", { token: user.token, contentType: null })).body).toEqual({ ok: true });
+    expect((await raw("/v2/invites/reset", { token: user.token, contentType: null })).status).toBe(200);
     expect((await raw("/v2/auth/anonymous", { contentType: null })).status).toBe(200);
   });
 

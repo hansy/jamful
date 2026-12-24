@@ -1,7 +1,7 @@
-import type { FeedEntryV2, FeedGame, FeedResponse } from "@jamful/shared";
+import { PRESENCE_LEASE_MS, type FeedEntryV2, type FeedGame, type FeedResponse } from "@jamful/shared";
 import { pendingIncomingCount } from "./friends";
 import { matchRegistryGame } from "./games";
-import { PRESENCE_STALE_MS } from "./user-presence-do";
+import { publicId } from "./public-id";
 import { previewColumns, toPreview, type PreviewRow } from "./users";
 
 type FeedRow = PreviewRow & {
@@ -38,14 +38,15 @@ export async function getFeed(db: D1Database, userId: string): Promise<FeedRespo
       WHERE f.user_id = ? AND p.last_seen_at > ?
       ORDER BY p.started_at DESC`,
     )
-    .bind(userId, Date.now() - PRESENCE_STALE_MS)
+    .bind(userId, Date.now() - PRESENCE_LEASE_MS)
     .all<FeedRow>();
-  const entries: FeedEntryV2[] = rows.results.map((row) => ({
+  const entries: FeedEntryV2[] = await Promise.all(rows.results.map(async (row) => ({
     friend: toPreview(row),
     game: feedGame(row.url, row.title),
     join_url: row.join_url || null,
-    session_id: row.session_id,
+    // The stored value is the visit's `sid`, which friends must not get.
+    session_id: await publicId("feed", row.session_id),
     started_at: row.started_at,
-  }));
+  })));
   return { entries, pending_requests: await pendingIncomingCount(db, userId) };
 }

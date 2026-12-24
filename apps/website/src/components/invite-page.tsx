@@ -3,19 +3,16 @@ import { Link } from "@tanstack/react-router";
 import { INVITE_TTL_MS, PRODUCT_METADATA, type UserPreview } from "@jamful/shared";
 import { CircleAlert, CircleCheck, Link2Off, Loader2, Plus, RotateCw } from "lucide-react";
 
-import { GeneratedAvatar } from "#/components/generated-avatar";
-import { SiteFooter } from "#/components/site-footer";
-import { SiteHeader } from "#/components/site-header";
-import { Button, buttonVariants } from "#/components/ui/button";
-import { Card, CardContent } from "#/components/ui/card";
+import { Character } from "#/components/character";
+import { Page } from "#/components/page";
 import {
   acceptInviteInExtension,
   detectBrowserSupport,
   pingExtension,
   type BrowserSupport,
 } from "#/lib/extension-bridge";
+import { outlineButton, primaryButton } from "#/lib/button-classes";
 import { fetchInvitePreview, type InvitePreviewResult } from "#/lib/invite-api";
-import { cn } from "#/lib/utils";
 
 type PreviewState = { status: "loading" } | InvitePreviewResult;
 
@@ -43,11 +40,10 @@ function describeAcceptError(error: string): { message: string; retryable: boole
       };
     case "rate_limited":
       return { message: "Too many attempts. Wait a minute and try again.", retryable: true };
+    case "no_account":
     case "unauthorized":
-      return {
-        message: "Jamful couldn't set up your account. Open the extension once, then try again.",
-        retryable: true,
-      };
+      // The extension keeps the invite and accepts it once you are in.
+      return { message: "Sign up in Jamful to become friends.", retryable: false };
     case "timeout":
       return { message: "Jamful didn't respond in time. Try again.", retryable: true };
     default:
@@ -150,21 +146,15 @@ export function InvitePage({ code }: { code: string }) {
 
 function InviteShell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen flex-col">
-      <SiteHeader maxWidth="max-w-4xl" />
-
-      <section className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-16">
-        <Card className="gap-0 py-0 shadow-xl">
-          <CardContent className="flex flex-col items-center gap-6 px-6 py-10 text-center sm:px-8">
-            <div aria-live="polite" className="contents">
-              {children}
-            </div>
-          </CardContent>
-        </Card>
+    <Page>
+      <section className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10">
+        <div className="flex flex-col items-center gap-6 rounded-[14px] border-2 border-ink px-6 py-10 text-center sm:px-8">
+          <div aria-live="polite" className="contents">
+            {children}
+          </div>
+        </div>
       </section>
-
-      <SiteFooter maxWidth="max-w-4xl" />
-    </main>
+    </Page>
   );
 }
 
@@ -176,7 +166,7 @@ function InviteNotFound() {
       title="This invite link doesn't work"
       description={`It may have expired or been reset. Invite links last ${INVITE_TTL_DAYS} days. Ask your friend to send you a fresh one from Jamful.`}
     >
-      <Link className={cn(buttonVariants({ variant: "outline", size: "lg" }))} to="/">
+      <Link className={outlineButton} to="/">
         What is Jamful?
       </Link>
     </StatusBlock>
@@ -208,10 +198,10 @@ function InviteBody({
   if (preview.status === "loading") {
     return (
       <>
-        <span className="size-16 animate-pulse rounded-full bg-muted" aria-hidden="true" />
+        <span className="size-16 animate-pulse rounded-full bg-pale" aria-hidden="true" />
         <div className="flex w-full flex-col items-center gap-3" aria-hidden="true">
-          <span className="h-7 w-3/4 animate-pulse rounded-md bg-muted" />
-          <span className="h-4 w-2/3 animate-pulse rounded-md bg-muted" />
+          <span className="h-7 w-3/4 animate-pulse rounded-md bg-pale" />
+          <span className="h-4 w-2/3 animate-pulse rounded-md bg-pale" />
         </div>
         <p className="sr-only">Loading invite…</p>
       </>
@@ -233,10 +223,10 @@ function InviteBody({
             : "Jamful couldn't be reached. Check your connection and try again."
         }
       >
-        <Button size="lg" variant="outline" onClick={onRetryPreview}>
-          <RotateCw data-icon="inline-start" />
+        <button type="button" className={outlineButton} onClick={onRetryPreview}>
+          <RotateCw />
           Try again
-        </Button>
+        </button>
       </StatusBlock>
     );
   }
@@ -248,18 +238,18 @@ function InviteBody({
     return (
       <>
         <div className="relative">
-          <GeneratedAvatar username={friendName} className="size-16 text-2xl" />
-          <span className="absolute -right-1 -bottom-1 rounded-full bg-background p-0.5">
-            <CircleCheck className="size-6 text-emerald-600" aria-hidden="true" />
+          <Character seed={friendName} className="[&>svg]:h-[77px] [&>svg]:w-16" />
+          <span className="absolute -right-1 -bottom-1 rounded-full bg-white p-0.5">
+            <CircleCheck className="size-6 text-ink" aria-hidden="true" />
           </span>
         </div>
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">
+          <h1 className="text-2xl font-bold tracking-tight text-balance">
             {accept.status === "accepted" ? "You and " : "You're already friends with "}
             <span className="whitespace-nowrap">{friendName}</span>
             {accept.status === "accepted" ? " are friends" : null}
           </h1>
-          <p className="leading-7 text-muted-foreground text-pretty">
+          <p className="leading-7 text-mid text-pretty">
             Open Jamful from your browser toolbar to see when {friendName} is playing one of
             their liked games.
           </p>
@@ -270,17 +260,12 @@ function InviteBody({
 
   return (
     <>
-      <GeneratedAvatar username={inviter.username} className="size-16 text-2xl" />
+      <Character seed={inviter.username} className="[&>svg]:h-[77px] [&>svg]:w-16" />
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-muted-foreground">Friend invite</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">
+        <h1 className="text-2xl font-bold tracking-tight text-balance">
           <span className="whitespace-nowrap">{inviter.username}</span> invited you to be friends on
           Jamful
         </h1>
-        <p className="leading-7 text-muted-foreground text-pretty">
-          Friends can see which of their liked web games the other is playing right now, with a
-          Play link to jump in.
-        </p>
       </div>
 
       <AcceptArea extension={extension} accept={accept} onAccept={onAccept} inviterName={inviter.username} />
@@ -301,18 +286,18 @@ function AcceptArea({
 }) {
   if (extension.status === "checking") {
     return (
-      <Button size="lg" className="w-full" disabled>
-        <Loader2 data-icon="inline-start" className="animate-spin" />
+      <button type="button" className={`${primaryButton} w-full`} disabled>
+        <Loader2 className="animate-spin" />
         Looking for Jamful…
-      </Button>
+      </button>
     );
   }
 
   if (extension.status === "missing") {
     if (extension.browser !== "supported") {
       return (
-        <div className="flex w-full flex-col gap-3 rounded-lg bg-muted/60 p-4 text-left text-sm leading-6 text-muted-foreground">
-          <p className="font-medium text-foreground">
+        <div className="flex w-full flex-col gap-3 rounded-lg bg-pale p-4 text-left text-sm leading-6 text-mid">
+          <p className="font-medium text-ink">
             {extension.browser === "mobile"
               ? "Open this link on a computer"
               : "Open this link in Chrome"}
@@ -323,7 +308,7 @@ function AcceptArea({
             username from the Jamful extension.
           </p>
           <a
-            className="font-medium text-foreground underline underline-offset-4"
+            className="font-medium text-ink underline underline-offset-4"
             href={PRODUCT_METADATA.chromeStoreUrl}
             rel="noreferrer"
             target="_blank"
@@ -337,23 +322,23 @@ function AcceptArea({
     return (
       <div className="flex w-full flex-col items-center gap-4">
         <a
-          className={cn(buttonVariants({ size: "lg" }), "w-full")}
+          className={`${primaryButton} w-full`}
           href={PRODUCT_METADATA.chromeStoreUrl}
           rel="noreferrer"
           target="_blank"
         >
-          <Plus data-icon="inline-start" />
+          <Plus />
           Add Jamful to Chrome
         </a>
-        <p className="text-sm leading-6 text-muted-foreground text-pretty">
+        <p className="text-sm leading-6 text-mid text-pretty">
           Jamful is free and works without an account. After installing, reopen this link to
           accept the invite. Already installed? Make sure Jamful is enabled and up to date, then
           reopen this link.
         </p>
-        <Button variant="outline" size="lg" className="w-full" onClick={() => window.location.reload()}>
-          <RotateCw data-icon="inline-start" />
+        <button type="button" className={`${outlineButton} w-full`} onClick={() => window.location.reload()}>
+          <RotateCw />
           I've installed it, reload
-        </Button>
+        </button>
       </div>
     );
   }
@@ -364,23 +349,19 @@ function AcceptArea({
       {accept.status === "failed" ? (
         <p
           role="alert"
-          className="w-full rounded-lg bg-destructive/10 px-3 py-2 text-sm leading-6 text-destructive"
+          className="w-full rounded-lg border-2 border-ink px-3 py-2 text-sm leading-6"
         >
           {accept.message}
         </p>
       ) : null}
       {accept.status === "failed" && !accept.retryable ? null : (
-        <Button size="lg" className="w-full" onClick={onAccept} disabled={pending}>
+        <button type="button" className={`${primaryButton} w-full`} onClick={onAccept} disabled={pending}>
           {pending ? (
-            <Loader2 data-icon="inline-start" className="animate-spin" />
+            <Loader2 className="animate-spin" />
           ) : null}
           {pending ? "Accepting…" : accept.status === "failed" ? "Try again" : "Accept invite"}
-        </Button>
+        </button>
       )}
-      <p className="text-xs text-muted-foreground">
-        New to Jamful friends? Accepting creates your account with a random username. You can
-        claim your own later.
-      </p>
     </div>
   );
 }
@@ -398,12 +379,12 @@ function StatusBlock({
 }) {
   return (
     <>
-      <span className="flex size-16 items-center justify-center rounded-full bg-muted text-muted-foreground">
+      <span className="flex size-16 items-center justify-center rounded-full bg-pale text-mid">
         {icon}
       </span>
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
-        <p className="leading-7 text-muted-foreground text-pretty">{description}</p>
+        <h1 className="text-2xl font-bold tracking-tight text-balance">{title}</h1>
+        <p className="leading-7 text-mid text-pretty">{description}</p>
       </div>
       {children}
     </>

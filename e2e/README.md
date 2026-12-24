@@ -35,7 +35,7 @@ The website is served on its real dev origin so `externally_connectable` works w
 
 Env knobs: `E2E_TMP` (scratch dir, default `$TMPDIR/jamful-e2e`), `E2E_SKIP_BUILD=1` (reuse the E2E
 build), `E2E_NO_WEBSITE=1`, `E2E_HEADED=1`, `E2E_KEEP_TMP=1`, `E2E_ARTIFACTS` (screenshots,
-default `e2e/artifacts`).
+default `e2e/artifacts`), `E2E_API_PORT` (when 8787 is taken).
 
 ## Layout
 

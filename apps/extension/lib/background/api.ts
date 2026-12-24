@@ -33,10 +33,3 @@ export function apiClient(): JamfulApiClient {
   });
   return client;
 }
-
-/** Client that sends a specific token (used to stop presence for a session being replaced). */
-export function apiClientWithToken(token: string): JamfulApiClient {
-  const baseUrl = getConfiguredApiBaseOrNull();
-  if (!baseUrl) throw new BgError("not_configured");
-  return new JamfulApiClient({ baseUrl, getToken: () => token, timeoutMs: 5_000 });
-}

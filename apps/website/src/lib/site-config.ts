@@ -21,3 +21,9 @@ export const EXTENSION_ID =
 export const API_BASE_URL = (
   readEnv(import.meta.env.VITE_API_BASE_URL) ?? DEFAULT_API_BASE_URL
 ).replace(/\/+$/, "");
+
+/** Store listings besides Chrome's. Null until published: the Chrome link is shown instead. */
+export const STORE_URLS: Record<"safari" | "firefox", string | null> = {
+  safari: null,
+  firefox: null,
+};

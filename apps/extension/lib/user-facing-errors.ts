@@ -22,13 +22,13 @@ export class JamfulClientError extends Error {
 /** Friendly copy for known error codes. Unknown codes fall back to the caller's message. */
 const CODE_MESSAGES: Record<string, string> = {
   // ApiErrorCode
-  unauthorized: "Your Jamful session has ended. Recover your account to continue.",
+  unauthorized: "Your session ended. Sign in again.",
+  verification_required: "Confirm your email first.",
   invalid_request: "Something about that request wasn't right. Try again.",
   not_found: "That couldn't be found.",
   rate_limited: "Too many attempts. Wait a moment and try again.",
   misconfigured: "Jamful is having trouble on its end. Try again later.",
   internal_error: "Jamful is having trouble on its end. Try again later.",
-  verification_required: "Verify your email or link X first.",
   username_invalid: "Usernames are 3–20 characters: lowercase letters, numbers and underscores.",
   username_reserved: "That username is reserved.",
   username_taken: "That username is taken.",
@@ -39,22 +39,17 @@ const CODE_MESSAGES: Record<string, string> = {
   too_many_pending_requests: "You have too many pending requests. Wait for some to be answered.",
   invite_not_found: "This invite link is invalid or has expired.",
   email_invalid: "That email address doesn't look right.",
-  email_in_use: "That email is already used by another Jamful account. Use “Recover an existing account” instead.",
   code_invalid: "That code isn't right. Check it and try again.",
   // code_expired: see codeExpiredMessage (the server uses it for two different reasons).
-  x_auth_failed: "Jamful couldn't finish signing you in with X. Try again.",
-  x_account_in_use: "That X account is already linked to another Jamful account.",
   // BackgroundErrorCode
-  no_account: "Create your Jamful account first.",
+  no_account: "Sign up first.",
+  like_not_found: "That game is no longer on your shelf.",
   consent_required: "Allow Jamful to send data to its server to use friends and feedback.",
   not_configured: "Jamful isn't configured correctly in this build.",
   network_error: "Jamful couldn't reach the server. Check your connection and try again.",
   timeout: "Jamful timed out. Try again.",
-  tab_unavailable: "Jamful can't see this page. Click the Jamful button on the game's tab.",
   not_likeable: "This page can't be liked.",
-  like_not_found: "That game is no longer in your library.",
   import_invalid: "That file isn't a Jamful likes export.",
-  auth_cancelled: "Sign-in was cancelled.",
   auth_failed: "Jamful couldn't finish signing you in. Try again.",
   email_flow_missing: "Start again by entering your email.",
 };
@@ -116,15 +111,4 @@ export function errorCodeOf(error: unknown): string {
 export function userFriendlyConfigError(raw: string | null): string | null {
   if (!raw) return null;
   return "Jamful isn't configured correctly in this build. Check the extension setup and try again.";
-}
-
-export function userFriendlyOAuthError(code: string | null): string {
-  switch (code) {
-    case "access_denied":
-      return "Sign-in was cancelled.";
-    case "temporarily_unavailable":
-      return "X is temporarily unavailable. Try again.";
-    default:
-      return "Jamful couldn't finish signing you in with X. Try again.";
-  }
 }

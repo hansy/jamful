@@ -3,221 +3,238 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
-@import "@fontsource-variable/inter/wght.css";
-@import "@fontsource-variable/space-grotesk/wght.css";
 
 @source "../entrypoints";
 @source "../components";
 
-/* Jamful design tokens. Every colour, face and radius the UI uses lives here. */
+/* Black and white. The only colour comes from games. */
 @theme static {
-  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Space Grotesk", system-ui, sans-serif;
-
-  /* Surfaces, darkest to lightest. */
-  --color-ground: #0c0c0e;
-  --color-surface: #17171a;
-  --color-raised: #1f1f23;
-  --color-field: #232327;
-  --color-offline: #27272a;
-  --color-line: #3f3f46;
-  --color-rule: #26262b;
-
-  /* Text. */
-  --color-ink: #f4f4f5;
-  --color-ink-soft: #d4d4d8;
-  --color-muted: #a1a1aa;
-  --color-away: #71717a;
-
-  /* The one accent, with its ink and its quiet tint. */
-  --color-amber: #f5a524;
-  --color-amber-ink: #1a1205;
-  --color-amber-soft: #2a2210;
-
-  --color-live: #22c55e;
-  --color-danger: #f87171;
-
-  /* Letter avatars (stable colour per name). */
-  --color-avatar-0: #3f6212;
-  --color-avatar-1: #0e7490;
-  --color-avatar-2: #9d174d;
-  --color-avatar-3: #6d28d9;
-  --color-avatar-4: #9a3412;
-  --color-avatar-5: #1d4ed8;
-  --color-avatar-6: #0f766e;
-  --color-avatar-7: #a21caf;
-
-  /* Cover tints for games without a cover image. */
-  --color-tint-0: #3730a3;
-  --color-tint-1: #14532d;
-  --color-tint-2: #0c4a6e;
-  --color-tint-3: #831843;
-  --color-tint-4: #44403c;
-  --color-tint-5: #365314;
-  --color-tint-6: #7c2d12;
-  --color-tint-7: #155e75;
-
-  --radius-card: 18px;
-  --radius-tile: 14px;
-  --radius-menu: 16px;
-  --radius-item: 10px;
-  --radius-row: 12px;
-
-  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.6);
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-ink: #111;
+  --color-mid: #666;
+  --color-pale: #efefef;
+  --color-paper: #fff;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
   body {
-    background: var(--color-ground);
+    margin: 0;
+    background: var(--color-paper);
     color: var(--color-ink);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
+    font: 15px/1.4 var(--font-sans);
+  }
+  * {
+    min-width: 0;
   }
   button:not(:disabled),
-  [role="button"],
   [role="menuitem"],
-  label[for],
   select {
     cursor: pointer;
   }
   button:disabled {
-    opacity: 0.6;
+    opacity: 0.45;
   }
   :focus-visible {
-    outline: 2px solid var(--color-amber);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
   }
-  ::selection {
-    background: color-mix(in srgb, var(--color-amber) 35%, transparent);
+  svg {
+    display: block;
+    overflow: visible;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-mid);
   }
 }
 
-/*
- * Motion. Short and state-driven: things ease out into place and leave a little
- * faster than they came. Only opacity and transform move, so nothing reflows.
- */
-:root {
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes fade-in {
-  from {
+@layer components {
+  .sr-only-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- Characters ---- */
+  .char {
+    width: 38px;
+    height: 46px;
+  }
+  .char .body {
+    fill: var(--color-paper);
+    stroke: var(--color-ink);
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+  }
+  .char.tone .body {
+    fill: #d9d9d9;
+  }
+  .char .legs {
+    stroke: var(--color-ink);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    fill: none;
+  }
+  .char .eyes {
+    transform: translate(var(--ex, -2.4px), var(--ey, 0px));
+    transition: transform 0.16s;
+  }
+  .char .eyes g {
+    animation: blink 5s infinite;
+    animation-delay: var(--b, 0s);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .char .eye {
+    fill: var(--color-ink);
+  }
+  .char .mouth {
+    fill: var(--color-ink);
     opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .talk .char .mouth {
+    opacity: 1;
+    animation: yap 0.22s infinite alternate;
+  }
+  .char.me .body {
+    fill: var(--color-ink);
+  }
+  .char.me .eye,
+  .char.me .mouth {
+    fill: var(--color-paper);
+  }
+
+  /* ---- Buttons and fields ---- */
+  .ic {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .ic:hover,
+  .ic[data-state="open"] {
+    background: var(--color-pale);
+  }
+  .badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font: 700 11px/17px var(--font-sans);
+    text-align: center;
+  }
+  .btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 2px solid var(--color-ink);
+    border-radius: 99px;
+    background: var(--color-paper);
+    font-weight: 600;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-pale);
+  }
+  .btn.solid {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .btn.solid:hover:not(:disabled) {
+    background: #333;
+  }
+  .field {
+    width: 100%;
+    height: 44px;
+    padding: 0 16px;
+    border: 2px solid var(--color-ink);
+    border-radius: 99px;
+    background: var(--color-paper);
+    font-size: 16px;
+  }
+
+  /* ---- Menu ---- */
+  .menu {
+    z-index: 50;
+    min-width: 180px;
+    padding: 6px;
+    border: 2px solid var(--color-ink);
+    border-radius: 14px;
+    background: var(--color-paper);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    outline: none;
+    user-select: none;
+    cursor: pointer;
+  }
+  .menu-item[data-highlighted] {
+    background: var(--color-pale);
+  }
+
+  /* ---- Bottom sheet (a modal <dialog>) ---- */
+  .sheet {
+    width: min(100%, var(--sheet-width, 100%));
+    max-width: 100%;
+    max-height: 100%;
+    margin: auto auto 0;
+    padding: 18px 16px 16px;
+    border: 0;
+    border-top: 2px solid var(--color-ink);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    animation: sheet-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .sheet::backdrop {
+    background: #0006;
   }
 }
-@keyframes fade-out {
+
+@keyframes blink {
+  0%,
+  96%,
+  100% {
+    transform: none;
+  }
+  98% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes yap {
   to {
-    opacity: 0;
-  }
-}
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes pop-out {
-  to {
-    opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(1px) scaleY(0.5);
   }
 }
 @keyframes sheet-in {
   from {
+    transform: translateY(24px);
     opacity: 0;
-    transform: translateY(28px);
-  }
-}
-@keyframes sheet-out {
-  to {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-@keyframes toast-out {
-  to {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-@keyframes from-right {
-  from {
-    opacity: 0;
-    transform: translateX(14px);
-  }
-}
-@keyframes from-left {
-  from {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
-}
-@layer components {
-  /* Menus, popovers and hints. Radix waits for the closing animation before removing them. */
-  .pop {
-    animation: pop-in 130ms var(--ease-out);
-    transform-origin: var(
-      --radix-dropdown-menu-content-transform-origin,
-      var(--radix-popover-content-transform-origin, var(--radix-tooltip-content-transform-origin, center))
-    );
-  }
-  .pop[data-state="closed"] {
-    animation: pop-out 90ms ease-in forwards;
-  }
-
-  /* Bottom sheets: the dimmed backdrop (.scrim) and the sheet inside it. */
-  .scrim {
-    animation: fade-in 180ms ease-out;
-  }
-  .scrim[data-leaving="true"] {
-    pointer-events: none;
-    animation: fade-out 150ms ease-in forwards;
-  }
-  .sheet {
-    animation: sheet-in 260ms var(--ease-out);
-  }
-  .scrim[data-leaving="true"] > .sheet {
-    animation: sheet-out 150ms ease-in forwards;
-  }
-
-  /* The "Removed / Undo" toast. */
-  .toast {
-    animation: toast-in 220ms var(--ease-out);
-  }
-  .toast[data-leaving="true"] {
-    pointer-events: none;
-    animation: toast-out 130ms ease-in forwards;
-  }
-
-  /* Popup screens: deeper screens arrive from the right, going back from the left. */
-  .view-forward {
-    animation: from-right 220ms var(--ease-out);
-  }
-  .view-back {
-    animation: from-left 220ms var(--ease-out);
-  }
-  .fade-in {
-    animation: fade-in 180ms ease-out;
-  }
-
-  /* Covers arriving in a grid, a few milliseconds apart (set --i per tile). */
-  .tile-in {
-    animation: rise-in 280ms var(--ease-out) backwards;
-    animation-delay: calc(min(var(--i, 0), 14) * 16ms);
   }
 }
 
@@ -225,8 +242,7 @@
   *,
   ::before,
   ::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0s !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

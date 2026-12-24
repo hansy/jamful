@@ -1,11 +1,11 @@
 # Jamful API worker
 
 Cloudflare Worker behind `https://api.jamful.social`. It serves the Social v2 API
-(`/v2/*`, contract in `packages/shared/src/social.ts`, spec in `docs/SOCIAL_V2_SPEC.md`)
+(`/v2/*`, contract in `packages/shared/src/social.ts` and `room.ts`, spec in `docs/SOCIAL_V2_SPEC.md`)
 and inert legacy v1 routes for extension 0.1.2.
 
-Bindings: D1 `JAMFUL_D1`, Durable Object `USER_PRESENCE` (`UserPresenceDO`), queue
-`presence-events` (producer + consumer), Email Service `EMAIL` (`send_email`).
+Bindings: D1 `JAMFUL_D1`, Durable Object `ROOM` (`RoomDO`, one per game), rate limiter
+`ROOM_LIMIT`, Email Service `EMAIL` (`send_email`).
 
 ## Run locally
 
@@ -60,7 +60,7 @@ The outbox holds the latest code per address (verify or recovery) and returns 40
 
 | Script | What it does |
 |---|---|
-| `bun run test` | vitest + `@cloudflare/vitest-plugin` (Workers runtime, D1, DO, queues) |
+| `bun run test` | vitest + `@cloudflare/vitest-plugin` (Workers runtime, D1, DO) |
 | `bun run typecheck` | `tsc` for `src/` and `test/` |
 | `bun run build` | `wrangler deploy --dry-run` |
 | `bun run cf-types` | regenerate `worker-configuration.d.ts` (reads `.env.example` for secret names) |
@@ -77,7 +77,7 @@ Clients should replace their stored token with it, so active users never expire.
 
 ## Routes
 
-Request and response types are in `packages/shared/src/social.ts`. Errors are
+Request and response types are in `packages/shared/src/social.ts` and `room.ts`. Errors are
 `{ error, message }`.
 
 | Route | Auth | Notes |
@@ -88,13 +88,16 @@ Request and response types are in `packages/shared/src/social.ts`. Errors are
 | `DELETE /v2/me` | yes | Deletes the account. Feedback rows are kept with `user_id` set to NULL. |
 | `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none / optional | X sign-in and linking |
 | `POST /v2/me/email/start`, `POST /v2/me/email/verify` | yes | Email verification with a 6-digit code |
-| `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Account recovery by email |
+| `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
 | `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
 | `GET /v2/friends`, `POST /v2/friends/requests`, `POST …/requests/:id/accept`, `POST …/requests/:id/decline`, `DELETE …/requests/:id`, `DELETE /v2/friends/:id` | yes | Friends and requests |
 | `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks |
 | `GET /v2/invites/mine`, `POST /v2/invites/reset`, `POST /v2/invites/:code/accept` | yes | Invites |
 | `GET /v2/invites/:code` | none | Public invite preview |
-| `POST /v2/presence/heartbeat`, `POST /v2/presence/stop`, `GET /v2/feed` | yes | Presence and feed |
+| `POST /v2/presence`, `POST /v2/presence/stop` | optional | Start, renew or end a visit lease. Signed in with `share`, friends see it. |
+| `GET /v2/room?url=` | optional (subprotocols) | WebSocket: who is in your room, and its chat |
+| `POST /v2/reports` | yes | Report someone met in a room. Write-only. |
+| `GET /v2/feed` | yes | Friends' shared presence |
 | `POST /v2/feedback` | yes | `SendFeedbackRequest` → `{ ok: true }`. Write-only, no read route. |
 | `POST /v2/usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
 | `GET /v2/dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
@@ -123,6 +126,22 @@ Each note is stored in the `feedback` table (migration 0004) with these columns:
 
 There are indexes on `(game_url, created_at)` and `(registry_game_id, created_at)` for later
 developer outreach.
+
+## Rooms
+
+See `packages/shared/src/room.ts` for the protocol and limits.
+
+- One `RoomDO` per game: `g:<registry game URL>` when the page matches the registry, else
+  `u:<normalized URL>`. It splits visitors into rooms of 25. Nobody is moved once placed.
+- A person is present while they hold an unexpired lease or an open, non-hidden socket.
+  Signed-out people get an id hashed from their visit id. The `sid` is never sent out.
+- Expired leases are dropped whenever the object handles anything, with a daily alarm that
+  also deletes all storage once nothing is left.
+- Cost: a lease renewal is one row written, a message is one row written, pings are answered
+  without waking the object, and presence and room requests are rate limited per IP
+  (120 a minute) by the `ratelimits` binding, with no D1 writes.
+- Shared presence goes straight to `presence_current`. The feed ignores rows older than the
+  lease.
 
 ## Usage statistics
 
@@ -261,12 +280,13 @@ Requests without an `Origin` (the extension background, curl) are served normall
 
 | File | Role |
 |---|---|
-| `src/index.ts` | entry: CORS, router dispatch, error mapping, queue consumer |
+| `src/index.ts` | entry: CORS, router dispatch, error mapping |
 | `src/router.ts` | tiny method + `:param` router |
 | `src/http.ts` | `ApiError`, JSON/CORS helpers, body parsing, dev-flag guard |
 | `src/routes/v2-account.ts` | anonymous sessions, `/v2/me`, settings, delete, X, email, usernames |
 | `src/routes/v2-social.ts` | friends, requests, blocks, invites |
-| `src/routes/v2-presence.ts` | heartbeat/stop, feed, dev outbox |
+| `src/routes/v2-rooms.ts` | presence leases, room WebSocket, reports |
+| `src/routes/v2-presence.ts` | feed, feedback, dev outbox |
 | `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/routes/v1.ts` | legacy stubs |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
@@ -274,7 +294,8 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/email.ts` | email normalization/HMAC, 6-digit codes, Email Service / dev outbox |
 | `src/rate-limit.ts` | fixed-window limits in D1 (`rate_limits`, subjects stored as HMACs) |
 | `src/presence.ts`, `src/feed.ts`, `src/games.ts` | URL validation, feed assembly, registry match |
-| `src/user-presence-do.ts`, `src/presence-events.ts` | presence Durable Object and queue consumer |
+| `src/room-do.ts`, `src/room-key.ts` | room Durable Object, and which one a URL belongs to |
+| `src/chat-text.ts` | message cleaning and link detection |
 | `src/x-account.ts`, `src/auth-x.ts`, `src/auth-jwt.ts`, `src/session.ts` | X OAuth (users.read tweet.read, no stored tokens), JWT |
 | `migrations/0002_social_v2.sql` | v1 -> v2 schema upgrade (users rebuild, follow edges -> friendships/requests) |
 
@@ -290,5 +311,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 3. Deploy order: `bun run deploy` (dry-run build, then `migrate:production`, then deploy).
    Between the migration and the deploy, the old worker's X sign-in and follow routes fail,
    so run them back to back.
+   The `v2` Durable Object migration deletes `UserPresenceDO` and its storage. Afterwards
+   delete the unused queue: `wrangler queues delete presence-events`.
 4. After deploy, the old `graph-sync` queue has no producer or consumer. Delete it when
    convenient: `wrangler queues delete graph-sync`.

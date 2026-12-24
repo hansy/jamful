@@ -1,7 +1,8 @@
 # Jamful Social v2 Build Spec
 
 This supersedes `docs/PRD.md` and `docs/MANUAL_SYNC_BACKEND_SPEC.md` wherever they conflict.
-The API contract types live in `packages/shared/src/social.ts`. Read that file first.
+The API contract types live in `packages/shared/src/social.ts` and `room.ts`. Read those first.
+Rooms (`room.ts`) replaced the friends-only heartbeat presence: see 3.6.
 
 ## 1. What we are building
 
@@ -32,13 +33,13 @@ Decisions already made by the product owner (do not relitigate):
 - The usage report has no account, username, install or device identifier, is sent without the
   session token, is never finer than a day, and covers liked games only. Local and private network
   addresses are never sent. The server does not store the report or the IP address with the totals.
-- The server receives a game URL only as presence, only for a liked game, only while the user has an
-  account, has that game's "share with friends" switch on, and is not in invisible mode.
+- The server receives a game URL as presence (room membership, signed in or not) and as reports or
+  feedback. It is shown to friends only for a liked game with "share with friends" on.
 - Presence URLs are stored as origin + path only. Query strings and hashes are dropped server side
   and should also be dropped client side before sending.
 - Email addresses are never stored. Only `HMAC-SHA256(EMAIL_HASH_KEY, normalized_email)` is stored.
 - No X refresh tokens are stored. X scopes are `users.read tweet.read` only.
-- Presence is visible only to mutual friends.
+- Friends see shared presence. People in the same room on a game see each other and its chat.
 - There is no user directory, search, or browse. Lookup is by exact username only.
 
 ## 3. Backend (apps/worker)
@@ -84,8 +85,8 @@ X token exchange rules:
 |---|---|---|
 | `POST /v2/me/email/start` | yes | Body `{ email }`. Sends a code. `email_in_use` if the hash belongs to another account. |
 | `POST /v2/me/email/verify` | yes | Body `{ email, code }`. Stores the email hash. Returns `Me`. |
-| `POST /v2/auth/email/start` | none | Body `{ email }`. Always returns `{ ok: true }`. Sends a code only if an account matches. |
-| `POST /v2/auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the matching account. |
+| `POST /v2/auth/email/start` | none | Body `{ email }`. Always sends a code and returns `{ ok: true }`. |
+| `POST /v2/auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
   `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends per email hash and per IP.
@@ -141,20 +142,23 @@ Rules:
 - Invite URL is `${SITE_URL}/add/${code}`, with `SITE_URL` a var (`https://jamful.social` in
   production, `https://jamful.localhost` in dev).
 
-### 3.6 Presence and feed
+### 3.6 Presence, rooms and feed
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `POST /v2/presence/heartbeat` | yes | Body `PresenceHeartbeatRequest`. |
-| `POST /v2/presence/stop` | yes | Ends the session. |
-| `GET /v2/feed` | yes | `FeedResponse`: friends currently playing plus the pending request count. |
+| `POST /v2/presence` | optional | Body `PresenceRequest`. Starts or renews a lease. |
+| `POST /v2/presence/stop` | optional | Body `PresenceStopRequest`. Ends it. |
+| `GET /v2/room?url=` | optional | WebSocket. Credentials as subprotocols, see `room.ts`. |
+| `POST /v2/reports` | yes | Body `ReportRequest`. |
+| `GET /v2/feed` | yes | `FeedResponse`: friends currently sharing plus the pending request count. |
 
-- Validate `url`: `https:` only, except `http://localhost` and `http://127.0.0.1` when the var
-  `ALLOW_INSECURE_GAME_URLS=1` is set (dev only). Normalize to lowercase origin + path, no trailing
-  slash, no query, no hash, max 512 chars. `title` max 120 chars, control characters stripped.
-  `join_url` is kept only if same-origin with `url` and at most 1024 chars.
-- Keep the `UserPresenceDO` heartbeat and expiry design. A session is keyed by normalized URL
-  instead of `game_id`.
+- Validate `url`: `https:` on a public host only, except `http://localhost` and `http://127.0.0.1`
+  when `ALLOW_INSECURE_GAME_URLS=1` is set (dev only). Normalize to origin + path, max 512 chars.
+- One `RoomDO` per game splits visitors into rooms of `ROOM_SIZE`. Signed-out people are counted
+  and can read. Posting needs a verified email or linked X. Links are refused.
+- Signed in with `share: true`, the worker upserts `presence_current` (`session_id` = `sid`).
+  The feed ignores rows older than `PRESENCE_LEASE_MS`,
+  and returns a hash of the `sid` as `session_id`, never the `sid`.
 - Feed game name: registry match (longest URL prefix) gives the registry name and icon, otherwise
   the title, otherwise the hostname.
 - The feed reads from a `friendships` table (one row per direction).
@@ -242,8 +246,8 @@ optional registry game id, `sharePresence` (default true), `trackingEnabled` (ho
   (`tabs.onUpdated`, `onActivated`, `windows.onFocusChanged`, alarms).
 - Local play tracking (always, no account needed): while the focused active tab matches a tracked
   like, accumulate `totalPlayMs`, bump `playCount` per session, set `lastPlayedAt`.
-- Presence (only with an account, `sharePresence` on, not invisible): send
-  `POST /v2/presence/heartbeat` with normalized URL and title every 60 s, and stop on leave.
+- Presence: `POST /v2/presence` with the URL and visit id, renewed every `PRESENCE_RENEW_MS`,
+  and `POST /v2/presence/stop` on leave. `share` is set only for a shared, liked game.
 - The bundled registry stays as metadata (names, icons) and as a "Discover" list. It no longer
   drives detection.
 

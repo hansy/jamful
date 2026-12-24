@@ -8,6 +8,7 @@ import { consumeEmailCode, hashEmail, issueEmailCode, normalizeEmail } from "../
 import { isUniqueViolation } from "../db";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
 import { enforceRateLimit } from "../rate-limit";
+import { gameRoom } from "../room-key";
 import type { Router } from "../router";
 import { issueAccessToken, optionalUser, requireUser, sessionResponse } from "../session";
 import {
@@ -15,6 +16,7 @@ import {
   checkUsername,
   createUser,
   deleteUser,
+  findOrCreateByEmail,
   getUserByEmailHash,
   getUserById,
   toMe,
@@ -59,9 +61,13 @@ export function registerAccountRoutes(router: Router): void {
 
   router.delete("/v2/me", async ({ request, env }) => {
     const user = await requireUser(request, env);
-    const presence = env.USER_PRESENCE.get(env.USER_PRESENCE.idFromName(user.id));
-    await presence.stop(user.id);
+    // Rooms are per game, so only the shared one is known. Elsewhere a lease
+    // lapses by itself and a socket is closed the next time it speaks.
+    const shared = await env.JAMFUL_D1.prepare(`SELECT url FROM presence_current WHERE user_id = ?`)
+      .bind(user.id)
+      .first<{ url: string }>();
     await deleteUser(env.JAMFUL_D1, user);
+    if (shared) await gameRoom(env, shared.url).remove(user.id);
     return json(OK);
   });
 
@@ -123,19 +129,17 @@ export function registerAccountRoutes(router: Router): void {
     return json(toMe(updated));
   });
 
-  // ---- Email recovery (signed out) -------------------------------------------
+  // ---- Email sign-in and sign-up (signed out) --------------------------------
 
+  // One step for both: a code goes to any address, so nothing here or in the
+  // response shows whether an account already uses it.
   router.post("/v2/auth/email/start", async ({ request, env }) => {
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
     const emailHash = await hashEmail(env, email);
-    // Limits apply whether or not an account matches, so they reveal nothing.
     await enforceRateLimit(env, request, "emailSendPerIp", clientIp(request));
     await enforceRateLimit(env, request, "emailSendPerEmail", emailHash);
-    const owner = await getUserByEmailHash(env.JAMFUL_D1, emailHash);
-    if (owner) {
-      await issueEmailCode(env, request, { purpose: "recover", email, emailHash, userId: owner.id });
-    }
+    await issueEmailCode(env, request, { purpose: "recover", email, emailHash, userId: null });
     return json(OK);
   });
 
@@ -144,11 +148,8 @@ export function registerAccountRoutes(router: Router): void {
     const email = normalizeEmail(body.email);
     const emailHash = await hashEmail(env, email);
     await enforceRateLimit(env, request, "emailVerifyPerIp", clientIp(request));
-    const userId = await consumeEmailCode(env, { purpose: "recover", emailHash, code: body.code });
-    const user = await getUserById(env.JAMFUL_D1, userId);
-    if (!user || user.email_hash !== emailHash) {
-      throw new ApiError("code_invalid", "That code isn't right. Request a new one.");
-    }
+    await consumeEmailCode(env, { purpose: "recover", emailHash, code: body.code });
+    const user = await findOrCreateByEmail(env.JAMFUL_D1, emailHash);
     await touchLogin(env.JAMFUL_D1, user.id);
     return json(await sessionResponse(env, user));
   });

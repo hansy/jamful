@@ -2,7 +2,7 @@
 import { browser, type Browser } from "wxt/browser";
 import { JamfulApiError } from "@jamful/extension-api";
 import type { ExternalAcceptInviteResponse, ExternalMessage, ExternalPingResponse } from "@jamful/shared";
-import { normalizeFeedbackText, presenceUrl } from "@jamful/extension-core";
+import { isLikeableUrl, normalizeFeedbackText, normalizeGameUrl, presenceUrl } from "@jamful/extension-core";
 import { EXTERNAL_ORIGINS } from "../build-flags";
 import { hasDataConsent } from "../permissions";
 import {
@@ -11,30 +11,30 @@ import {
   type BackgroundMessageType,
   type BackgroundReply,
   type BackgroundResult,
-  type TabSnapshot,
+  type Here,
 } from "../messages";
 import { STORAGE_KEYS } from "../storage-keys";
 import { errorCodeOf, messageForErrorCode, sanitizeServerMessage } from "../user-facing-errors";
 import {
-  cancelEmailFlow,
+  cancelSignIn,
   checkUsername,
   claimUsername,
-  confirmEmailFlow,
+  confirmSignIn,
   deleteAccount,
-  ensureAccount,
+  keepInvite,
   refreshMe,
-  runXAuth,
   setFriendPolicy,
   signOut,
-  startEmailFlow,
+  startSignIn,
 } from "./account";
 import { apiClient } from "./api";
-import { refreshFeed, refreshFriends } from "./feed";
-import { importLikes, likeTab, reconcilePermissions, restoreLike, unlike, updateLike } from "./likes";
-import { clearPendingAdd, setPendingAdd } from "./pending-add";
-import { BgError, setStored } from "./storage";
-import { evaluate } from "./tracker";
+import { goNext, openGame } from "./go";
+import { importLikes, likeTab, readLikes, reconcilePermissions, restoreLike, unlike, updateLike } from "./likes";
+import { LOOKING_FRESH_MS, refreshSocial } from "./social";
+import { BgError, getMuted, getToken, isInvisible, setStored } from "./storage";
+import { gameInTab } from "./tabs";
 import { setUsageSharing } from "./usage";
+import { evaluate, getVisit } from "./visit";
 
 type Handlers = {
   [K in BackgroundMessageType]: (
@@ -47,33 +47,55 @@ function requireString(v: unknown, max = 200): string {
   return v;
 }
 
-/** After a friendship change: refresh friends and the feed. */
+/** After a friendship change. */
 async function afterFriendsChange(): Promise<void> {
-  await refreshFriends();
-  void refreshFeed(true);
+  await refreshSocial(0);
 }
 
-function requireTab(t: TabSnapshot | undefined): TabSnapshot {
-  if (!t || typeof t.tabId !== "number" || typeof t.windowId !== "number" || typeof t.url !== "string") {
-    throw new BgError("tab_unavailable");
+/** The id used in a room while there is no visit to share one with, such as when hidden. */
+let looking: { url: string; sid: string } | null = null;
+
+function lookingSid(url: string): string {
+  if (looking?.url !== url) looking = { url, sid: crypto.randomUUID() };
+  return looking.sid;
+}
+
+async function here(tabId: number): Promise<Here> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  const game = await gameInTab(tab, await readLikes());
+  const url = tab?.url;
+  const page = game ?? (url && isLikeableUrl(url) ? { url: normalizeGameUrl(url)!.url, title: tab?.title ?? "" } : null);
+  let room: Here["room"] = null;
+  if (game && (await hasDataConsent("browsingActivity"))) {
+    // The popup and the background are one visit, so a person is counted once.
+    await evaluate();
+    const visit = await getVisit();
+    const same = visit?.url === game.url;
+    room = { url: game.url, sid: same ? visit.sid : lookingSid(game.url), hidden: await isInvisible() };
   }
-  return t;
+  return {
+    tabId,
+    game: game && { url: game.url, title: game.title },
+    page: page && { url: page.url, title: page.title },
+    likeId: game?.like?.id ?? null,
+    room,
+  };
+}
+
+function requireTabId(v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new BgError("invalid_request");
+  return v;
 }
 
 const handlers: Handlers = {
-  "jamful:add-when-allowed": async (m) => {
-    await setPendingAdd(requireTab(m.tab));
-    return null;
-  },
-  "jamful:cancel-pending-add": async () => {
-    await clearPendingAdd();
-    return null;
-  },
-  "jamful:like-tab": async (m) => {
-    const t = requireTab(m.tab);
-    const result = await likeTab(t);
+  "jamful:here": async (m) => here(requireTabId(m.tabId)),
+  "jamful:next": async (m) => goNext(m.tabId == null ? null : requireTabId(m.tabId), m.fromPopup === true),
+  "jamful:open": async (m) => openGame(requireString(m.url, 2048), m.fromPopup === true),
+
+  "jamful:like": async (m) => {
+    const like = await likeTab(requireTabId(m.tabId));
     void evaluate();
-    return result;
+    return like;
   },
   "jamful:unlike": async (m) => {
     const removed = await unlike(requireString(m.id));
@@ -87,7 +109,7 @@ const handlers: Handlers = {
   },
   "jamful:update-like": async (m) => {
     const record = await updateLike(requireString(m.id), m.patch);
-    void evaluate({ forceHeartbeat: m.patch?.sharePresence === true });
+    void evaluate();
     return record;
   },
   "jamful:import-likes": async (m) => importLikes(requireString(m.json, 64 * 1024 * 1024)),
@@ -97,16 +119,11 @@ const handlers: Handlers = {
     return null;
   },
 
-  "jamful:ensure-account": async () => ensureAccount(),
   "jamful:refresh-me": async () => refreshMe(),
-  "jamful:x-auth": async (m) => {
-    if (m.mode !== "link" && m.mode !== "recover") throw new BgError("invalid_request");
-    return runXAuth(m.mode);
-  },
-  "jamful:email-start": async (m) => startEmailFlow(m.purpose, m.email),
-  "jamful:email-confirm": async (m) => confirmEmailFlow(m.code),
-  "jamful:email-cancel": async () => {
-    await cancelEmailFlow();
+  "jamful:sign-in": async (m) => startSignIn(m.email),
+  "jamful:sign-in-code": async (m) => confirmSignIn(m.code),
+  "jamful:sign-in-cancel": async () => {
+    await cancelSignIn();
     return null;
   },
   "jamful:sign-out": async () => {
@@ -132,8 +149,25 @@ const handlers: Handlers = {
     return null;
   },
 
-  "jamful:refresh-feed": async (m) => refreshFeed(m.force === true),
-  "jamful:refresh-friends": async () => refreshFriends(),
+  "jamful:mute": async (m) => {
+    const person = { id: requireString(m.person?.id), username: requireString(m.person?.username) };
+    const others = (await getMuted()).filter((p) => p.id !== person.id);
+    await setStored({ [STORAGE_KEYS.muted]: [...others, person] });
+    return null;
+  },
+  "jamful:unmute": async (m) => {
+    await setStored({ [STORAGE_KEYS.muted]: (await getMuted()).filter((p) => p.id !== m.id) });
+    return null;
+  },
+  "jamful:report": async (m) => {
+    const text = typeof m.text === "string" ? m.text.slice(0, 1000) : undefined;
+    await apiClient().report({ user_id: requireString(m.userId), url: requireString(m.url, 2048), text });
+    return null;
+  },
+  "jamful:refresh-social": async ({ looking }) => {
+    await refreshSocial(looking ? LOOKING_FRESH_MS : undefined);
+    return null;
+  },
   "jamful:send-friend-request": async (m) => {
     const res = await apiClient().sendFriendRequest(requireString(m.username, 64));
     await afterFriendsChange();
@@ -159,16 +193,6 @@ const handlers: Handlers = {
     await afterFriendsChange();
     return null;
   },
-  "jamful:get-blocks": async () => apiClient().getBlocks(),
-  "jamful:block-user": async (m) => {
-    await apiClient().blockUser(requireString(m.userId));
-    await afterFriendsChange();
-    return null;
-  },
-  "jamful:unblock-user": async (m) => {
-    await apiClient().unblockUser(requireString(m.userId));
-    return null;
-  },
   "jamful:send-feedback": async (m) => {
     const url = presenceUrl(typeof m.url === "string" ? m.url : null);
     const text = normalizeFeedbackText(typeof m.text === "string" ? m.text : "");
@@ -177,7 +201,6 @@ const handlers: Handlers = {
     if (!(await hasDataConsent("browsingActivity")) || !(await hasDataConsent("personalCommunications"))) {
       throw new BgError("consent_required");
     }
-    await ensureAccount(); // feedback is a user action and may create the anonymous account
     await apiClient().sendFeedback({ url, text });
     return null;
   },
@@ -229,7 +252,10 @@ function isAllowedExternalSender(sender: Browser.runtime.MessageSender): boolean
 
 async function acceptInviteFromWebsite(code: string): Promise<ExternalAcceptInviteResponse> {
   try {
-    await ensureAccount();
+    if (!(await getToken())) {
+      await keepInvite(code);
+      return { ok: false, error: "no_account" };
+    }
     const res = await apiClient().acceptInvite(code);
     void afterFriendsChange();
     return { ok: true, friend: res.friend };

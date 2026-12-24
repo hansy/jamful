@@ -68,7 +68,7 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 export async function issueEmailCode(
   env: Env,
   request: Request,
-  input: { purpose: EmailCodePurpose; email: string; emailHash: string; userId: string },
+  input: { purpose: EmailCodePurpose; email: string; emailHash: string; userId: string | null },
 ): Promise<void> {
   const outbox = devFlag(env, request, "EMAIL_DEV_OUTBOX");
   if (!outbox && !env.EMAIL) {
@@ -79,7 +79,7 @@ export async function issueEmailCode(
   const codeHash = await hashCode(env, input.purpose, input.emailHash, code);
   const db = env.JAMFUL_D1;
   const statements = [
-    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email_hash = ? AND user_id = ?`)
+    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email_hash = ? AND user_id IS ?`)
       .bind(input.purpose, input.emailHash, input.userId),
     db.prepare(`DELETE FROM email_codes WHERE expires_at < ?`).bind(now - EMAIL_CODE_TTL_MS),
     db.prepare(
@@ -108,7 +108,7 @@ async function sendCodeEmail(
 ): Promise<void> {
   const fromAddress = optionalVar(env, "EMAIL_FROM_ADDRESS") ?? "no-reply@jamful.social";
   const minutes = Math.round(EMAIL_CODE_TTL_MS / 60000);
-  const action = purpose === "verify" ? "verify your email" : "sign in to your account";
+  const action = purpose === "verify" ? "verify your email" : "sign in to Jamful";
   const subject = `${code} is your Jamful code`;
   const text = [
     `Your Jamful code is ${code}.`,
@@ -139,44 +139,46 @@ async function sendCodeEmail(
 }
 
 /**
- * Checks a code. On success the code is consumed and its user id returned.
+ * Checks a code and consumes it. `recover` codes (sign-in) belong to no user.
  * Throws `code_invalid` / `code_expired` otherwise.
  */
 export async function consumeEmailCode(
   env: Env,
   input: { purpose: EmailCodePurpose; emailHash: string; userId?: string; code: unknown },
-): Promise<string> {
+): Promise<void> {
   const code = typeof input.code === "string" ? input.code.trim() : "";
   const db = env.JAMFUL_D1;
   const row = await db
     .prepare(
-      `SELECT id, user_id, code_hash, attempts, expires_at FROM email_codes
+      `SELECT id, code_hash, expires_at FROM email_codes
       WHERE purpose = ? AND email_hash = ? ${input.userId ? "AND user_id = ?" : ""}
       ORDER BY created_at DESC LIMIT 1`,
     )
     .bind(...(input.userId ? [input.purpose, input.emailHash, input.userId] : [input.purpose, input.emailHash]))
-    .first<{ id: string; user_id: string; code_hash: string; attempts: number; expires_at: number }>();
+    .first<{ id: string; code_hash: string; expires_at: number }>();
   if (!row) throw new ApiError("code_invalid", "That code isn't right. Request a new one.");
   if (row.expires_at <= Date.now()) {
     await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_expired", "That code expired. Request a new one.");
   }
-  if (row.attempts >= EMAIL_CODE_MAX_ATTEMPTS) {
+  // Counted before the check and in one statement, so guesses sent together can't share an attempt.
+  const attempt = await db
+    .prepare(`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ? AND attempts < ?`)
+    .bind(row.id, EMAIL_CODE_MAX_ATTEMPTS)
+    .run();
+  if (!attempt.meta.changes) {
     await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_expired", "Too many attempts. Request a new code.");
   }
   if (!/^\d{6}$/.test(code)) {
-    await db.prepare(`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_invalid", "That code isn't right.");
   }
   const candidate = await hashCode(env, input.purpose, input.emailHash, code);
   if (!timingSafeEqualHex(candidate, row.code_hash)) {
-    await db.prepare(`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_invalid", "That code isn't right.");
   }
   // Single use: delete it. `changes` guards against two concurrent verifications.
   const deleted = await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
   if (!deleted.meta.changes) throw new ApiError("code_invalid", "That code was already used.");
   await db.prepare(`DELETE FROM dev_email_outbox WHERE email_hash = ?`).bind(input.emailHash).run();
-  return row.user_id;
 }

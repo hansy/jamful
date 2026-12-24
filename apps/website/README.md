@@ -71,13 +71,15 @@ Every other request goes straight to the default handler.
 
 ## Content and Metadata
 
-- Shared header/footer components live in `src/components`.
+- Shared header, footer and page shell live in `src/components`.
+- The homepage demo (sample games, people and chat) lives in
+  `src/components/demo`. It is server-rendered as a first frame and then run by
+  `controller.ts` on the DOM.
+- Store listings other than Chrome's go in `STORE_URLS` in
+  `src/lib/site-config.ts`.
 - Pages live in `src/routes`.
 - Site metadata is set in `src/routes/__root.tsx`.
 - Product-level strings come from `packages/shared/src/index.ts`.
-
-The homepage uses a generated PNG for the browser/extension mockup:
-`public/extension-preview.png`.
 
 ## Generated Assets
 
@@ -87,6 +89,5 @@ Regenerate website brand assets from the repo root:
 bun run assets:brand
 ```
 
-This updates the favicon, Apple touch icon, homepage extension preview, and
-social image. The social image is referenced by Open Graph and Twitter meta
-tags.
+This updates the favicon, Apple touch icon, extension preview image and social
+image. The social image is referenced by Open Graph and Twitter meta tags.

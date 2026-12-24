@@ -2,7 +2,7 @@
  * Likes writer (background only). All mutations go through `withLikes` so the
  * play tracker, permission reconciliation and UI edits never overwrite each other.
  */
-import { browser } from "wxt/browser";
+import { browser, type Browser } from "wxt/browser";
 import {
   applyLikePatch,
   applyPlayCredit,
@@ -24,14 +24,17 @@ import {
 } from "@jamful/extension-core";
 import { findRegistryGame } from "../bundled-games";
 import { blobToDataUrl, dataUrlToBlob, deleteCover, downscaleToJpeg, getCoverBlob, putCover } from "../covers";
-import type { ImportLikesResult, LikeTabResult, RemovedLike, TabSnapshot } from "../messages";
+import type { ImportLikesResult, RemovedLike } from "../messages";
 import { canTrackUrl, hasHostPermission, removeHostPatterns } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
 import { coerceStoredLikes, likesList, type StoredLikes } from "../state";
 import { BgError, createQueue, getStored, setStored } from "./storage";
+import { gameInTab } from "./tabs";
 import { recordUsageLike, recordUsageUnlike } from "./usage";
 
 const likesQueue = createQueue();
+
+type LikeTabResult = { like: LikeRecord; created: boolean };
 
 async function readStoredLikes(): Promise<StoredLikes> {
   return coerceStoredLikes(await getStored(STORAGE_KEYS.likes));
@@ -51,18 +54,14 @@ function withLikes<T>(fn: (stored: StoredLikes) => Promise<{ next: StoredLikes |
   });
 }
 
-async function captureCover(tab: TabSnapshot, coverId: string): Promise<boolean> {
+/** Needs `activeTab`, so it works only from the popup the user opened on the game. */
+async function captureCover(tab: Browser.tabs.Tab, coverId: string): Promise<boolean> {
   try {
-    // Only capture when the liked tab is still the visible tab of its window.
-    const live = await browser.tabs.get(tab.tabId);
-    if (!live.active || live.windowId !== tab.windowId) return false;
     const dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 85 });
     if (!dataUrl) return false;
-    const blob = await downscaleToJpeg(await dataUrlToBlob(dataUrl));
-    await putCover(coverId, blob);
+    await putCover(coverId, await downscaleToJpeg(await dataUrlToBlob(dataUrl)));
     return true;
   } catch {
-    // No activeTab grant (e.g. E2E tab mode, keyboard focus elsewhere) or capture failed: favicon fallback.
     return false;
   }
 }
@@ -79,7 +78,7 @@ const PAGE_FETCH_MS = 8000;
 export async function pullCoverFromPage(id: string): Promise<boolean> {
   try {
     const like = (await readLikes()).find((l) => l.id === id);
-    if (!like || like.coverId?.endsWith(PAGE_COVER_SUFFIX)) return false;
+    if (!like || like.coverId?.endsWith(PAGE_COVER_SUFFIX) || findRegistryGame(like.url)?.cover) return false;
     if (!(await hasHostPermission(like.url))) return false;
 
     const page = await fetch(like.url, { credentials: "omit", signal: AbortSignal.timeout(PAGE_FETCH_MS) });
@@ -108,33 +107,30 @@ export async function pullCoverFromPage(id: string): Promise<boolean> {
   }
 }
 
-/** Like the page in `tab`. Uses the registry URL and name when the page matches a registry game. */
-export async function likeTab(tab: TabSnapshot): Promise<LikeTabResult> {
-  if (!isLikeableUrl(tab.url)) throw new BgError("not_likeable");
-  const page = normalizeGameUrl(tab.url)!;
-  const registry = findRegistryGame(tab.url);
-  const url = (registry && normalizeRegistryUrl(registry.url)) || page.url;
-  const normalized = normalizeGameUrl(url)!;
-
-  const existing = matchLike(tab.url, await readLikes());
-  if (existing) return { like: existing, created: false };
+/** Like the game a tab is on, or its page when it is not a game Jamful knows. */
+export async function likeTab(tabId: number): Promise<LikeRecord> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  const game = await gameInTab(tab, await readLikes());
+  if (game?.like) return game.like;
+  const page = game ? normalizeGameUrl(game.url) : isLikeableUrl(tab?.url) ? normalizeGameUrl(tab?.url) : null;
+  if (!tab || !page) throw new BgError("not_likeable");
 
   const id = crypto.randomUUID();
   // Capture before taking the lock so a slow capture does not block play tracking.
-  const hasCover = await captureCover(tab, id);
+  const hasCover = !game?.registry?.cover && tab.active && (await captureCover(tab, id));
 
   const result = await withLikes<LikeTabResult>(async (stored) => {
-    const again = matchLike(tab.url, Object.values(stored.items));
+    const again = Object.values(stored.items).find((l) => l.url === page.url);
     if (again) {
       if (hasCover) await deleteCover(id).catch(() => undefined);
       return { next: null, result: { like: again, created: false } };
     }
     const record: LikeRecord = {
       id,
-      url: normalized.url,
-      origin: normalized.origin,
-      title: cleanTitle(registry?.name || tab.title, titleFromUrl(normalized.url)),
-      iconUrl: cleanIconUrl(registry?.icon_url) ?? cleanIconUrl(tab.favIconUrl),
+      url: page.url,
+      origin: page.origin,
+      title: cleanTitle(game?.title ?? tab.title, titleFromUrl(page.url)),
+      iconUrl: cleanIconUrl(game?.registry?.icon_url) ?? cleanIconUrl(tab.favIconUrl),
       coverId: hasCover ? id : null,
       likedAt: Date.now(),
       lastPlayedAt: null,
@@ -142,9 +138,9 @@ export async function likeTab(tab: TabSnapshot): Promise<LikeTabResult> {
       totalPlayMs: 0,
       pinned: false,
       tags: [],
-      registryGameId: registry?.id ?? null,
+      registryGameId: game?.registry?.id ?? null,
       sharePresence: true,
-      trackingEnabled: await hasHostPermission(normalized.url),
+      trackingEnabled: await hasHostPermission(page.url),
     };
     return {
       next: { ...stored, items: { ...stored.items, [id]: record } },
@@ -154,7 +150,7 @@ export async function likeTab(tab: TabSnapshot): Promise<LikeTabResult> {
   if (result.created) void recordUsageLike(result.like.url);
   // Permission already there (another like on this origin): fetch the share image now.
   if (result.created && result.like.trackingEnabled) void pullCoverFromPage(result.like.id);
-  return result;
+  return result.like;
 }
 
 /** Remove a like and its cover; release the origin permission if no other like uses it. */

@@ -1,17 +1,16 @@
 import { ApiError, corsHeaders, errorResponse, withCors } from "./http";
-import { handlePresenceQueueMessage } from "./presence-events";
 import { logWorkerError } from "./public-errors";
+import { RoomDO } from "./room-do";
 import { Router } from "./router";
 import { registerV1Routes } from "./routes/v1";
 import { registerAccountRoutes } from "./routes/v2-account";
 import { registerGamesRoutes } from "./routes/v2-games";
 import { registerDevRoutes, registerPresenceRoutes } from "./routes/v2-presence";
+import { registerRoomRoutes } from "./routes/v2-rooms";
 import { registerSocialRoutes } from "./routes/v2-social";
 import { registerUsageRoutes } from "./routes/v2-usage";
-import type { PresenceQueueMessage } from "./types";
-import { UserPresenceDO } from "./user-presence-do";
 
-export { UserPresenceDO };
+export { RoomDO };
 
 const router = new Router();
 registerV1Routes(router);
@@ -19,6 +18,7 @@ registerAccountRoutes(router);
 registerSocialRoutes(router);
 registerGamesRoutes(router);
 registerPresenceRoutes(router);
+registerRoomRoutes(router);
 registerUsageRoutes(router);
 registerDevRoutes(router);
 
@@ -49,17 +49,8 @@ export default {
         response = errorResponse(new ApiError("internal_error"));
       }
     }
+    // A WebSocket upgrade must go back exactly as made: copying it would drop the socket.
+    if (response.webSocket) return response;
     return withCors(response, request, env);
   },
-
-  async queue(batch: MessageBatch<PresenceQueueMessage>, env: Env, _ctx: ExecutionContext): Promise<void> {
-    if (batch.queue === "presence-events") {
-      for (const msg of batch.messages) {
-        await handlePresenceQueueMessage(env, msg);
-      }
-      return;
-    }
-    // Anything else (for example leftover graph-sync messages) is acknowledged and dropped.
-    batch.ackAll();
-  },
-} satisfies ExportedHandler<Env, PresenceQueueMessage>;
+} satisfies ExportedHandler<Env>;

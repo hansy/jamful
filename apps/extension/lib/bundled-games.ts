@@ -2,10 +2,8 @@ import type { Game } from "@jamful/shared";
 import { matchRegistryGame, normalizeRegistryUrl, type LikeRecord } from "@jamful/extension-core";
 import registryPayload from "../../../data/registry.v1.json";
 
-/** A registry game with what the Curated tab shows and filters by. */
+/** A registry game with its cover and whether it still runs. */
 export type RegistryGame = Game & {
-  genres?: string[];
-  multiplayer?: boolean;
   /** Cover file name under `COVERS_BASE`. */
   cover?: string;
   /** True when the game was down at the last check. */
@@ -18,29 +16,17 @@ type RegistryFile = {
 
 const payload = registryPayload as RegistryFile;
 
-/**
- * Bundled game registry. Since Social v2 it is metadata only (canonical URL,
- * name, icon when a liked page matches) and the source of the Discover list.
- * It no longer drives play detection.
- */
+/** Every known game: names, addresses and covers. */
 export const bundledGames: RegistryGame[] = Array.isArray(payload.games) ? payload.games : [];
 
-/** Games offered on the Curated tab: everything in the registry that was up at the last check. */
+/** What Next picks from: the games that were up at the last check. */
 export const curatedGames: RegistryGame[] = bundledGames.filter((g) => !g.down);
-
-/** Genres present in Curated, most games first. */
-export const curatedGenres: string[] = (() => {
-  const counts = new Map<string, number>();
-  for (const g of curatedGames) for (const genre of g.genres ?? []) counts.set(genre, (counts.get(genre) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([genre]) => genre);
-})();
 
 const COVERS_BASE = (import.meta.env.WXT_COVERS_BASE_URL || "https://jamful.social/covers").replace(/\/+$/, "");
 
 /**
  * Hosted cover for a curated game, or null. Loading it is a request to
- * jamful.social, so it is used on the Curated tab only, never for liked games
- * (which would tell the server what you liked).
+ * jamful.social (said on the privacy page).
  */
 export function curatedCoverUrl(game: RegistryGame): string | null {
   return game.cover ? `${COVERS_BASE}/${game.cover}` : null;

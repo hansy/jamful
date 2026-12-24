@@ -1,12 +1,7 @@
 @import "../../assets/tailwind.css";
+@import "../../assets/jam.css";
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-}
-
-/* Toolbar popup: a fixed 380 x 572 surface. */
+/* Toolbar popup: asks for 380 x 572, and fills what it gets, which is less in a short window. */
 body {
   width: 380px;
   height: 572px;
@@ -14,8 +9,8 @@ body {
 }
 
 #root {
-  width: 380px;
-  height: 572px;
+  position: fixed;
+  inset: 0;
 }
 
 /* Opened as a normal tab (automation): the same surface, centred. */
@@ -26,5 +21,12 @@ html.as-tab body {
   justify-content: center;
 }
 html.as-tab #root {
-  border-inline: 1px solid var(--color-line);
+  position: static;
+  flex: none;
+  width: 380px;
+  height: 572px;
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+html.as-tab {
+  --sheet-width: 380px;
 }

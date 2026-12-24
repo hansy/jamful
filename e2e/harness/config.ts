@@ -20,7 +20,7 @@ export const ARTIFACTS_DIR = process.env.E2E_ARTIFACTS ?? join(E2E_ROOT, "artifa
 
 export const PORTS = {
   /** The API origin the E2E extension is built against (logging/fault-injecting proxy). */
-  api: 8787,
+  api: Number(process.env.E2E_API_PORT ?? 8787),
   /** Real `wrangler dev` with the dev flags on (EMAIL_DEV_OUTBOX etc.). */
   worker: 8790,
   /** Second `wrangler dev` with every dev flag off (outbox 404, real rate limits, https-only URLs). */
