@@ -4,6 +4,9 @@ Jamful is a browser extension for hopping between small web games. Next takes yo
 another game on its own site, you see who else is on it, and you can chat with them.
 Liking, Next and reading chat need no account.
 
+**The design is changing.** `docs/DESIGN.md` has the approved screens and decisions. Read it
+before working on the extension: it drops chat and adds squads, and is not built yet.
+
 See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
 
 ## Apps
