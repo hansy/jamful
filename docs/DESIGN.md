@@ -60,15 +60,16 @@ everything following gives, and two people following each other are not friends.
 | --- | --- | --- | --- |
 | See their saved games | No | No | No |
 | Open their profile page, with their curated games | Yes | Yes | Yes |
-| Their curated games appear in your Discover tab | No | Yes | Yes |
+| Their newest curated games go to your Discover tab | No | Yes | Yes |
 | See what they are playing | No | No | Yes |
 | Invite them to a squad | No | No | Yes |
 
 - Saved games are private. Curated ones are the few of them a player puts on their profile with the star.
 - Removing a saved game takes it off the profile too.
-- Hidden stops friends seeing what you are playing. It does not hide your curated games.
+- Hidden, in the avatar menu, stops friends seeing what you are playing. It does not hide your curated games.
 - "Who can add me" is about friend requests only. It does not stop people following you.
-- You can remove or block a follower.
+- Profiles show how many followers someone has, never who they are. There is no list of your own for now. The
+  server can still remove or block one.
 - How long you have played a game is only ever shown to you.
 
 Private means other players can't see them. For people with an account, Jamful's server stores saved games,
@@ -86,7 +87,7 @@ can see something.
 | Star | Curated. It's on your profile | View |
 | Star again | No longer curated | Undo |
 | Remove a saved game | Removed | Undo |
-| Follow | Following. Their games are in Discover | View |
+| Follow | Following | |
 | Add friend | Request sent. Friends see each other play | |
 | Accepting a request | Friends. You'll see each other play | |
 
@@ -190,12 +191,10 @@ offers Follow or Add friend.
 
 - Pressing someone's name anywhere opens their profile page in a new tab.
 - The people you follow are listed under your friends on the Add friends screen.
-- Your followers are listed in Settings.
 
 |   |   |   |
 | --- | --- | --- |
 | **Find someone**<br>![Follow: Find someone](design/follow-1-find-someone.webp) | **Followed**<br>![Follow: Followed](design/follow-2-followed.webp) | **Everyone you follow**<br>![Follow: Everyone you follow](design/follow-3-everyone-you-follow.webp) |
-| **Your followers**<br>![Follow: Your followers](design/follow-4-your-followers.webp) |    |    |
 
 ## Sign up
 
@@ -217,7 +216,8 @@ works, not only ones on bsky.social. The username starts out as the first part o
 
 ## Settings
 
-The avatar opens a small menu. Profile, your own page, and Settings are inside it.
+The avatar opens a small menu. Visible or Hidden is chosen there, and Profile,
+your own page, and Settings are inside it.
 
 Bluesky can be connected and disconnected here. It can't be disconnected while it is the only way to sign in.
 
@@ -247,8 +247,17 @@ The Curated switch leaves only curated ones.
 
 ### Discover
 
-Games curated by your friends and the people you follow, most people first, including ones you have saved
-too. Each shows who curated it. Pressing a face opens that person's page. The green dot is for friends who
+20 games curated by your friends and the people you follow, each once, newest first, without any you have
+saved. Saving one takes it out and lets the next in. There is no limit on how many games someone can curate.
+
+Half come from friends and half from people you follow. Within each half people take turns: everyone's newest
+goes in before anyone's second. When one half runs short, the other fills it. Someone who is both counts as a
+friend.
+
+It changes once a day, at midnight UTC. A game curated today shows up tomorrow. The server works this out when
+Discover is opened, so there is no daily job to run.
+
+Each game shows who curated it. Pressing a face opens that person's page. The green dot is for friends who
 are playing it now, never for people you only follow.
 
 |   |   |
@@ -262,6 +271,7 @@ A public web page at `jamful.social/<username>`. It works without the extension.
 
 - Curated games, newest first. No tabs, because a friends tab would show strangers who that person's
   friends are.
+- The number of followers is under the name, for everyone.
 - Friends also see what the person is playing, large at the top, with Play.
 - Follow and Add friend are at the top right. A friend's page shows neither. Your own has Copy link,
   and Pick games while nothing is curated.

@@ -418,9 +418,14 @@ export type SharedGame = {
 };
 
 /** `GET /v2/people/:username`: a public profile, newest first. No account needed. */
-export type ProfileResponse = { user: UserPreview; games: SharedGame[] };
+export type ProfileResponse = { user: UserPreview; followers: number; games: SharedGame[] };
 
-/** `GET /v2/discover`: what your friends and the people you follow curated, most people first. */
+export const DISCOVER_MAX_GAMES = 20;
+
+/**
+ * `GET /v2/discover`: at most `DISCOVER_MAX_GAMES` games, balanced between your friends and the people
+ * you follow, newest first, without any you have saved. New ones arrive once a day, at midnight UTC.
+ */
 export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })[] };
 
 /* ---- Following ---- */

@@ -1,4 +1,5 @@
 import type { DiscoverResponse, FollowsResponse, ProfileResponse, SavedGamesResponse } from "@jamful/shared";
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { api, befriend, newUser, verifyEmail, type TestUser } from "./helpers";
 
@@ -64,24 +65,81 @@ describe("curated games", () => {
     expect((await profile(await newUser())).body.error).toBe("user_not_found");
   });
 
-  it("gathers friends and people you follow in Discover, most people first", async () => {
+  it("puts games from friends and people you follow in Discover, once a day", async () => {
     const [me, friend, followed, stranger] = [await signedUp(), await signedUp(), await signedUp(), await signedUp()];
     await befriend(me, friend);
     await follow(me, friend.me.username);
     await follow(me, followed.me.username);
-    for (const [user, ...urls] of [
-      [friend, "https://both.example"],
-      [followed, "https://both.example", "https://single.example"],
-      [stranger, "https://hidden.example"],
-    ] as const) {
-      await save(user, urls.map((url) => ({ url, title: url })));
-      for (const url of urls) await curate(user, url);
-    }
-    const { games } = (await api<DiscoverResponse>("GET", "/v2/discover", { token: me.token })).body;
-    expect(games.map((game) => [game.url, game.people.length])).toEqual([
-      ["https://both.example", 2],
-      ["https://single.example", 1],
-    ]);
+    const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+    const add = async (user: TestUser, name: string, at: number) => {
+      const url = `https://${name}.example`;
+      await save(user, [{ url, title: name }]);
+      await curate(user, url);
+      await env.JAMFUL_D1.prepare("UPDATE saved_games SET curated_at = ? WHERE user_id = ? AND url LIKE ?")
+        .bind(at, user.id, `${url}%`)
+        .run();
+    };
+    const discover = async () => (await api<DiscoverResponse>("GET", "/v2/discover", { token: me.token })).body.games;
+
+    await add(friend, "both", yesterday - 9000);
+    await add(followed, "both", yesterday);
+    await add(followed, "single", yesterday - 1000);
+    await add(friend, "mine", yesterday);
+    await add(friend, "today", Date.now());
+    await add(stranger, "hidden", yesterday);
+    await save(followed, [{ url: "https://uncurated.example", title: "uncurated" }]);
+    await save(me, [{ url: "https://mine.example", title: "mine" }]);
+    expect((await discover()).map((game) => [game.title, game.people.length])).toEqual([["both", 2], ["single", 1]]);
+
+    for (let i = 0; i < 20; i++) await add(followed, `more${i}`, yesterday - 5000 - i);
+    const full = (await discover()).map((game) => game.title);
+    expect(full).toHaveLength(20);
+    expect(full.slice(0, 3)).toEqual(["both", "single", "more0"]);
+    // Saving one takes it out and lets the next in.
+    await save(me, [{ url: "https://single.example", title: "single" }]);
+    expect((await discover()).map((game) => game.title)).toEqual([...full.filter((title) => title !== "single"), "more18"]);
+  });
+
+  it("balances Discover between friends and follows, and between the people in each", async () => {
+    const [me, busyFriend, quietFriend, busyFollowed, quietFollowed] = await Promise.all(Array.from({ length: 5 }, signedUp));
+    await befriend(me!, busyFriend!);
+    await befriend(me!, quietFriend!);
+    await follow(me!, busyFollowed!.me.username);
+    await follow(me!, quietFollowed!.me.username);
+    // Newest first is busy followed, busy friend, then the quiet ones, much older.
+    const day = 24 * 60 * 60 * 1000;
+    const add = async (user: TestUser, name: string, count: number, daysAgo: number) => {
+      await save(user, Array.from({ length: count }, (_, i) => ({ url: `https://${name}${i}.example`, title: name })));
+      await env.JAMFUL_D1.prepare("UPDATE saved_games SET curated_key = key, curated_at = ? - rowid WHERE user_id = ?")
+        .bind(Date.now() - daysAgo * day, user.id)
+        .run();
+    };
+    const discover = async () => {
+      const { games } = (await api<DiscoverResponse>("GET", "/v2/discover", { token: me!.token })).body;
+      const count: Record<string, number> = {};
+      for (const game of games) count[game.title] = (count[game.title] ?? 0) + 1;
+      return { count, order: [...new Set(games.map((game) => game.title))] };
+    };
+    await add(busyFollowed!, "busyFollowed", 40, 1);
+    expect((await discover()).count).toEqual({ busyFollowed: 20 });
+    await add(quietFriend!, "quietFriend", 2, 300);
+    await add(quietFollowed!, "quietFollowed", 1, 400);
+    expect((await discover()).count).toEqual({ busyFollowed: 17, quietFriend: 2, quietFollowed: 1 });
+    await add(busyFriend!, "busyFriend", 40, 2);
+    expect(await discover()).toEqual({
+      count: { busyFollowed: 9, busyFriend: 8, quietFriend: 2, quietFollowed: 1 },
+      order: ["busyFollowed", "busyFriend", "quietFriend", "quietFollowed"],
+    });
+  });
+
+  it("counts followers on the profile", async () => {
+    const [user, a, b] = [await signedUp(), await signedUp(), await signedUp()];
+    expect((await profile(user)).body.followers).toBe(0);
+    await follow(a, user.me.username);
+    await follow(b, user.me.username);
+    expect((await profile(user)).body.followers).toBe(2);
+    await api("DELETE", `/v2/following/${user.id}`, { token: a.token });
+    expect((await profile(user)).body.followers).toBe(1);
   });
 });
 

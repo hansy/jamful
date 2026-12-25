@@ -102,7 +102,7 @@ Request and response types are in `packages/shared/src/social.ts` and `room.ts`.
 | `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
 | `PUT /v2/saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
 | `GET /v2/people/:username` | none | Someone's public profile: their name and curated games |
-| `GET /v2/discover` | yes | Games curated by your friends and the people you follow |
+| `GET /v2/discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
 | `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following |
 | `POST /v2/presence`, `POST /v2/presence/stop` | optional | Start, renew or end a visit lease. Signed in with `share`, friends see it. |
 | `GET /v2/room?url=` | optional (subprotocols) | WebSocket: who is in your room, and its chat |
