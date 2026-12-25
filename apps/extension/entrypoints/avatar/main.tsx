@@ -1,12 +1,11 @@
 import { AvatarBoundary } from "../../components/avatar-boundary";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { Dices, RotateCcw, RotateCw, Undo2, Scan, Check, Pause, Play, HandHeart } from "lucide-react";
-import { outfits, normalize, type Avatar, type Slot } from "@jamful/avatar";
+import { Dices, Scan, Check } from "lucide-react";
+import { type Avatar } from "@jamful/avatar";
 import { shuffle } from "@jamful/avatar/collection";
 import { Wardrobe, type Tab } from "./wardrobe";
 import { readAvatar, saveAvatar } from "../../avatar/storage";
-import { MiniAvatar } from "../../components/mini-avatar";
 import { renderer, rig, type Reaction } from "@jamful/avatar/engine";
 
 import "@fontsource-variable/nunito/index.css";
@@ -26,17 +25,14 @@ const focus: Partial<Record<Tab, number[]>> = {
   feet: [1.82, 0.87],
   wear: [1.42, 0.15],
 };
-const party = [
-  normalize({ ...outfits.Knight, seed: 91, move: 1 }),
-  normalize({ ...outfits.Pilot, seed: 182, move: 1 }),
-];
 function App() {
   const [a, set] = useState(readAvatar);
+  const [preview, tryOn] = useState<Avatar | null>(null);
+  const displayed = preview ?? a;
   const [tab, select] = useState<Tab>("body");
-  const [history, stack] = useState<Avatar[]>([]);
+
   const [saved, status] = useState("");
-  const [locked, setLocked] = useState<Slot[]>([]);
-  const [genre, setGenre] = useState("");
+
   const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   const view = useRef<HTMLDivElement>(null);
@@ -48,21 +44,22 @@ function App() {
   const [stage] = useState(() => renderer());
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const reaction = useRef<Reaction | undefined>(undefined);
-  const sliderStart = useRef<Avatar | undefined>(undefined);
+
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => pause(media.matches);
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
-  const elapsed = useRef(0);
+
   const [showFrames, setShowFrames] = useState(false);
   const peek = tab === "eyes" && !!a.glasses && !showFrames;
-  const model = useMemo(() => rig(peek ? { ...a, glasses: 0 } : a), [a, peek]);
+  const model = useMemo(() => rig(peek ? { ...displayed, glasses: 0 } : displayed), [displayed, peek]);
+  const pose = useRef<ReturnType<typeof model.pose> | null>(null);
   useEffect(() => {
-    model.resume(elapsed.current);
+    if (pose.current) model.resume(pose.current);
     return () => {
-      elapsed.current = model.elapsed;
+      pose.current = model.pose();
       model.dispose();
     };
   }, [model]);
@@ -70,17 +67,18 @@ function App() {
   const camera = useRef([0.87, -0.1]);
   useEffect(() => {
     const el = view.current!;
-    el.append(stage.canvas);
+    if (stage.canvas.parentNode !== el) el.append(stage.canvas);
     let id = 0,
       last = performance.now(),
       lastAngle = NaN,
       lastSize = "";
     const full = (!wide && !(tab === "wear" && a.wear === 2) && focus[tab]) || null;
-    const scale = full?.[0] ?? 0.89;
-    const offset = full?.[1] ?? -0.106;
+    // Reserve headroom for tall builds without counteracting the proportion sliders.
+    const scale = full?.[0] ?? 0.79;
+    const offset = full?.[1] ?? -0.29;
     const tall = Math.max(0, (a.height - 50) / 50);
     const longLegs = Math.max(0, (a.legLength - 50) / 50);
-    const margin = tall * 0.11 + longLegs * 0.06 + (a.back === 19 || a.headSize > 74 ? 0.055 : 0);
+    const margin = full ? tall * 0.11 + longLegs * 0.06 : 0;
 
     function frame(ms: number) {
       const size = el.clientWidth + "x" + el.clientHeight;
@@ -112,18 +110,8 @@ function App() {
         h = el.clientHeight,
         d = Math.min(2, Math.max(1.25, devicePixelRatio));
       const aspect = w / h;
-      const span =
-        a.back || a.armLength > 70 || a.handSize > 75 || a.offhandSize > 75
-          ? 1.17
-          : a.hand === 1
-            ? 1.054 + Math.max(0, a.width - 50) * 0.002
-            : a.hand === 2
-              ? 1.015
-              : 0.96;
-      const reach = Math.max(0, (a.armLength - 50) / 50);
-      const width = Math.max(0, (a.width - 50) / 50);
-      const fit = Math.min(1, aspect / (full ? 0.94 : span + 0.14 * width + 0.07 * reach));
-      el.parentElement!.style.setProperty("--ground", 50 - 38.8 * (c[0] - margin) * fit + "%");
+      const fit = Math.min(1, aspect / (full ? 0.94 : a.back ? 1.17 : 1.055));
+      el.parentElement!.style.setProperty("--ground", 50 - 43.4 * scale * fit + "%");
       stage.draw(
         model.world,
         Math.round(w * d),
@@ -137,6 +125,7 @@ function App() {
     return () => cancelAnimationFrame(id);
   }, [model, tab, wide, paused]);
   function change(next: Avatar) {
+    tryOn(null);
     if (tab === "wear" && next.wear !== a.wear) angle.current = next.wear === 2 ? 2.76 : 0.26;
     reaction.current =
       next.head !== a.head
@@ -146,11 +135,12 @@ function App() {
           : next.feet !== a.feet
             ? "feet"
             : "change";
-    stack([...history.slice(-39), a]);
+
     set(next);
     status("");
   }
   function switchTab(id: Tab) {
+    tryOn(null);
     select(id);
     setShowFrames(false);
 
@@ -177,13 +167,13 @@ function App() {
         <strong>
           <span>✦</span> Jamful
         </strong>
-        <button className="primary" onClick={save}>
+        <h1>Avatar studio</h1>
+        <button className="primary" aria-live="polite" data-saved={saved === "Saved"} onClick={save}>
           <Check />
           {saved || "Save avatar"}
         </button>
       </header>
       <main>
-        <h1>Avatar studio</h1>
         <section>
           <div className="preview">
             <div className="stage">
@@ -191,7 +181,18 @@ function App() {
               <div
                 ref={view}
                 className="view"
-                aria-label="Drag to rotate avatar"
+                tabIndex={0}
+                aria-label="Drag or use arrow keys to rotate. Press Home to reset."
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                    e.preventDefault();
+                    angle.current += e.key === "ArrowLeft" ? -Math.PI / 8 : Math.PI / 8;
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    angle.current = 0.26;
+                    reset(true);
+                  }
+                }}
                 onPointerDown={(e) => {
                   distance.current = 0;
                   turn.current = performance.now();
@@ -221,61 +222,27 @@ function App() {
               <div className="actions">
                 <button
                   onClick={() => {
-                    change({ ...shuffle(a, genre, locked), move: 0, idle: 0 });
+                    change({ ...shuffle(a, "", []), move: 0, idle: 0 });
                     switchTab("body");
                   }}
                 >
-                  <Dices /> {genre ? genre + " shuffle" : "Randomize"}
+                  <Dices /> Randomize
                 </button>
                 {tab === "eyes" && !!a.glasses && (
                   <button className="eye-preview" onClick={() => setShowFrames(!showFrames)}>
                     {peek ? "Show eyewear" : "Hide eyewear"}
                   </button>
                 )}
-                <button
-                  aria-label="Undo"
-                  disabled={!history.length}
-                  onClick={() => {
-                    set(history.at(-1)!);
-                    stack(history.slice(0, -1));
-                    status("");
-                  }}
-                >
-                  <Undo2 />
-                </button>
+                {focus[tab] && (
+                  <button
+                    aria-label={wide ? "Close up" : "Full view"}
+                    title={wide ? "Close up" : "Full view"}
+                    onClick={() => reset(!wide)}
+                  >
+                    <Scan />
+                  </button>
+                )}
               </div>
-              <div className="tools">
-                <button aria-label="Rotate left" onClick={() => (angle.current -= Math.PI / 4)}>
-                  <RotateCcw />
-                </button>
-                <button
-                  aria-label="Full view"
-                  onClick={() => {
-                    angle.current = 0.26;
-                    reset(true);
-                  }}
-                >
-                  <Scan />
-                </button>
-                <button aria-label="Rotate right" onClick={() => (angle.current += Math.PI / 4)}>
-                  <RotateCw />
-                </button>
-                <button
-                  aria-label="Wave"
-                  title="Wave"
-                  disabled={paused || a.move === 5}
-                  onClick={() => (reaction.current = "greet")}
-                >
-                  <HandHeart />
-                </button>
-                <button aria-label={paused ? "Play" : "Pause"} onClick={() => pause(!paused)}>
-                  {paused ? <Play /> : <Pause />}
-                </button>
-              </div>
-            </div>
-            <div className="line">
-              <span>Squad preview</span>
-              <MiniAvatar avatar={a} moving={!paused} companions={party} />
             </div>
           </div>
           <Wardrobe
@@ -283,20 +250,9 @@ function App() {
             tab={tab}
             select={switchTab}
             change={change}
-            paused={paused}
-            locked={locked}
-            setLocked={setLocked}
-            genre={genre}
-            setGenre={setGenre}
-            slide={(v, done) => {
-              if (done) {
-                sliderStart.current = undefined;
-                return;
-              }
-              if (!sliderStart.current) {
-                sliderStart.current = a;
-                stack([...history.slice(-39), a]);
-              }
+            tryOn={tryOn}
+            slide={(v) => {
+              tryOn(null);
               set(v);
               status("");
             }}

@@ -175,3 +175,24 @@ test("layered outfits keep attachments on the head and in both grips through tur
     actor.dispose();
   }
 }, 30000);
+
+test("a preview inherits the current lean, gaze and reaction without restarting them", () => {
+  const a = normalize(outfits.Wizard);
+  const before = rig(a);
+  const after = rig({ ...a, color: 1 });
+  const pointer = { x: 0.75, y: -0.5 };
+  for (let i = 0; i < 160; i++) before.update(1 / 60, 0.25, false, pointer);
+  before.react("greet");
+  for (let i = 0; i < 12; i++) before.update(1 / 60, 0.25, false, pointer);
+  after.resume(before.pose());
+  for (let i = 0; i < 24; i++) {
+    for (const model of [before, after]) model.update(1 / 60, 0.25, false);
+    const left = before.world.children[0];
+    const right = after.world.children[0];
+    expect(right.quaternion.toArray()).toEqual(left.quaternion.toArray());
+    expect(right.position.toArray()).toEqual(left.position.toArray());
+    expect(right.getObjectByName("eye")!.scale.toArray()).toEqual(left.getObjectByName("eye")!.scale.toArray());
+  }
+  before.dispose();
+  after.dispose();
+});

@@ -2,7 +2,7 @@
 
 [Open the procedural editor](chunky.html) in a WebGL 2 browser. Run `bun docs/design/avatar/build-chunky.mjs` from the repository root to rebuild this standalone copy from the extension source. Its saved configuration stays separate from the installed extension.
 
-The character engine lives in `packages/avatar`. The editor and popup use the same seeded configuration. Wardrobe previews and the sample party share one compact renderer. Run `bun test packages/avatar` for the engine checks.
+The character engine lives in `packages/avatar`. The editor and popup use the same seeded configuration. Wardrobe previews share one compact renderer. Run `bun test packages/avatar` for the engine checks.
 
 ## Wardrobe and fitting
 
@@ -14,7 +14,7 @@ The tests compare mesh transforms and samples across the nine combinations at bo
 
 ## Body proportions
 
-[Compare four builds](body-range.png). In Body → Shape, adjust width, height and taper. Body → Limbs controls reach, leg length, thickness, hand size and foot size. Locking Limbs keeps hand and foot proportions through a shuffle. Gloves and boots still have independent style choices.
+[Compare four builds](body-range.png). In Body → Shape, adjust width, height and taper. Body → Limbs controls reach, leg length, thickness, hand size and foot size. Randomize replaces the entire draft. Gloves and boots still have independent style choices.
 
 The percentages refer to the neutral character. A hand scales around its grip. Foot size changes width and depth, with a smaller height change to keep the soles planted. Poses that need both hands on the same object preserve their contact points. Previously saved proportions away from the midpoint may look a little more pronounced under the new calibration.
 

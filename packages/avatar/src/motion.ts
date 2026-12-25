@@ -7,19 +7,20 @@ import { make } from "./model";
 function breathSignal(t: number, moving: boolean) {
   return moving ? Math.sin(t * 2.9) : 0;
 }
-function spring(value = 0) {
-  let velocity = 0;
-  return (goal: number, dt: number, rate = 14) => {
+function spring(value = 0, velocity = 0) {
+  const step = (goal: number, dt: number, rate = 14) => {
     velocity += ((goal - value) * rate * rate - 1.55 * rate * velocity) * dt;
     value += velocity * dt;
     return value;
   };
+  step.copy = () => spring(value, velocity);
+  return step;
 }
 export type Reaction = "head" | "hand" | "feet" | "save" | "change" | "greet" | "spin";
 export function rig(a: Avatar, low = false) {
   const model = make(a, low);
   const { root, world, arms, legs, eyes, limbs, hat, width, height, side } = model;
-  const gazeX = spring(),
+  let gazeX = spring(),
     gazeY = spring(),
     lean = spring(),
     springHat = spring(),
@@ -69,13 +70,59 @@ export function rig(a: Avatar, low = false) {
     play = a.attitude * 0.01,
     bounce = a.bounce * 0.01;
   const phase = random() * Math.PI * 2;
-  // The pose clock survives wardrobe and slider edits. Fresh visual rigs
-  // start at the current phase so changing a swatch never restarts a step.
-  function resume(elapsed: number) {
-    time = elapsed;
-    clock = elapsed * energy;
-    nextBlink += elapsed;
-    nextLook += elapsed;
+  // Transfer only motion state. Meshes and collision constraints belong to the new outfit.
+  function pose() {
+    return {
+      identity: a.seed,
+      time,
+      clock,
+      nextBlink,
+      nextLook,
+      lookX,
+      lookY,
+      repeat,
+      seed,
+      event,
+      since,
+      rotation,
+      previousRise,
+      gazeX: gazeX.copy(),
+      gazeY: gazeY.copy(),
+      lean: lean.copy(),
+      springHat: springHat.copy(),
+      follow: follow.copy(),
+      attention: attention.copy(),
+    };
+  }
+  function resume(state: ReturnType<typeof pose> | number) {
+    if (typeof state === "number") {
+      time = state;
+      clock = state * energy;
+      nextBlink += state;
+      nextLook += state;
+      return;
+    }
+    if (state.identity !== a.seed) return;
+    ({
+      time,
+      clock,
+      nextBlink,
+      nextLook,
+      lookX,
+      lookY,
+      repeat,
+      seed,
+      event,
+      since,
+      rotation,
+      previousRise,
+      gazeX,
+      gazeY,
+      lean,
+      springHat,
+      follow,
+      attention,
+    } = state);
   }
   function update(seconds: number, angle: number, still: boolean, pointer?: { x: number; y: number }) {
     const dt = Math.min(0.035, seconds);
@@ -525,6 +572,7 @@ export function rig(a: Avatar, low = false) {
     inspect: fit.inspect,
     update,
     resume,
+    pose,
     get elapsed() {
       return time;
     },

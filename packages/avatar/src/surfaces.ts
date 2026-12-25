@@ -97,7 +97,12 @@ export function limb(low: boolean, radius: number, leg: boolean) {
           r = radius * (1 + 0.15 * t);
         const x = r * Math.cos(theta),
           y = r * Math.sin(theta);
-        pos.setXYZ(i * m + j, center.x + x * u.x + y * v.x, center.y + x * u.y + y * v.y, center.z + x * u.z + y * v.z);
+        pos.setXYZ(
+          i * m + j,
+          center.x + x * u.x + y * v.x,
+          center.y + x * u.y + y * v.y,
+          center.z + x * u.z + y * v.z,
+        );
       }
     }
     pos.needsUpdate = true;
@@ -106,47 +111,116 @@ export function limb(low: boolean, radius: number, leg: boolean) {
   return { geo, update };
 }
 
-export function finish(color: string, low: boolean, style = 0) {
-  const metal = style === 1 || ["#ffa928", "#c4c7da"].includes(color);
-  const leather = style === 2 || color === "#874227";
+// In catalog order. Keep broad features readable even on the small wardrobe tiles.
+const coats = [
+  // Velvet has a dark nap and a broad, colored grazing sheen.
+  `diffuseColor.rgb *= .56 + .26*smoothstep(-.5,.7,p.y) + .16*fleck;
+   diffuseColor.rgb += (.08 + tint*.68)*pow(edge,1.5);`,
+  // Brushed metal
+  `diffuseColor.rgb *= (.56 + .56*smoothstep(-.14,.02,band) + .13*fleck);
+   glint = .64*panel + .26*pow(edge,3.) + .11*smoothstep(.0,.05,-band);`,
+  // Leather
+  `float pores = field(p*49.);
+   diffuseColor.rgb *= .59 + .33*smoothstep(.14,.56,pores) + .29*field(p*10.);
+   diffuseColor.rgb += vec3(.056,.022,.008)*edge;`,
+  // Prism
+  `diffuseColor.rgb=mix(tint,.55+.45*cos(6.*edge+vec3(0.,2.,4.)+p.y*3.),.63);`,
+  // Tinted glass
+  `glint=.42*panel+.96*edge*edge;
+   diffuseColor.a = min(1.,.5+glint+.24*edge);`,
+  // Wood
+  `float line= p.y*48.+5.*sin(p.x*5.+p.z*3.)+3.*field(p*4.);
+   float rings=.5+.5*sin(line);
+   diffuseColor.rgb *= .54+.45*rings+.25*field(p*12.);
+   diffuseColor.rgb += vec3(.12,.055,.014)*rings;`,
+  // Stone
+  `float chips=field(p*17.)+.32*field(p*51.);
+   diffuseColor.rgb=mix(tint,vec3(dot(tint,vec3(.3,.59,.11))),.34);
+   diffuseColor.rgb *= .46 + .55*smoothstep(.43,.55,chips)+.33*fleck;
+   diffuseColor.rgb+=.17*smoothstep(.94,1.,chips);`,
+  // Slime with trapped air bubbles
+  `vec3 cell=p*5.5;
+   vec3 bubble=fract(cell)-.5;
+   float radius=length(bubble)-.19*hashCell(floor(cell))-.11;
+   float ring=1.-smoothstep(.02,.065,abs(radius));
+   diffuseColor.rgb *= .8+.4*(1.-smoothstep(-.6,.4,p.y));
+   glint=.25*ring+.12*edge+.23*panel;`,
+  // Plush: curly pile and a pair of hand-sewn panel seams.
+  `float tuft=field(p*35.)+.42*field(p*79.);
+   float seam=abs(p.x)-.526+.033*sin(p.y*5.);
+   float stitch=length(vec2(seam*.47,mod(p.y+.36*seam,.112)-.056));
+   diffuseColor.rgb=mix(tint,vec3(1.),.085+.14*edge);
+   diffuseColor.rgb*=.49+.68*tuft+.33*fleck;
+   diffuseColor.rgb*=.43+.57*smoothstep(.002,.024,abs(seam));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.82,.56),.93*(1.-smoothstep(.009,.017,stitch)));`,
+  // Smooth molded rubber
+  `diffuseColor.rgb *= .91;`,
+];
+
+export function finish(color: string, _low: boolean, style?: number) {
+  // Uncoated parts get their own materials when the outfit is assembled.
+  if (style === undefined) {
+    const metal = ["#ffa928", "#c4c7da"].includes(color);
+    return new T.MeshStandardMaterial({
+      color,
+      roughness: metal ? 0.32 : color === "#874227" ? 0.48 : 0.69,
+      metalness: metal ? 0.48 : 0,
+    });
+  }
   const mat = new T.MeshStandardMaterial({
     color,
-    roughness: metal ? 0.32 : leather ? 0.48 : 0.69,
-    metalness: metal ? 0.48 : 0,
+    roughness: [0.96, 0.26, 0.49, 0.26, 0.12, 0.71, 0.94, 0.14, 0.98, 0.44][style],
+    metalness: style === 1 ? 0.58 : 0,
+    transparent: style === 4,
+    emissive: style === 7 ? color : 0,
+    emissiveIntensity: 0.23,
   });
-  if (style === 4) {
-    mat.transparent = true;
-    mat.opacity = 0.64;
-    mat.roughness = 0.14;
-  }
-  if (style === 7) {
-    mat.roughness = 0.14;
-    mat.emissive.set(color);
-    mat.emissiveIntensity = 0.18;
-  }
-  if (style === 9) mat.roughness = 0.4;
-  if ((low && style !== 3) || ["#352339", "#ffffff", "#fff1cf"].includes(color)) return mat;
-  // Object-space grain stays attached to the surface as the character turns.
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      "varying vec3 localPoint;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n localPoint=position;");
-    shader.fragmentShader =
-      "varying vec3 localPoint;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
- vec3 q=localPoint * ${metal ? "vec3(8.,260.,8.)" : leather ? "vec3(120.)" : "vec3(96.)"};
- float grain=fract(sin(dot(floor(q),vec3(12.9898,78.233,27.19)))*43758.5453);
- float weave=sin(q.x*2.+q.z)*sin(q.y*2.-q.z);
- ${style === 3 ? "float rim=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));diffuseColor.rgb=mix(diffuseColor.rgb,0.55+0.45*cos(6.*rim+vec3(0.,2.,4.)+localPoint.y*3.),.63);" : ""}
- ${style === 5 ? "diffuseColor.rgb *= .85+.16*sin(55.*localPoint.y+4.*sin(7.*localPoint.x+localPoint.z));" : style === 6 ? "diffuseColor.rgb *= .64+.47*fract(sin(dot(floor(localPoint*26.),vec3(7.12,13.08,23.1)))*43758.54);" : style === 8 ? "diffuseColor.rgb+=vec3(.54)*pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.)+grain*.076;" : ""}
- diffuseColor.rgb *= 1.0 + (grain-.5)*.105 + weave*.035;
- `,
+      "varying vec3 coatPosition;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n coatPosition=position;",
       );
+    shader.fragmentShader =
+      `
+varying vec3 coatPosition;
+float hashCell(vec3 pos) {
+  vec3 q=fract(pos*vec3(.1031,.103,.0973));
+  q+=dot(q,q.yxz+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float field(vec3 pos) {
+  vec3 a=floor(pos),f=smoothstep(0.,1.,fract(pos));
+  vec3 x=vec3(1,0,0),y=x.yxz,z=x.yzx;
+  return mix(mix(mix(hashCell(a),hashCell(a+x),f.x),mix(hashCell(a+y),hashCell(a+y+x),f.x),f.y),
+             mix(mix(hashCell(a+z),hashCell(a+x+z),f.x),mix(hashCell(a+y+z),hashCell(a+y+x+z),f.x),f.y),f.z);
+}
+` +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+ vec3 p=coatPosition;
+ vec3 tint=diffuseColor.rgb;
+ vec3 viewDir=normalize(vViewPosition);
+ vec3 coatNormal=normalize(vNormal);
+ float edge=clamp(1.-abs(dot(coatNormal,viewDir)),0.,1.);
+ vec3 ray=reflect(-viewDir,coatNormal);
+ float band=ray.y+.32*ray.x;
+ float panel=smoothstep(.18,.26,band)*(1.-smoothstep(.46,.56,band));
+ float fleck=(hashCell(floor(p*142.))-.5)*(1.-smoothstep(.006,.026,length(fwidth(p))));
+ float glint=0.;
+ ${coats[style]}
+ `,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `outgoingLight+=glint*vec3(.85,.94,1.);
+ #include <opaque_fragment>`,
+        );
   };
-  mat.customProgramCacheKey = () =>
-    style > 3 ? String(style) : style === 3 ? "prism" : metal ? "metal" : leather ? "leather" : "woven";
+  mat.customProgramCacheKey = () => "body-coat-" + style;
   return mat;
 }
 
