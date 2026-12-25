@@ -18,12 +18,15 @@
     "prepare:wxt": "wxt prepare"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "5.2.5",
     "@jamful/extension-api": "workspace:*",
     "@jamful/extension-core": "workspace:*",
     "@jamful/shared": "workspace:*",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
+    "lucide-react": "0.468.0",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "@jamful/avatar": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.4",

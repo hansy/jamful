@@ -246,3 +246,5 @@
     transition: none !important;
   }
 }
+
+[data-me-actor] .portrait { width: 46px; max-width: none; margin-left: -4px; transform: scale(1.35); transform-origin: 50% 75%; }

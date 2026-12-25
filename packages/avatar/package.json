@@ -1,0 +1,17 @@
+{
+  "name": "@jamful/avatar",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/catalog.ts",
+    "./collection": "./src/collection.ts",
+    "./engine": "./src/engine.ts"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0"
+  }
+}

@@ -147,20 +147,6 @@ export function Home({
         onFriends={onFriends}
         onSettings={onSettings}
       />
-      <div ref={stageBox}>
-        <Stage
-          url={url}
-          others={others}
-          you={room.you}
-          friends={friends}
-          muted={muted}
-          talk={talk}
-          hops={hops}
-          away={away}
-          arriving={url !== null && from.current !== null && url !== from.current}
-          onPerson={openPerson}
-        />
-      </div>
       <p className="sr-only-live" aria-live="polite">
         {talk.said}
       </p>
@@ -183,6 +169,20 @@ export function Home({
           {error}
         </p>
       ) : null}
+      <div ref={stageBox}>
+        <Stage
+          url={url}
+          others={others}
+          you={room.you}
+          friends={friends}
+          muted={muted}
+          talk={talk}
+          hops={hops}
+          away={away}
+          arriving={url !== null && from.current !== null && url !== from.current}
+          onPerson={openPerson}
+        />
+      </div>
       <button type="button" className="next" onClick={next}>
         Next
       </button>

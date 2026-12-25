@@ -2,6 +2,7 @@ import { PRODUCT_METADATA, type FriendRequestPolicy } from "@jamful/shared";
 import {
   deleteAccount,
   openUrl,
+  openAvatar,
   setFriendRequestPolicy,
   setInvisible,
   setUsageSharing,
@@ -31,6 +32,7 @@ export function Settings({ onSignUp, onUsername }: { onSignUp: () => void; onUse
 
   return (
     <>
+      <button className="btn" type="button" onClick={openAvatar}>Edit avatar</button>
       {signedIn ? (
         me ? (
           <div className="row">

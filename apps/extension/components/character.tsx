@@ -1,15 +1,16 @@
+import { PlayerAvatar } from "./player-avatar";
 import { memo } from "react";
 import { CHARACTER_BOX, CHARACTER_LEGS, characterFor } from "@jamful/shared";
 
-/** The little character for a person. `me` is you: always the same one, drawn in black. */
 export const Character = memo(function Character({ seed, me }: { seed?: string; me?: boolean }) {
-  const c = characterFor(me || seed === undefined ? null : seed);
+  if (me) return <PlayerAvatar />;
+  const c = characterFor(seed ?? null);
   const eyes = c.eyeGap ? [20 - c.eyeGap, 20 + c.eyeGap] : [20];
   return (
     <svg
       aria-hidden="true"
       viewBox={`0 0 ${CHARACTER_BOX.width} ${CHARACTER_BOX.height}`}
-      className={`char${me ? " me" : c.tone ? " tone" : ""}`}
+      className={`char${c.tone ? " tone" : ""}`}
     >
       <path className="legs" d={CHARACTER_LEGS} />
       <path className="body" d={c.body} />
