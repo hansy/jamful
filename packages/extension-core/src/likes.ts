@@ -30,14 +30,12 @@ export type LikeRecord = {
   tags: string[];
   /** Bundled registry game id when the like matched the registry. */
   registryGameId: string | null;
-  /** Share presence with friends while playing this game. Default true. */
-  sharePresence: boolean;
   /** True while the optional host permission for this origin is granted. */
   trackingEnabled: boolean;
 };
 
 /** Fields the UI may edit through `updateLike`. */
-export type LikePatch = Partial<Pick<LikeRecord, "title" | "tags" | "pinned" | "sharePresence">>;
+export type LikePatch = Partial<Pick<LikeRecord, "title" | "tags" | "pinned">>;
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
@@ -117,7 +115,6 @@ export function coerceLikeRecord(raw: unknown): LikeRecord | null {
     pinned: v.pinned === true,
     tags: cleanTags(v.tags),
     registryGameId: typeof v.registryGameId === "string" && v.registryGameId ? v.registryGameId : null,
-    sharePresence: v.sharePresence !== false,
     trackingEnabled: v.trackingEnabled === true,
   };
 }
@@ -128,7 +125,6 @@ export function applyLikePatch(record: LikeRecord, patch: LikePatch): LikeRecord
   if (patch.title !== undefined) next.title = cleanTitle(patch.title, titleFromUrl(record.url));
   if (patch.tags !== undefined) next.tags = cleanTags(patch.tags);
   if (patch.pinned !== undefined) next.pinned = patch.pinned === true;
-  if (patch.sharePresence !== undefined) next.sharePresence = patch.sharePresence === true;
   return next;
 }
 
@@ -185,7 +181,6 @@ export type ExportedLike = {
   pinned: boolean;
   tags: string[];
   registry_game_id: string | null;
-  share_presence: boolean;
   /** JPEG/PNG/WebP data URL of the cover, when exported with covers. */
   cover: string | null;
 };
@@ -209,7 +204,6 @@ export function toExportedLike(record: LikeRecord, coverDataUrl: string | null):
     pinned: record.pinned,
     tags: record.tags,
     registry_game_id: record.registryGameId,
-    share_presence: record.sharePresence,
     cover: coverDataUrl,
   };
 }
@@ -290,7 +284,6 @@ export function parseLikesExport(json: string): ParsedImport {
       tags: cleanTags(v.tags),
       registry_game_id:
         typeof v.registry_game_id === "string" && v.registry_game_id ? v.registry_game_id : null,
-      share_presence: v.share_presence !== false,
       cover: isValidCoverDataUrl(v.cover) ? v.cover : null,
     });
   }
@@ -355,7 +348,6 @@ export function mergeImportedLikes(
       pinned: imp.pinned,
       tags: imp.tags,
       registryGameId: imp.registry_game_id,
-      sharePresence: imp.share_presence,
       trackingEnabled: false,
     };
     byUrl.set(record.url, record);

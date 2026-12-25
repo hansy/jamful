@@ -1,17 +1,24 @@
--- Google sign-in, browser sign-in flows, saved games and follows on the server,
+-- Google and Bluesky sign-in, browser sign-in flows, saved games and follows on the server,
 -- and the AT Protocol account behind each signed-up user.
 
 ALTER TABLE users ADD COLUMN google_user_id TEXT;
 CREATE UNIQUE INDEX idx_users_google_user_id ON users (google_user_id);
 
--- One attempt to sign in with Google or X. `identity` is filled in when the
+-- The person's own AT Protocol account, from Bluesky or any other host, once they have signed in with it.
+ALTER TABLE users ADD COLUMN atproto_did TEXT;
+ALTER TABLE users ADD COLUMN atproto_handle TEXT;
+CREATE UNIQUE INDEX idx_users_atproto_did ON users (atproto_did);
+
+-- One attempt to sign in with Google, X or Bluesky. `identity` is filled in when the
 -- provider sends the person back, and the row is deleted when the extension
 -- that started it collects the result.
 CREATE TABLE oauth_flows (
   id TEXT PRIMARY KEY,
-  provider TEXT NOT NULL CHECK (provider IN ('google', 'x')),
+  provider TEXT NOT NULL CHECK (provider IN ('google', 'x', 'bluesky')),
   redirect_uri TEXT NOT NULL,
-  code_verifier TEXT NOT NULL,
+  -- For Google and X. Bluesky keeps its own, with a key, in `atproto_state` (encrypted).
+  code_verifier TEXT,
+  atproto_state TEXT,
   claim_challenge TEXT NOT NULL,
   -- Set when a signed-in user is adding a way to sign in.
   link_user_id TEXT,
@@ -30,9 +37,14 @@ CREATE TABLE saved_games (
   url TEXT NOT NULL,
   title TEXT NOT NULL,
   saved_at INTEGER NOT NULL,
+  -- Set while the game is curated, which makes it public. Also names its public record.
+  curated_key TEXT,
+  curated_at INTEGER,
   PRIMARY KEY (user_id, key),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX idx_saved_games_curated ON saved_games (user_id, curated_key) WHERE curated_key IS NOT NULL;
 
 CREATE TABLE follows (
   follower_user_id TEXT NOT NULL,
@@ -46,7 +58,10 @@ CREATE TABLE follows (
 
 CREATE INDEX idx_follows_followed ON follows (followed_user_id, created_at DESC);
 
--- The AT Protocol account Jamful runs for a user. `did` is null until it exists.
+-- The AT Protocol account that holds a user's records: their own if they signed in with one
+-- (users.atproto_did), otherwise one Jamful runs for them, whose `did` is null until it exists.
+-- `handle` and `password_enc` are only for the ones Jamful runs. `session_enc` is null for
+-- someone's own account once it has stopped letting Jamful in.
 CREATE TABLE atproto_accounts (
   user_id TEXT PRIMARY KEY,
   did TEXT UNIQUE,
@@ -66,20 +81,24 @@ CREATE TABLE atproto_accounts (
 
 CREATE INDEX idx_atproto_accounts_due ON atproto_accounts (next_sync_at);
 
--- Records to bring in line with the tables above. `key` is a saved_games key or a DID.
+-- Records to bring in line with the tables above. `key` is a saved_games key, a curated_key or a DID.
 -- `version` goes up on every change, so one made during a sync isn't lost.
 CREATE TABLE atproto_dirty (
   user_id TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('saved', 'friend', 'follow')),
+  kind TEXT NOT NULL CHECK (kind IN ('saved', 'friend', 'follow', 'curated')),
   key TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (user_id, kind, key),
   FOREIGN KEY (user_id) REFERENCES atproto_accounts(user_id) ON DELETE CASCADE
 );
 
--- Accounts of deleted users, until the AT Protocol server confirms.
+-- Accounts no longer in use, until the AT Protocol server confirms. One that Jamful ran is deleted.
+-- Someone's own (`session_enc` is set) stays, and only what Jamful put in it is removed.
 CREATE TABLE atproto_deletions (
   did TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  session_enc TEXT,
+  curated_keys TEXT NOT NULL DEFAULT '[]',
   failures INTEGER NOT NULL DEFAULT 0,
   next_attempt_at INTEGER NOT NULL
 );

@@ -1,11 +1,11 @@
 import {
-  MAX_FEEDBACK_PER_HOUR,
   MAX_FOLLOWS_PER_HOUR,
   MAX_FRIEND_REQUESTS_PER_HOUR,
   MAX_REPORTS_PER_HOUR,
   MAX_USAGE_REPORTS_PER_HOUR,
 } from "@jamful/shared";
-import { ApiError, devFlag, optionalVar } from "./http";
+import { ApiError, clientIp, devFlag, optionalVar } from "./http";
+import { logWorkerError } from "./public-errors";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -25,7 +25,6 @@ export const RATE_LIMITS = {
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
-  feedbackPerUser: { limit: MAX_FEEDBACK_PER_HOUR, windowMs: HOUR },
   reportsPerUser: { limit: MAX_REPORTS_PER_HOUR, windowMs: HOUR },
   usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
@@ -84,4 +83,19 @@ export async function enforceRateLimit(
     const retryAfterSec = Math.max(1, Math.ceil((windowStart + rule.windowMs - now) / 1000));
     throw new ApiError("rate_limited", undefined, { "Retry-After": String(retryAfterSec) });
   }
+}
+
+/**
+ * Per-IP limit held in memory at the edge, so it costs no D1 writes. It is only
+ * a brake on abuse: without the binding, requests are served.
+ */
+export async function limitIp(env: Env, request: Request): Promise<void> {
+  if (!env.ROOM_LIMIT || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
+  let allowed = true;
+  try {
+    allowed = (await env.ROOM_LIMIT.limit({ key: clientIp(request) })).success;
+  } catch (error) {
+    logWorkerError("rate limiter unavailable", error);
+  }
+  if (!allowed) throw new ApiError("rate_limited", undefined, { "Retry-After": "60" });
 }

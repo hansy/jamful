@@ -21,6 +21,9 @@ export type UserRow = {
   x_username: string | null;
   email_hash: string | null;
   google_user_id: string | null;
+  /** Their own AT Protocol account, if they signed in with it. */
+  atproto_did: string | null;
+  atproto_handle: string | null;
   friend_request_policy: FriendRequestPolicy;
   avatar_url: string | null;
   created_at: number;
@@ -29,8 +32,8 @@ export type UserRow = {
 };
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
-  x_user_id, x_username, email_hash, google_user_id, friend_request_policy, avatar_url,
-  created_at, updated_at, last_login_at`;
+  x_user_id, x_username, email_hash, google_user_id, atproto_did, atproto_handle, friend_request_policy,
+  avatar_url, created_at, updated_at, last_login_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
 export function previewColumns(alias: string): string {
@@ -64,7 +67,7 @@ export function userPreview(user: UserRow): UserPreview {
 }
 
 export function canCustomizeUsername(user: UserRow): boolean {
-  return Boolean(user.email_hash || user.google_user_id || user.x_user_id);
+  return Boolean(user.email_hash || user.google_user_id || user.x_user_id || user.atproto_did);
 }
 
 export function usernameChangeAvailableAt(user: UserRow, now = Date.now()): number | null {
@@ -82,6 +85,7 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     verified: {
       email: Boolean(user.email_hash),
       google: Boolean(user.google_user_id),
+      bluesky: user.atproto_did && (user.atproto_handle ?? user.atproto_did),
       x_username: user.x_user_id ? (user.x_username ?? null) : null,
     },
     can_customize_username: canCustomizeUsername(user),
@@ -126,6 +130,10 @@ export async function getUserByGoogleId(db: D1Database, googleUserId: string): P
     .first<UserRow>();
 }
 
+export async function getUserByAtprotoDid(db: D1Database, did: string): Promise<UserRow | null> {
+  return db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE atproto_did = ?`).bind(did).first<UserRow>();
+}
+
 const CREATE_USER_ATTEMPTS = 12;
 
 /**
@@ -135,7 +143,14 @@ const CREATE_USER_ATTEMPTS = 12;
  */
 export async function createUser(
   db: D1Database,
-  options: { xUserId?: string; xUsername?: string; avatarUrl?: string | null; emailHash?: string; googleUserId?: string } = {},
+  options: {
+    xUserId?: string;
+    xUsername?: string;
+    avatarUrl?: string | null;
+    emailHash?: string;
+    googleUserId?: string;
+    atprotoDid?: string;
+  } = {},
 ): Promise<UserRow> {
   const now = Date.now();
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
@@ -146,9 +161,9 @@ export async function createUser(
         .prepare(
           `INSERT INTO users (
             id, username, username_norm, username_is_generated, username_changed_at,
-            x_user_id, x_username, email_hash, google_user_id, friend_request_policy, avatar_url,
+            x_user_id, x_username, email_hash, google_user_id, atproto_did, friend_request_policy, avatar_url,
             created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -158,6 +173,7 @@ export async function createUser(
           options.xUserId ? (options.xUsername ?? null) : null,
           options.emailHash ?? null,
           options.googleUserId ?? null,
+          options.atprotoDid ?? null,
           options.avatarUrl || null,
           now,
           now,
@@ -234,7 +250,7 @@ export async function checkUsername(
 /** Claims or changes a custom username. Returns the updated row. */
 export async function changeUsername(db: D1Database, user: UserRow, input: string): Promise<UserRow> {
   if (!canCustomizeUsername(user)) {
-    throw new ApiError("verification_required", "Confirm an email address, or connect Google or X, to choose a username.");
+    throw new ApiError("verification_required", "Confirm an email address, or connect Google, X or Bluesky, to choose a username.");
   }
   const norm = normalizeUsernameInput(input);
   const problem = customUsernameProblem(norm);

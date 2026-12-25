@@ -27,9 +27,11 @@ export type Me = {
   verified: {
     email: boolean;
     google: boolean;
+    /** Handle (or DID) of the person's own AT Protocol account, when connected. */
+    bluesky: string | null;
     x_username: string | null;
   };
-  /** True once email, Google or X is verified; required to claim a custom username. */
+  /** True once email, Google, X or Bluesky is connected; required to claim a custom username. */
   can_customize_username: boolean;
   /** Epoch ms when the next rename is allowed, or null if allowed now. */
   username_change_available_at: number | null;
@@ -136,6 +138,9 @@ export type ApiErrorCode =
   | "x_auth_failed"
   | "x_account_in_use"
   | "google_account_in_use"
+  | "bluesky_account_in_use"
+  | "handle_not_found"
+  | "only_sign_in"
   | "sign_in_failed"
   | "library_full"
   | "cannot_follow_self"
@@ -157,20 +162,6 @@ export const MAX_PENDING_OUTGOING_REQUESTS = 50;
 export const MAX_FRIEND_REQUESTS_PER_HOUR = 20;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 export const EMAIL_CODE_MAX_ATTEMPTS = 5;
-
-/**
- * Private feedback from a player to a game's developer. `POST /v2/feedback`, auth required,
- * returns `OkResponse`. Stored server side for later delivery to the developer; there is no
- * read route for players and no history in the UI.
- */
-export type SendFeedbackRequest = {
-  /** Page URL of the liked game. The server keeps only origin + path. */
-  url: string;
-  /** 1 to `FEEDBACK_MAX_LENGTH` characters after trimming. Line breaks are kept. */
-  text: string;
-};
-export const FEEDBACK_MAX_LENGTH = 2000;
-export const MAX_FEEDBACK_PER_HOUR = 10;
 
 /** Messages the website sends to the extension via `externally_connectable`. */
 export type ExternalMessage =
@@ -349,7 +340,7 @@ export const USAGE_VERSION_PATTERN = /^\d{1,5}(\.\d{1,5}){0,3}$/;
 /** Per IP. High because a school or household shares one address. */
 export const MAX_USAGE_REPORTS_PER_HOUR = 120;
 
-/* ---- Signing in with Google or X (POST /v2/auth/oauth/*) ---- */
+/* ---- Signing in with Google, X or Bluesky (POST /v2/auth/oauth/*) ---- */
 
 /**
  * The sign-in happens in an ordinary tab, so it works in every browser and
@@ -357,7 +348,7 @@ export const MAX_USAGE_REPORTS_PER_HOUR = 120;
  *
  * 1. The extension makes a random `claim_verifier`, calls `start` with its
  *    SHA-256 and opens `authorization_url` in a tab.
- * 2. Google or X sends that tab to `/v2/auth/oauth/:provider/callback`, which
+ * 2. The provider sends that tab to `/v2/auth/oauth/:provider/callback`, which
  *    sends it on to `OAUTH_DONE_PATH` on the website with `#flow=...&code=...`,
  *    or `#error=cancelled` / `#error=failed`.
  * 3. The extension reads the code from that tab (the page messages it where
@@ -367,8 +358,11 @@ export const MAX_USAGE_REPORTS_PER_HOUR = 120;
  * `claim` needs the code, which only the browser that signed in has, and the
  * verifier, which only the extension that started has. So nobody can start a
  * sign-in, have someone else finish it, and collect their account.
+ *
+ * "Bluesky" is any AT Protocol account, wherever it is hosted. Its records then live in that account
+ * instead of one Jamful makes. `DELETE /v2/me/bluesky` disconnects it and returns `Me`.
  */
-export const OAUTH_PROVIDERS = ["google", "x"] as const;
+export const OAUTH_PROVIDERS = ["google", "x", "bluesky"] as const;
 export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
 export const OAUTH_DONE_PATH = "/signed-in";
 export const OAUTH_FLOW_TTL_MS = 10 * 60 * 1000;
@@ -378,6 +372,8 @@ export type OAuthStartRequest = {
   provider: OAuthProvider;
   /** base64url SHA-256 of `claim_verifier`. */
   claim_challenge: string;
+  /** Bluesky only: whose account it is, such as `juno.bsky.social`. */
+  handle?: string;
 };
 
 export type OAuthStartResponse = { flow: string; authorization_url: string };
@@ -395,7 +391,7 @@ export type SavedGame = {
 };
 
 /** `GET /v2/saved`, newest first. Only ever the caller's own. */
-export type SavedGamesResponse = { games: SavedGame[] };
+export type SavedGamesResponse = { games: (SavedGame & { curated: boolean })[] };
 
 /** `POST /v2/saved`. Adds or updates up to `SAVED_MAX_BATCH`. Returns `OkResponse`. */
 export type SaveGamesRequest = { games: SavedGame[] };
@@ -405,6 +401,27 @@ export type RemoveSavedGamesRequest = { urls: string[] };
 
 export const SAVED_MAX_BATCH = 100;
 export const SAVED_MAX_GAMES = 2000;
+
+/* ---- Curated by players: the saved games someone chose to show everyone ---- */
+
+/** `PUT /v2/saved/curated`. The game has to be saved already. Returns `OkResponse`. */
+export type SetCuratedRequest = { url: string; curated: boolean };
+
+export type SharedGame = {
+  url: string;
+  title: string;
+  /** From Jamful's own game list, when the game is on it. */
+  genres: string[];
+  /** Cover file name under the site's `/covers/`, or null. */
+  cover: string | null;
+  curated_at: number;
+};
+
+/** `GET /v2/people/:username`: a public profile, newest first. No account needed. */
+export type ProfileResponse = { user: UserPreview; games: SharedGame[] };
+
+/** `GET /v2/discover`: what your friends and the people you follow curated, most people first. */
+export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })[] };
 
 /* ---- Following ---- */
 

@@ -1,8 +1,9 @@
 import type { OkResponse, SavedGamesResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
+import { getDiscover, getProfile, setCurated } from "../curated";
 import { follow, listFollows, unfollow } from "../follows";
 import { ApiError, devFlag, json, readJsonObject, requireString } from "../http";
-import { enforceRateLimit } from "../rate-limit";
+import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { RouteContext, Router } from "../router";
 import { listSaved, removeSaved, saveGames } from "../saved";
 import { requireUser } from "../session";
@@ -51,6 +52,30 @@ export function registerLibraryRoutes(router: Router): void {
     await removeSaved(env.JAMFUL_D1, user.id, body.urls, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
     syncSoon(c, user.id);
     return json(OK);
+  });
+
+  // ---- Curated: public ----------------------------------------------------------
+
+  router.put("/v2/saved/curated", async (c) => {
+    const { request, env } = c;
+    const user = await requireSignedUp(c);
+    const body = await readJsonObject(request);
+    if (typeof body.curated !== "boolean") throw new ApiError("invalid_request", "curated must be true or false.");
+    const url = requireString(body, "url", 4096);
+    await enforceRateLimit(env, request, "savedWritesPerUser", user.id);
+    await setCurated(env.JAMFUL_D1, user.id, url, body.curated, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
+    syncSoon(c, user.id);
+    return json(OK);
+  });
+
+  router.get("/v2/people/:username", async ({ request, env, params }) => {
+    await limitIp(env, request);
+    return json(await getProfile(env.JAMFUL_D1, params.username ?? ""), 200, { "Cache-Control": "public, max-age=60" });
+  });
+
+  router.get("/v2/discover", async (c) => {
+    const user = await requireSignedUp(c);
+    return json(await getDiscover(c.env.JAMFUL_D1, user.id), 200, PRIVATE);
   });
 
   // ---- Following ---------------------------------------------------------------

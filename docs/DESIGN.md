@@ -23,17 +23,19 @@ The main way through each part, starting from Home. The rest of this file has ev
 4. Friends: who is playing, and adding people
 5. Squads: exploring games together with friends you invite
 
-Following people was added after this list was made and has no place in the order yet.
+Following people and curating games were added after this list was made and have no place in the
+order yet.
 
 ## Rules
 
 - The popup is the main navigation. Full pages are for content: your games, and people's profiles.
 - Each screen has one lead thing. Reach everything else through icons.
-- Labels only. The interface never explains itself in sentences.
+- Labels only. The interface never explains itself in sentences. After an action, a short message says
+  what happened (see Messages).
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
-- Random game, saving and saved games need no account. Friends, squads and following do.
+- Random game, saving and saved games need no account. Friends, squads, following and curating do.
 
 ## Dropped, do not bring back
 
@@ -41,7 +43,11 @@ Following people was added after this list was made and has no place in the orde
 - Anything about strangers on the same page, including a count of them.
 - Tabs in the popup header. The two tabs on the Games page are fine.
 - Profiles inside the popup, and any sign of what the people you follow are playing.
-- The Discover page and Recently played.
+- The old Discover page of games to browse, and Recently played. The Discover tab is a different thing.
+- Sending feedback to developers.
+- Choosing for each game whether friends see you playing it. Hidden covers all of them.
+- A screen, menu item or line that explains who can see what.
+- The "…" menu on saved games. Star, pin and remove are on the game itself.
 - The characters, the hop animation and the black-and-white look.
 - "Stayed" or catching up in a squad.
 
@@ -52,27 +58,45 @@ everything following gives, and two people following each other are not friends.
 
 | | Anyone | Follower | Friend |
 | --- | --- | --- | --- |
-| Open their profile page | Yes | Yes | Yes |
-| See their saved games | Yes | Yes | Yes |
-| Their games appear in your Friends & following tab | No | Yes | Yes |
+| See their saved games | No | No | No |
+| Open their profile page, with their curated games | Yes | Yes | Yes |
+| Their curated games appear in your Discover tab | No | Yes | Yes |
 | See what they are playing | No | No | Yes |
 | Invite them to a squad | No | No | Yes |
 
-- Hidden stops friends seeing what you are playing. It does not hide your saved games.
-- Share, in a game's menu, hides that one game from everyone when off.
+- Saved games are private. Curated ones are the few of them a player puts on their profile with the star.
+- Removing a saved game takes it off the profile too.
+- Hidden stops friends seeing what you are playing. It does not hide your curated games.
 - "Who can add me" is about friend requests only. It does not stop people following you.
 - You can remove or block a follower.
 - How long you have played a game is only ever shown to you.
 
-Saved games never leave the browser today. For this they have to be stored on the server, for
-people with an account only. Before that ships, `SOCIAL_V2_SPEC.md` section 2 and the website's
-privacy page, which both promise otherwise, have to be rewritten.
+Private means other players can't see them. For people with an account, Jamful's server stores saved games,
+and Jamful could read them. How they are kept is in `docs/ATPROTO.md`. Before the extension uses this, the
+website's privacy page, which says likes stay in the browser, has to be rewritten.
+
+## Messages
+
+Shown for a moment after an action, with one button at most. They are the only place the interface says who
+can see something.
+
+| After | Message | Button |
+| --- | --- | --- |
+| Save | Saved. Only you see it | Undo |
+| Star | Curated. It's on your profile | View |
+| Star again | No longer curated | Undo |
+| Remove a saved game | Removed | Undo |
+| Follow | Following. Their games are in Discover | View |
+| Add friend | Request sent. Friends see each other play | |
+| Accepting a request | Friends. You'll see each other play | |
 
 ## What the code still has
 
-The code is from before this design. It still has the character look, page chat with its mute and
-report features, and the list of people on the same page. Squads, following and profile pages do
-not exist yet, in the extension, on the server or on the website.
+The extension and website are from before this design. The extension still has the character look, page chat
+with its mute and report features, and the list of people on the same page. Squads don't exist anywhere yet.
+
+The server has following, saved games, curated games, Discover, profiles, and sign-in with Google, X and
+Bluesky. The extension and website don't use any of it yet.
 
 The look to return to is in commit `158b786`. Take sizes, colours, wording and components from
 there, for example `git show 158b786:apps/extension/entrypoints/popup/home-view.tsx`. That
@@ -112,7 +136,8 @@ token list is `apps/extension/assets/tailwind.css` in `158b786`. The main ones:
 From top to bottom:
 
 - Header: logo and "Jamful", the Games icon, your avatar.
-- The page you are on, with Save or Saved. Not shown on a new tab.
+- The page you are on, with Save or Saved. Not shown on a new tab. Once it is saved, a star beside Saved
+  curates it.
 - Friends, playing first, with Play to open the same game. The icon beside the heading opens Add
   friends, with a count of waiting requests.
 - The squad line, always shown. Alone, it is you and an empty + circle.
@@ -120,9 +145,10 @@ From top to bottom:
 
 |   |   |   |
 | --- | --- | --- |
-| **On a game**<br>![Home: On a game](design/home-1-on-a-game.webp) | **Saved**<br>![Home: Saved](design/home-2-saved.webp) | **Unsaved**<br>![Home: Unsaved](design/home-3-unsaved.webp) |
-| **New tab**<br>![Home: New tab](design/home-4-new-tab.webp) | **Nobody playing**<br>![Home: Nobody playing](design/home-5-nobody-playing.webp) | **No friends yet**<br>![Home: No friends yet](design/home-6-no-friends-yet.webp) |
-| **Hidden**<br>![Home: Hidden](design/home-7-hidden.webp) | **No connection**<br>![Home: No connection](design/home-8-no-connection.webp) |   |
+| **On a game**<br>![Home: On a game](design/home-1-on-a-game.webp) | **Saved**<br>![Home: Saved](design/home-2-saved.webp) | **Curated**<br>![Home: Curated](design/home-3-curated.webp) |
+| **No longer curated**<br>![Home: No longer curated](design/home-4-no-longer-curated.webp) | **Unsaved**<br>![Home: Unsaved](design/home-5-unsaved.webp) | **New tab**<br>![Home: New tab](design/home-6-new-tab.webp) |
+| **Nobody playing**<br>![Home: Nobody playing](design/home-7-nobody-playing.webp) | **No friends yet**<br>![Home: No friends yet](design/home-8-no-friends-yet.webp) | **Hidden**<br>![Home: Hidden](design/home-9-hidden.webp) |
+| **No connection**<br>![Home: No connection](design/home-10-no-connection.webp) |    |    |
 
 ## Squad: getting together
 
@@ -157,8 +183,8 @@ offers Follow or Add friend.
 |   |   |   |
 | --- | --- | --- |
 | **Add friends**<br>![Add friends: Add friends](design/add-friends-1-add-friends.webp) | **No friends yet**<br>![Add friends: No friends yet](design/add-friends-2-no-friends-yet.webp) | **Wrong name**<br>![Add friends: Wrong name](design/add-friends-3-wrong-name.webp) |
-| **Request sent**<br>![Add friends: Request sent](design/add-friends-4-request-sent.webp) | **Link copied**<br>![Add friends: Link copied](design/add-friends-5-link-copied.webp) | **More**<br>![Add friends: More](design/add-friends-6-more.webp) |
-| **Remove**<br>![Add friends: Remove](design/add-friends-7-remove.webp) |   |   |
+| **Request sent**<br>![Add friends: Request sent](design/add-friends-4-request-sent.webp) | **Request accepted**<br>![Add friends: Request accepted](design/add-friends-5-request-accepted.webp) | **Link copied**<br>![Add friends: Link copied](design/add-friends-6-link-copied.webp) |
+| **More**<br>![Add friends: More](design/add-friends-7-more.webp) | **Remove**<br>![Add friends: Remove](design/add-friends-8-remove.webp) |    |
 
 ## Follow
 
@@ -168,58 +194,77 @@ offers Follow or Add friend.
 
 |   |   |   |
 | --- | --- | --- |
-| **Find someone**<br>![Follow: Find someone](design/follow-1-find-someone.webp) | **Everyone you follow**<br>![Follow: Everyone you follow](design/follow-2-everyone-you-follow.webp) | **Your followers**<br>![Follow: Your followers](design/follow-3-your-followers.webp) |
+| **Find someone**<br>![Follow: Find someone](design/follow-1-find-someone.webp) | **Followed**<br>![Follow: Followed](design/follow-2-followed.webp) | **Everyone you follow**<br>![Follow: Everyone you follow](design/follow-3-everyone-you-follow.webp) |
+| **Your followers**<br>![Follow: Your followers](design/follow-4-your-followers.webp) |    |    |
 
 ## Sign up
 
-Google, X, or email with a six-digit code. Then a username. **The Google and X screens are proposed, not
-approved yet.**
+Google, X, Bluesky, or email with a six-digit code. Then a username.
 
-Google and X open in a tab of their own, because a popup closes as soon as it loses focus. The tab ends on
+They open in a tab of their own, because a popup closes as soon as it loses focus. The tab ends on
 a page saying it worked or didn't. Opening Jamful from there carries on, which works the same in every
 browser, Safari included.
 
+Bluesky asks for the handle first, because the person's own host does the signing in. Any AT Protocol account
+works, not only ones on bsky.social. The username starts out as the first part of the handle.
+
 |   |   |   |
 | --- | --- | --- |
-| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Back from Google or X**<br>![Sign up: Back from Google or X](design/sign-up-2-back-from-google-or-x.webp) | **Cancelled at Google or X**<br>![Sign up: Cancelled at Google or X](design/sign-up-3-cancelled-at-google-or-x.webp) |
-| **Wrong email**<br>![Sign up: Wrong email](design/sign-up-4-wrong-email.webp) | **Code**<br>![Sign up: Code](design/sign-up-5-code.webp) | **Wrong code**<br>![Sign up: Wrong code](design/sign-up-6-wrong-code.webp) |
-| **Username**<br>![Sign up: Username](design/sign-up-7-username.webp) | **Taken**<br>![Sign up: Taken](design/sign-up-8-taken.webp) |   |
+| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Bluesky**<br>![Sign up: Bluesky](design/sign-up-2-bluesky.webp) | **Wrong handle**<br>![Sign up: Wrong handle](design/sign-up-3-wrong-handle.webp) |
+| **Back from Google, X or Bluesky**<br>![Sign up: Back from Google, X or Bluesky](design/sign-up-4-back-from-google-x-or-bluesky.webp) | **Cancelled there**<br>![Sign up: Cancelled there](design/sign-up-5-cancelled-there.webp) | **Wrong email**<br>![Sign up: Wrong email](design/sign-up-6-wrong-email.webp) |
+| **Code**<br>![Sign up: Code](design/sign-up-7-code.webp) | **Wrong code**<br>![Sign up: Wrong code](design/sign-up-8-wrong-code.webp) | **Username**<br>![Sign up: Username](design/sign-up-9-username.webp) |
+| **Taken**<br>![Sign up: Taken](design/sign-up-10-taken.webp) |    |    |
 
 ## Settings
 
 The avatar opens a small menu. Profile, your own page, and Settings are inside it.
 
+Bluesky can be connected and disconnected here. It can't be disconnected while it is the only way to sign in.
+
 |   |   |   |
 | --- | --- | --- |
-| **Menu**<br>![Settings: Menu](design/settings-1-menu.webp) | **Settings**<br>![Settings: Settings](design/settings-2-settings.webp) | **Delete account**<br>![Settings: Delete account](design/settings-3-delete-account.webp) |
+| **Menu**<br>![Settings: Menu](design/settings-1-menu.webp) | **Settings**<br>![Settings: Settings](design/settings-2-settings.webp) | **Bluesky connected**<br>![Settings: Bluesky connected](design/settings-3-bluesky-connected.webp) |
+| **Delete account**<br>![Settings: Delete account](design/settings-4-delete-account.webp) |    |    |
 
 ## Games page
 
 A full tab, opened from the Games icon, with two tabs of its own. Both have search, sort and genre
 chips. Only genres in the list appear, most common first.
 
-- **Saved:** your saved games.
-- **Friends & following:** games saved by your friends and the people you follow, most saved first,
-  including ones you have saved too. Each shows who saved it. Pressing a face opens that person's
-  page. The green dot is for friends who are playing it now, never for people you only follow.
+### Saved
+
+Your saved games. Curated ones always show their star. Pointing at a game shows its star, pin and remove.
+The Curated switch leaves only curated ones.
 
 |   |   |
 | --- | --- |
-| **Saved**<br>![Games page: Saved](design/games-page-1-saved.webp) | **Friends & following**<br>![Games page: Friends & following](design/games-page-2-friends-following.webp) |
-| **Friends & following, filtered**<br>![Games page: Friends & following, filtered](design/games-page-3-filtered.webp) | **Nobody added yet**<br>![Games page: Nobody added yet](design/games-page-4-nobody-added-yet.webp) |
-| **Filtered**<br>![Games page: Filtered](design/games-page-5-filtered.webp) | **Searched**<br>![Games page: Searched](design/games-page-6-searched.webp) |
-| **No matches**<br>![Games page: No matches](design/games-page-7-no-matches.webp) | **No saved games**<br>![Games page: No saved games](design/games-page-8-no-saved-games.webp) |
-| **More**<br>![Games page: More](design/games-page-9-more.webp) | **Feedback**<br>![Games page: Feedback](design/games-page-10-feedback.webp) |
-| **Pinned**<br>![Games page: Pinned](design/games-page-11-pinned.webp) | **Removed**<br>![Games page: Removed](design/games-page-12-removed.webp) |
+| **Saved**<br>![Games page: Saved: Saved](design/games-page-saved-1-saved.webp) | **Pointing at a game**<br>![Games page: Saved: Pointing at a game](design/games-page-saved-2-pointing-at-a-game.webp) |
+| **Star pressed**<br>![Games page: Saved: Star pressed](design/games-page-saved-3-star-pressed.webp) | **Curated switched on**<br>![Games page: Saved: Curated switched on](design/games-page-saved-4-curated-switched-on.webp) |
+| **Nothing curated yet**<br>![Games page: Saved: Nothing curated yet](design/games-page-saved-5-nothing-curated-yet.webp) | **Filtered**<br>![Games page: Saved: Filtered](design/games-page-saved-6-filtered.webp) |
+| **Searched**<br>![Games page: Saved: Searched](design/games-page-saved-7-searched.webp) | **No matches**<br>![Games page: Saved: No matches](design/games-page-saved-8-no-matches.webp) |
+| **No saved games**<br>![Games page: Saved: No saved games](design/games-page-saved-9-no-saved-games.webp) | **Pinned**<br>![Games page: Saved: Pinned](design/games-page-saved-10-pinned.webp) |
+| **Removed**<br>![Games page: Saved: Removed](design/games-page-saved-11-removed.webp) |    |
+
+### Discover
+
+Games curated by your friends and the people you follow, most people first, including ones you have saved
+too. Each shows who curated it. Pressing a face opens that person's page. The green dot is for friends who
+are playing it now, never for people you only follow.
+
+|   |   |
+| --- | --- |
+| **Discover**<br>![Games page: Discover: Discover](design/games-page-discover-1-discover.webp) | **Filtered**<br>![Games page: Discover: Filtered](design/games-page-discover-2-filtered.webp) |
+| **Nobody added yet**<br>![Games page: Discover: Nobody added yet](design/games-page-discover-3-nobody-added-yet.webp) |    |
 
 ## Profile page
 
 A public web page at `jamful.social/<username>`. It works without the extension.
 
-- Saved games, with search, sort and genre chips. No tabs, because a friends tab would show
-  strangers who that person's friends are.
+- Curated games, newest first. No tabs, because a friends tab would show strangers who that person's
+  friends are.
 - Friends also see what the person is playing, large at the top, with Play.
-- Follow and Add friend are at the top right. A friend's page shows neither. Your own has Copy link.
+- Follow and Add friend are at the top right. A friend's page shows neither. Your own has Copy link,
+  and Pick games while nothing is curated.
 - Without the extension, Add to Chrome takes their place. On a phone there is no install button.
 - **The invite link is a different link.** `jamful.social/add/<code>` holds a secret code that makes
   two people friends at once and expires after 7 days. The profile address must never do that. Both
@@ -227,11 +272,12 @@ A public web page at `jamful.social/<username>`. It works without the extension.
 
 |   |   |
 | --- | --- |
-| **Someone new**<br>![Profile page: Someone new](design/profile-page-1-someone-new.webp) | **Following**<br>![Profile page: Following](design/profile-page-2-following.webp) |
+| **Someone new**<br>![Profile page: Someone new](design/profile-page-1-someone-new.webp) | **Followed**<br>![Profile page: Followed](design/profile-page-2-followed.webp) |
 | **A friend, playing**<br>![Profile page: A friend, playing](design/profile-page-3-a-friend-playing.webp) | **A friend, not playing**<br>![Profile page: A friend, not playing](design/profile-page-4-a-friend-not-playing.webp) |
-| **No saved games**<br>![Profile page: No saved games](design/profile-page-5-no-saved-games.webp) | **Your own**<br>![Profile page: Your own](design/profile-page-6-your-own.webp) |
-| **Without Jamful**<br>![Profile page: Without Jamful](design/profile-page-7-without-jamful.webp) | **From an invite link**<br>![Profile page: From an invite link](design/profile-page-8-from-an-invite-link.webp) |
-| **Wrong name**<br>![Profile page: Wrong name](design/profile-page-9-wrong-name.webp) | **On a phone**<br>![Profile page: On a phone](design/profile-page-10-on-a-phone.webp) |
+| **Nothing curated**<br>![Profile page: Nothing curated](design/profile-page-5-nothing-curated.webp) | **Your own**<br>![Profile page: Your own](design/profile-page-6-your-own.webp) |
+| **Your own, nothing curated**<br>![Profile page: Your own, nothing curated](design/profile-page-7-your-own-nothing-curated.webp) | **Without Jamful**<br>![Profile page: Without Jamful](design/profile-page-8-without-jamful.webp) |
+| **From an invite link**<br>![Profile page: From an invite link](design/profile-page-9-from-an-invite-link.webp) | **Wrong name**<br>![Profile page: Wrong name](design/profile-page-10-wrong-name.webp) |
+| **On a phone**<br>![Profile page: On a phone](design/profile-page-11-on-a-phone.webp) |    |
 
 ## Limits to build around
 

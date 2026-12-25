@@ -9,7 +9,6 @@ import {
 import { cleanText } from "../chat-text";
 import {
   ApiError,
-  clientIp,
   devFlag,
   isAllowedOrigin,
   json,
@@ -19,8 +18,7 @@ import {
 } from "../http";
 import { sanitizeTitle } from "../presence";
 import { publicId } from "../public-id";
-import { logWorkerError } from "../public-errors";
-import { enforceRateLimit } from "../rate-limit";
+import { enforceRateLimit, limitIp } from "../rate-limit";
 import { ROOM_CONNECT_HEADER, type RoomConnect } from "../room-do";
 import { gameRoom, requireGameUrl } from "../room-key";
 import type { RouteContext, Router } from "../router";
@@ -28,21 +26,6 @@ import { optionalUser, requireUser } from "../session";
 import { canCustomizeUsername, getUserById, type UserRow } from "../users";
 
 const OK: OkResponse = { ok: true };
-
-/**
- * Per-IP limit held in memory at the edge, so it costs no D1 writes. It is only
- * a brake on abuse: without the binding, requests are served.
- */
-async function limitIp(env: Env, request: Request): Promise<void> {
-  if (!env.ROOM_LIMIT || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
-  let allowed = true;
-  try {
-    allowed = (await env.ROOM_LIMIT.limit({ key: clientIp(request) })).success;
-  } catch (error) {
-    logWorkerError("rate limiter unavailable", error);
-  }
-  if (!allowed) throw new ApiError("rate_limited", undefined, { "Retry-After": "60" });
-}
 
 /** The signed-in user or null. A token that is present but bad is an error, not "signed out". */
 async function callerIfAny({ request, env }: RouteContext): Promise<UserRow | null> {

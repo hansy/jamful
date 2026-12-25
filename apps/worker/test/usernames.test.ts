@@ -8,7 +8,7 @@ describe("username rules", () => {
     expect(user.me.username).toMatch(GENERATED_USERNAME_PATTERN);
     expect(user.me.username_is_generated).toBe(true);
     expect(user.me.can_customize_username).toBe(false);
-    expect(user.me.verified).toEqual({ email: false, google: false, x_username: null });
+    expect(user.me.verified).toEqual({ email: false, google: false, bluesky: null, x_username: null });
     expect(user.me.settings.friend_requests).toBe("anyone");
   });
 
@@ -176,17 +176,10 @@ describe("username rules", () => {
     const b = await newUser();
     const sent = await api("POST", "/v2/friends/requests", { token: a.token, body: { username: b.me.username } });
     expect(sent.status).toBe(200);
-    // Feedback needs a verified account.
-    await verifyEmail(a);
-    const feedback = await api("POST", "/v2/feedback", { token: a.token, body: { url: "https://example.com/g", text: "keep me" } });
-    expect(feedback.status).toBe(200);
     expect((await api("DELETE", "/v2/me", { token: a.token })).body).toEqual({ ok: true });
     expect((await api("GET", "/v2/me", { token: a.token })).status).toBe(401);
     const friends = await api("GET", "/v2/friends", { token: b.token });
     expect(friends.body.incoming).toEqual([]);
-    // Feedback survives account deletion without the identity.
-    const kept = await env.JAMFUL_D1.prepare("SELECT user_id, game_url, text FROM feedback WHERE text = 'keep me'").all();
-    expect(kept.results).toEqual([{ user_id: null, game_url: "https://example.com/g", text: "keep me" }]);
   });
 
   it("rate limits anonymous account creation per IP", async () => {

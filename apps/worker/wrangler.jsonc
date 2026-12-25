@@ -9,11 +9,14 @@
   // in .env.local, written by scripts/dev-setup.ts. Never add dev flags here.
   "vars": {
     "SITE_URL": "https://jamful.social",
+    // Names Jamful to other AT Protocol servers, so it must stay the same (docs/ATPROTO.md).
+    "API_URL": "https://api.jamful.social",
     "EMAIL_FROM_ADDRESS": "no-reply@jamful.social",
   },
   // Secrets (wrangler secret put): JWT_SECRET, EMAIL_HASH_KEY, X_CLIENT_ID, X_CLIENT_SECRET,
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and for AT Protocol (docs/ATPROTO.md)
-  // ATPROTO_PDS_URL, ATPROTO_PDS_ADMIN_PASSWORD, ATPROTO_HANDLE_DOMAIN, ATPROTO_ACCOUNT_KEY.
+  // ATPROTO_PDS_URL, ATPROTO_PDS_ADMIN_PASSWORD, ATPROTO_HANDLE_DOMAIN, ATPROTO_ACCOUNT_KEY,
+  // and ATPROTO_CLIENT_KEY for signing in with Bluesky.
   "d1_databases": [
     {
       "binding": "JAMFUL_D1",

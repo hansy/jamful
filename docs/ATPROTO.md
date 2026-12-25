@@ -1,22 +1,26 @@
 # AT Protocol
 
-Every signed-up player gets an AT Protocol account that Jamful makes and runs for them. They never see
-it and never need to know about it. Their saved games, friends and follows are kept there as well as in
-Jamful's own database.
+Every signed-up player has an AT Protocol account. Their saved and curated games, friends and follows are kept
+there as well as in Jamful's own database. There are two kinds:
 
-**Status, 2026-12-24:** the server side is built and off. It turns on when all four `ATPROTO_*` settings are
-set. Without them everything else works the same. The extension doesn't use the new sign-in, saved-games or
-following routes yet.
+- **Their own**, on Bluesky or any other host, if they sign in with it or connect it. Jamful is a guest there.
+- **One Jamful makes and runs for them** otherwise. They never see it and never need to know about it.
+
+**Status, 2026-12-24:** the server side is built and off. It turns on when the first four `ATPROTO_*` settings
+are set, and signing in with Bluesky when `ATPROTO_CLIENT_KEY` is set too. Without them everything else works
+the same. The extension and website don't use any of this yet. It was tested against the official server
+software on one machine, never against Bluesky's own servers.
 
 ## What goes where
 
 | What | Record type | Who can read it on AT Protocol |
 | --- | --- | --- |
 | Follows | `social.jamful.graph.follow` | Everyone. These are ordinary public records. |
-| Saved games | `social.jamful.library.game` | Only the player's own account, and Jamful, which runs it |
-| Friends | `social.jamful.graph.friend` | Only the player's own account, and Jamful, which runs it |
+| Curated games | `community.lexicon.bookmarks.bookmark` | Everyone. This is the community's shared bookmark format, so other apps can show them. |
+| Saved games | `social.jamful.library.game` | Only the player, Jamful, and whoever runs the account's host |
+| Friends | `social.jamful.graph.friend` | Only the player, Jamful, and whoever runs the account's host |
 
-The definitions are in `lexicons/`. Friends are private because `docs/DESIGN.md` says strangers must not be
+The definitions of the `social.jamful` ones are in `lexicons/`. Friends are private because `docs/DESIGN.md` says strangers must not be
 able to see who someone's friends are.
 
 Saved games and friends sit in a private "space" (`social.jamful.private`, key `self`). Three things to know
@@ -26,6 +30,7 @@ about spaces:
   change there can't lose anything.
 - They are private, **not encrypted**. Whoever runs the server can read them.
 - They need the official server, `@atproto/pds`, version 0.7.3 or later. That is the version this was tested on.
+  If someone's own host has no spaces, their saved games and friends stay in Jamful's database only.
 
 An account's identifier (DID) and every handle it has had are public for good, even after the
 player deletes their account. The username is part of the handle.
@@ -40,8 +45,10 @@ player deletes their account. The username is part of the handle.
 
 So a player never waits for the AT Protocol server, and nothing breaks for them while it is down.
 
-It only goes one way, from Jamful to AT Protocol. Nobody else can write to these accounts, because only Jamful
-has their passwords.
+It only goes one way, from Jamful to AT Protocol. If someone changes Jamful's records in their own account with
+another app, Jamful doesn't notice.
+
+For the accounts Jamful runs:
 
 - **When accounts are made:** once a player has signed up and picked a username, or an hour after signing up if
   they haven't.
@@ -51,6 +58,19 @@ has their passwords.
   made-up one at `users.jamful.social`, which must never receive mail.
 - **Deleting an account** deletes it on the AT Protocol server too, along with other people's follow and
   friend records that name it.
+
+For people's own accounts:
+
+- **What Jamful may do** is limited to writing follows and bookmarks, and its own private space. It can't post,
+  read messages or see anything else private. The person sees that list when they agree.
+- **Connecting one** to an existing Jamful account moves the records there and deletes the account Jamful ran.
+  Friends' and followers' records are changed to name the new one.
+- **Disconnecting**, or deleting the Jamful account, takes out Jamful's follows, the bookmarks Jamful made and
+  the private space, then gives up access. Bookmarks from other apps are left alone. After disconnecting, Jamful
+  makes an account for them again.
+- **When access ends**, because the person removed it or didn't use Jamful for a long time, everything keeps
+  working from Jamful's database. Signing in with Bluesky again brings the account up to date.
+- Jamful never has the password. It keeps a token, encrypted with `ATPROTO_ACCOUNT_KEY`.
 
 ## Setting it up
 
@@ -75,13 +95,21 @@ These steps need the owner. Do them in this order.
    | `ATPROTO_PDS_ADMIN_PASSWORD` | `PDS_ADMIN_PASSWORD` from the server |
    | `ATPROTO_HANDLE_DOMAIN` | `jamful.social` |
    | `ATPROTO_ACCOUNT_KEY` | `openssl rand -hex 32` |
+   | `ATPROTO_CLIENT_KEY` | For signing in with Bluesky. Run the command below in `apps/worker` and use the whole line it prints. |
+
+   ```bash
+   bun -e 'import {JoseKey} from "@atproto/jwk-jose"; console.log(JSON.stringify((await JoseKey.generate(["ES256"], "jamful")).privateJwk))'
+   ```
+
+   `API_URL` in `wrangler.jsonc` is part of the name other servers know Jamful by. Changing it makes everyone who
+   signed in with Bluesky do it again.
 
 5. **Ask the relays** (the services that pass public records around the network) about their limit on accounts
    from new servers before opening sign-ups widely. Going over it delays public follows showing up elsewhere. It
    doesn't affect Jamful.
 6. **Update the privacy page** before players' data starts going there. It says likes stay in the browser and
-   lists what an account stores. It has to mention Google, saved games, follows, and the permanent public
-   identifier.
+   lists what an account stores. It has to mention Google and Bluesky, saved games, curated games being public,
+   follows, and the permanent public identifier.
 7. Publish the definitions in `lexicons/`, which needs a DNS record for `jamful.social`. Other apps need this to
    understand the records. Jamful doesn't.
 
@@ -89,15 +117,16 @@ These steps need the owner. Do them in this order.
 
 | What | If it is lost |
 | --- | --- |
-| `ATPROTO_ACCOUNT_KEY` | Jamful can't open the account passwords it stored. Each has to be reset with the server's admin password. |
+| `ATPROTO_ACCOUNT_KEY` | Jamful can't open the account passwords it stored. Each has to be reset with the server's admin password. People with their own account have to sign in again. |
+| `ATPROTO_CLIENT_KEY` | People with their own account have to sign in with it again. |
 | The server's `PDS_PLC_ROTATION_KEY` | Nobody can move or fix the accounts' identities, ever. |
 | The server's disk | The accounts' own signing keys are on it. The records themselves can be rebuilt from the database. |
 
-Keep the first two in a password manager, apart from the server and its backups.
+Keep the keys in a password manager, apart from the server and its backups.
 
-## Signing in with Google and X
+## Signing in with Google, X and Bluesky
 
-Players can sign in with Google, X or email. An account can have all three. Nobody signs in with AT Protocol.
+Players can sign in with Google, X, Bluesky or email. An account can have all four.
 
 - **Google:** in Google Cloud, make an OAuth client of the type "Web application". The redirect address is
   `https://api.jamful.social/v2/auth/oauth/google/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
@@ -105,14 +134,15 @@ Players can sign in with Google, X or email. An account can have all three. Nobo
   `X_CLIENT_ID` and `X_CLIENT_SECRET`. X charges for each profile it hands over, and every sign-in needs one:
   $0.010 each on its [price list](https://docs.x.com/x-api/getting-started/pricing) on 2026-12-24. Google
   sign-in has no such charge.
+- **Bluesky**, or any other AT Protocol host: nothing to register. Only the settings above. It has no charge.
 
-Leave both settings empty to keep one of them off.
+Leave the settings empty to keep one of them off.
 
 The steps, in `src/oauth.ts`:
 
-1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start`, and opens the address it gets back
+1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start` (for Bluesky, with the handle), and opens the address it gets back
    in a tab.
-2. Google or X sends the tab to the callback, which checks who it is and moves on to
+2. The provider sends the tab to the callback, which checks who it is and moves on to
    `jamful.social/signed-in#flow=…&code=…`, or `#error=cancelled` or `#error=failed`.
 3. The extension reads the code from that page and sends it with its secret to `/v2/auth/oauth/claim`, which
    signs it in. The code alone is no use to anyone else, and it works once.

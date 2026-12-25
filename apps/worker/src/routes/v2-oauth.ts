@@ -1,11 +1,15 @@
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@jamful/shared";
 import { wake } from "../atproto/changes";
-import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
+import { CLIENT_METADATA_PATH, clientMetadata } from "../atproto/client";
+import { atprotoConfig } from "../atproto/config";
+import { disconnectOwnAccount } from "../atproto/own";
+import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
+import { ApiError, clientIp, json, optionalString, readJsonObject, requireString } from "../http";
 import { claimOAuth, finishOAuth, startOAuth } from "../oauth";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
-import { optionalUser, sessionResponse } from "../session";
-import { touchLogin, type UserRow } from "../users";
+import { optionalUser, requireUser, sessionResponse } from "../session";
+import { toMe, touchLogin, type UserRow } from "../users";
 
 function providerOf(value: unknown): OAuthProvider {
   const provider = OAUTH_PROVIDERS.find((known) => known === value);
@@ -34,11 +38,19 @@ export function registerOAuthRoutes(router: Router): void {
         provider: providerOf(body.provider),
         claimChallenge,
         linkUserId: caller?.id ?? null,
+        handle: optionalString(body, "handle") ?? "",
       }),
     );
   });
 
-  // Opened by the browser itself, on the way back from Google or X.
+  // Read by other AT Protocol servers, to know who is asking.
+  router.get(CLIENT_METADATA_PATH, async ({ env }) => {
+    const client = atprotoConfig(env)?.client;
+    if (!client) throw new ApiError("not_found");
+    return json(await clientMetadata(client), 200, { "Cache-Control": "public, max-age=300" });
+  });
+
+  // Opened by the browser itself, on the way back from the provider.
   router.get("/v2/auth/oauth/:provider/callback", async ({ env, params, url }) => {
     return new Response(null, {
       status: 302,
@@ -50,7 +62,8 @@ export function registerOAuthRoutes(router: Router): void {
     });
   });
 
-  router.post("/v2/auth/oauth/claim", async ({ request, env }) => {
+  router.post("/v2/auth/oauth/claim", async (c) => {
+    const { request, env } = c;
     await enforceRateLimit(env, request, "oauthPerIp", clientIp(request));
     const body = await readJsonObject(request);
     const user = await claimOAuth(
@@ -64,6 +77,18 @@ export function registerOAuthRoutes(router: Router): void {
     );
     await touchLogin(env.JAMFUL_D1, user.id);
     await wake(env.JAMFUL_D1, user.id).run();
+    // Connecting an account of their own leaves the one Jamful ran for them to delete.
+    if (user.atproto_did) {
+      deleteAccountsSoon(c);
+      syncSoon(c, user.id);
+    }
     return json(await sessionResponse(env, user));
+  });
+
+  router.delete("/v2/me/bluesky", async (c) => {
+    const user = await disconnectOwnAccount(c.env.JAMFUL_D1, await requireUser(c.request, c.env));
+    deleteAccountsSoon(c);
+    syncSoon(c, user.id);
+    return json(toMe(user));
   });
 }

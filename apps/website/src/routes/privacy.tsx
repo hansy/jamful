@@ -52,7 +52,7 @@ function PrivacyPage() {
 
       <Section title="Friends">
         <p>
-          Friends see the game you are playing only if you have liked it and sharing is on for it. The page's
+          Friends see the game you are playing only if you have liked it. The page's
           title may be sent with its address, so the game has a name.
         </p>
       </Section>

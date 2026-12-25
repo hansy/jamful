@@ -28,6 +28,7 @@ export default defineConfig({
             ATPROTO_PDS_ADMIN_PASSWORD: "",
             ATPROTO_HANDLE_DOMAIN: "",
             ATPROTO_ACCOUNT_KEY: "",
+            ATPROTO_CLIENT_KEY: "",
             DEV_RELAX_RATE_LIMITS: "0",
           },
           d1Databases: {

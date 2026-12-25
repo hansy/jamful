@@ -2,7 +2,7 @@
 import { browser, type Browser } from "wxt/browser";
 import { JamfulApiError } from "@jamful/extension-api";
 import type { ExternalAcceptInviteResponse, ExternalMessage, ExternalPingResponse } from "@jamful/shared";
-import { isLikeableUrl, normalizeFeedbackText, normalizeGameUrl, presenceUrl } from "@jamful/extension-core";
+import { isLikeableUrl, normalizeGameUrl, presenceUrl } from "@jamful/extension-core";
 import { EXTERNAL_ORIGINS } from "../build-flags";
 import { hasDataConsent } from "../permissions";
 import {
@@ -191,17 +191,6 @@ const handlers: Handlers = {
   "jamful:remove-friend": async (m) => {
     await apiClient().removeFriend(requireString(m.userId));
     await afterFriendsChange();
-    return null;
-  },
-  "jamful:send-feedback": async (m) => {
-    const url = presenceUrl(typeof m.url === "string" ? m.url : null);
-    const text = normalizeFeedbackText(typeof m.text === "string" ? m.text : "");
-    if (!url || !text) throw new BgError("invalid_request");
-    // Firefox: the game URL and the message are sent; both need consent (no-op on Chrome).
-    if (!(await hasDataConsent("browsingActivity")) || !(await hasDataConsent("personalCommunications"))) {
-      throw new BgError("consent_required");
-    }
-    await apiClient().sendFeedback({ url, text });
     return null;
   },
   "jamful:get-invite": async () => apiClient().getMyInvite(),

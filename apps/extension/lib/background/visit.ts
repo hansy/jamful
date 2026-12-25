@@ -98,7 +98,7 @@ async function nextVisit(
     await end(visit);
     visit = null;
   }
-  const share = game.like?.sharePresence === true;
+  const share = Boolean(game.like);
   if (!visit) {
     return {
       url: game.url,

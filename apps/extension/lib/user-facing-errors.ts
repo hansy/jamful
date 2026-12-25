@@ -44,7 +44,7 @@ const CODE_MESSAGES: Record<string, string> = {
   // BackgroundErrorCode
   no_account: "Sign up first.",
   like_not_found: "That game is no longer on your shelf.",
-  consent_required: "Allow Jamful to send data to its server to use friends and feedback.",
+  consent_required: "Allow Jamful to send data to its server to use friends.",
   not_configured: "Jamful isn't configured correctly in this build.",
   network_error: "Jamful couldn't reach the server. Check your connection and try again.",
   timeout: "Jamful timed out. Try again.",

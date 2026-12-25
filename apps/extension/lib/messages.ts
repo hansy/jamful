@@ -87,7 +87,6 @@ export type BackgroundApi = {
   "jamful:decline-friend-request": [{ userId: string }, null];
   "jamful:cancel-friend-request": [{ userId: string }, null];
   "jamful:remove-friend": [{ userId: string }, null];
-  "jamful:send-feedback": [{ url: string; text: string }, null];
   "jamful:get-invite": [Record<string, never>, InviteResponse];
   "jamful:reset-invite": [Record<string, never>, InviteResponse];
 };

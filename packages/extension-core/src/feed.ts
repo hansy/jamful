@@ -1,4 +1,4 @@
-import { FEEDBACK_MAX_LENGTH, type FeedEntryV2, type FeedResponse, type UserPreview } from "@jamful/shared";
+import type { FeedEntryV2, FeedResponse, UserPreview } from "@jamful/shared";
 
 export function emptyFeed(): FeedResponse {
   return { entries: [], pending_requests: 0 };
@@ -100,15 +100,4 @@ export function mergeFriendsWithFeed(
       Number(b.playing != null) - Number(a.playing != null) ||
       name(a).localeCompare(name(b), undefined, { sensitivity: "base" }),
   );
-}
-
-/**
- * Trim feedback text and check its length (1 to `FEEDBACK_MAX_LENGTH`
- * characters; line breaks kept). Returns the text to send, or null if invalid.
- */
-export function normalizeFeedbackText(raw: string): string | null {
-  if (typeof raw !== "string") return null;
-  const text = raw.trim();
-  if (!text || text.length > FEEDBACK_MAX_LENGTH) return null;
-  return text;
 }

@@ -1,4 +1,8 @@
 import { OAUTH_DONE_PATH, OAUTH_FLOW_TTL_MS, type OAuthProvider } from "@jamful/shared";
+import { beginOwnAccount, finishOwnAccount } from "./atproto/client";
+import { atprotoConfig, type AtprotoConfig, type ClientConfig } from "./atproto/config";
+import { open, seal } from "./atproto/crypto";
+import { resolveOwnAccount } from "./atproto/own";
 import { buildXAuthorizationUrl, exchangeXAuthorizationCode, fetchXMe, type XUser } from "./auth-x";
 import { fromBase64url, toBase64url } from "./bytes";
 import { isUniqueViolation } from "./db";
@@ -8,13 +12,15 @@ import { logWorkerError } from "./public-errors";
 import { createUser, getUserByEmailHash, getUserByGoogleId, getUserById, type UserRow } from "./users";
 import { resolveXUser } from "./x-account";
 
-/** Signing in with Google or X in an ordinary tab. The steps are in packages/shared/src/social.ts. */
+/** Signing in with Google, X or Bluesky in an ordinary tab. The steps are in packages/shared/src/social.ts. */
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 type Identity =
   | { provider: "x"; user: XUser }
+  /** `session` is encrypted, for this flow alone. */
+  | { provider: "bluesky"; did: string; handle: string | null; session: string }
   | {
       provider: "google";
       id: string;
@@ -28,7 +34,8 @@ type Flow = {
   id: string;
   provider: OAuthProvider;
   redirect_uri: string;
-  code_verifier: string;
+  code_verifier: string | null;
+  atproto_state: string | null;
   claim_challenge: string;
   link_user_id: string | null;
   code_hash: string | null;
@@ -43,31 +50,28 @@ async function sha256(text: string): Promise<string> {
   return toBase64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
 }
 
+function ownAccounts(env: Env): AtprotoConfig & { client: ClientConfig } {
+  const config = atprotoConfig(env);
+  if (config?.client) return { ...config, client: config.client };
+  requireVar(env, "ATPROTO_CLIENT_KEY");
+  throw new ApiError("misconfigured");
+}
+
 export async function startOAuth(
   env: Env,
   apiOrigin: string,
-  input: { provider: OAuthProvider; claimChallenge: string; linkUserId: string | null },
+  input: { provider: OAuthProvider; claimChallenge: string; linkUserId: string | null; handle: string },
 ): Promise<{ flow: string; authorization_url: string }> {
+  if (input.provider === "bluesky") {
+    const begun = await beginOwnAccount(ownAccounts(env), input.handle);
+    await keepFlow(env, { ...input, flow: begun.state, redirectUri: "", codeVerifier: null, atprotoState: begun.sealedState });
+    return { flow: begun.state, authorization_url: begun.url };
+  }
   const clientId = requireVar(env, input.provider === "google" ? "GOOGLE_CLIENT_ID" : "X_CLIENT_ID");
   const flow = randomToken();
   const codeVerifier = randomToken();
   const redirectUri = `${apiOrigin}/v2/auth/oauth/${input.provider}/callback`;
-  const now = Date.now();
-  await env.JAMFUL_D1.batch([
-    env.JAMFUL_D1.prepare(`DELETE FROM oauth_flows WHERE expires_at < ?`).bind(now),
-    env.JAMFUL_D1.prepare(
-      `INSERT INTO oauth_flows (id, provider, redirect_uri, code_verifier, claim_challenge, link_user_id, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      flow,
-      input.provider,
-      redirectUri,
-      codeVerifier,
-      input.claimChallenge,
-      input.linkUserId,
-      now + OAUTH_FLOW_TTL_MS,
-    ),
-  ]);
+  await keepFlow(env, { ...input, flow, redirectUri, codeVerifier, atprotoState: null });
   const codeChallenge = await sha256(codeVerifier);
   if (input.provider === "x") {
     return { flow, authorization_url: buildXAuthorizationUrl({ clientId, redirectUri, state: flow, codeChallenge }) };
@@ -88,7 +92,39 @@ export async function startOAuth(
   return { flow, authorization_url: url.href };
 }
 
-/** Where to send the tab once Google or X is done with it. */
+async function keepFlow(
+  env: Env,
+  flow: {
+    flow: string;
+    provider: OAuthProvider;
+    redirectUri: string;
+    codeVerifier: string | null;
+    atprotoState: string | null;
+    claimChallenge: string;
+    linkUserId: string | null;
+  },
+): Promise<void> {
+  const now = Date.now();
+  await env.JAMFUL_D1.batch([
+    env.JAMFUL_D1.prepare(`DELETE FROM oauth_flows WHERE expires_at < ?`).bind(now),
+    env.JAMFUL_D1.prepare(
+      `INSERT INTO oauth_flows
+        (id, provider, redirect_uri, code_verifier, atproto_state, claim_challenge, link_user_id, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      flow.flow,
+      flow.provider,
+      flow.redirectUri,
+      flow.codeVerifier,
+      flow.atprotoState,
+      flow.claimChallenge,
+      flow.linkUserId,
+      now + OAUTH_FLOW_TTL_MS,
+    ),
+  ]);
+}
+
+/** Where to send the tab once the provider is done with it. */
 export async function finishOAuth(env: Env, provider: OAuthProvider, params: URLSearchParams): Promise<string> {
   const done = (fragment: Record<string, string>) =>
     `${optionalVar(env, "SITE_URL") ?? "https://jamful.social"}${OAUTH_DONE_PATH}#${new URLSearchParams(fragment)}`;
@@ -112,7 +148,9 @@ export async function finishOAuth(env: Env, provider: OAuthProvider, params: URL
   try {
     const identity = provider === "google"
       ? await googleIdentity(env, flow, authorizationCode)
-      : await xIdentity(env, flow, authorizationCode);
+      : provider === "x"
+        ? await xIdentity(env, flow, authorizationCode)
+        : await blueskyIdentity(env, flow, params);
     const code = randomToken();
     await db
       .prepare(`UPDATE oauth_flows SET identity = ?, code_hash = ? WHERE id = ?`)
@@ -126,10 +164,16 @@ export async function finishOAuth(env: Env, provider: OAuthProvider, params: URL
   }
 }
 
+async function blueskyIdentity(env: Env, flow: Flow, params: URLSearchParams): Promise<Identity> {
+  const config = ownAccounts(env);
+  const { did, handle, session } = await finishOwnAccount(config, flow.id, flow.atproto_state!, params);
+  return { provider: "bluesky", did, handle, session: await seal(config.accountKey, flow.id, session) };
+}
+
 async function xIdentity(env: Env, flow: Flow, code: string): Promise<Identity> {
   const tokens = await exchangeXAuthorizationCode(requireVar(env, "X_CLIENT_ID"), optionalVar(env, "X_CLIENT_SECRET"), {
     code,
-    codeVerifier: flow.code_verifier,
+    codeVerifier: flow.code_verifier!,
     redirectUri: flow.redirect_uri,
   });
   const { user } = await fetchXMe(tokens.access_token);
@@ -148,7 +192,7 @@ async function googleIdentity(env: Env, flow: Flow, code: string): Promise<Ident
       client_id: clientId,
       client_secret: requireVar(env, "GOOGLE_CLIENT_SECRET"),
       redirect_uri: flow.redirect_uri,
-      code_verifier: flow.code_verifier,
+      code_verifier: flow.code_verifier!,
     }),
   });
   const { id_token } = (await response.json()) as { id_token?: string };
@@ -198,7 +242,11 @@ export async function claimOAuth(
     throw new ApiError("sign_in_failed", "That sign-in didn't work. Try again.");
   }
   const identity = JSON.parse(flow.identity) as Identity;
-  return identity.provider === "x" ? resolveXUser(db, identity.user, caller) : resolveGoogleUser(db, identity, caller);
+  if (identity.provider === "x") return resolveXUser(db, identity.user, caller);
+  if (identity.provider === "google") return resolveGoogleUser(db, identity, caller);
+  const { accountKey } = ownAccounts(env);
+  const session = await open(accountKey, flow.id, identity.session);
+  return resolveOwnAccount(db, { ...identity, session }, caller, (userId, text) => seal(accountKey, userId, text));
 }
 
 /**

@@ -19,7 +19,7 @@ Decisions already made by the product owner (do not relitigate):
   see `docs/ATPROTO.md`.
 - The extension works immediately. A server account is created lazily at the first social action,
   with a generated username such as `swift-otter-482`.
-- A custom username requires a verified email, **or** a linked Google or X account.
+- A custom username requires a verified email, **or** a linked Google, X or Bluesky account.
 - Usernames are unique, with no numeric discriminator.
 - Anyone can send anyone a friend request by exact username. The recipient must accept.
 - "Join" is a plain link to the game URL for now, labeled **Play**. `join_url` exists in the
@@ -35,8 +35,8 @@ Decisions already made by the product owner (do not relitigate):
 - The usage report has no account, username, install or device identifier, is sent without the
   session token, is never finer than a day, and covers liked games only. Local and private network
   addresses are never sent. The server does not store the report or the IP address with the totals.
-- The server receives a game URL as presence (room membership, signed in or not) and as reports or
-  feedback. It is shown to friends only for a liked game with "share with friends" on.
+- The server receives a game URL as presence (room membership, signed in or not) and as reports.
+  It is shown to friends only for a liked game.
 - Presence URLs are stored as origin + path only. Query strings and hashes are dropped server side
   and should also be dropped client side before sending.
 - Email addresses are never stored. Only `HMAC-SHA256(EMAIL_HASH_KEY, normalized_email)` is stored.
@@ -225,7 +225,7 @@ Contract: `UsageReportRequest` in `social.ts`.
 
 `lib/likes-store.ts` (or similar) with a typed record: id, normalized URL (origin + path), origin,
 title, icon URL, cover id, likedAt, lastPlayedAt, playCount, totalPlayMs, pinned, tags,
-optional registry game id, `sharePresence` (default true), `trackingEnabled` (host permission granted).
+optional registry game id, `trackingEnabled` (host permission granted).
 
 - Metadata in `storage.local`. Cover images in IndexedDB.
 - Liking the current tab: the popup opening grants `activeTab`, which exposes the tab's URL, title
@@ -249,7 +249,7 @@ optional registry game id, `sharePresence` (default true), `trackingEnabled` (ho
 - Local play tracking (always, no account needed): while the focused active tab matches a tracked
   like, accumulate `totalPlayMs`, bump `playCount` per session, set `lastPlayedAt`.
 - Presence: `POST /v2/presence` with the URL and visit id, renewed every `PRESENCE_RENEW_MS`,
-  and `POST /v2/presence/stop` on leave. `share` is set only for a shared, liked game.
+  and `POST /v2/presence/stop` on leave. `share` is set only for a liked game.
 - The bundled registry stays as metadata (names, icons) and as a "Discover" list. It no longer
   drives detection.
 
@@ -287,7 +287,7 @@ helpers for the current-tab state. Document it in `apps/extension/README.md`.
 Built after the core lands. Dark theme, existing component style (Radix + Tailwind + lucide).
 
 - **Popup** (about 380 px wide):
-  - Current page card: Like / Liked, "Share with friends when I play" switch, "Enable play tracking"
+  - Current page card: Like / Liked, "Enable play tracking"
     if the permission was denied. Sensible state for non-game pages (`chrome://`, new tab).
   - Friends playing now: avatar, username, game name, **Play** button (opens `join_url ?? game.url`).
   - Navigation to Library (opens the full page), Friends, Account.

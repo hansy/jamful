@@ -1,21 +1,22 @@
-import { SAVED_MAX_BATCH, SAVED_MAX_GAMES, type SavedGame } from "@jamful/shared";
-import { savedChanged } from "./atproto/changes";
+import { SAVED_MAX_BATCH, SAVED_MAX_GAMES, type SavedGame, type SavedGamesResponse } from "@jamful/shared";
+import { curatedChanged, savedChanged } from "./atproto/changes";
 import { toHex } from "./bytes";
 import { ApiError } from "./http";
 import { normalizeGameUrl, sanitizeTitle } from "./presence";
 
 /** The same game always gets the same record name. */
-async function savedKey(url: string): Promise<string> {
+export async function savedKey(url: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
   return toHex(new Uint8Array(digest)).slice(0, 32);
 }
 
-export async function listSaved(db: D1Database, userId: string): Promise<SavedGame[]> {
+export async function listSaved(db: D1Database, userId: string): Promise<SavedGamesResponse["games"]> {
   const rows = await db
-    .prepare(`SELECT url, title, saved_at FROM saved_games WHERE user_id = ? ORDER BY saved_at DESC, key`)
+    .prepare(`SELECT url, title, saved_at, curated_key IS NOT NULL AS curated FROM saved_games
+      WHERE user_id = ? ORDER BY saved_at DESC, key`)
     .bind(userId)
-    .all<SavedGame>();
-  return rows.results;
+    .all<SavedGame & { curated: number }>();
+  return rows.results.map((row) => ({ ...row, curated: row.curated === 1 }));
 }
 
 function parseGame(raw: unknown, allowInsecureLocal: boolean): SavedGame {
@@ -79,6 +80,7 @@ export async function removeSaved(
   const keys = await Promise.all(urls.filter((url) => url !== null).map(savedKey));
   if (!keys.length) return;
   await db.batch([
+    ...curatedChanged(db, userId, keys),
     db
       .prepare(`DELETE FROM saved_games WHERE user_id = ? AND key IN (SELECT value FROM json_each(?))`)
       .bind(userId, JSON.stringify(keys)),

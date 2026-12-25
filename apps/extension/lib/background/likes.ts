@@ -139,7 +139,6 @@ export async function likeTab(tabId: number): Promise<LikeRecord> {
       pinned: false,
       tags: [],
       registryGameId: game?.registry?.id ?? null,
-      sharePresence: true,
       trackingEnabled: await hasHostPermission(page.url),
     };
     return {

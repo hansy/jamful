@@ -15,7 +15,6 @@ import {
   type PresenceRequest,
   type PresenceStopRequest,
   type ReportRequest,
-  type SendFeedbackRequest,
   type SendFriendRequestResponse,
   type SessionResponse,
   type UsageReportRequest,
@@ -255,11 +254,6 @@ export class JamfulApiClient {
   /** `POST /v2/reports`. */
   async report(body: ReportRequest): Promise<void> {
     await this.request("/v2/reports", { method: "POST", body });
-  }
-
-  /** `POST /v2/feedback`: private feedback about a game, for its developer. */
-  async sendFeedback(body: SendFeedbackRequest): Promise<void> {
-    await this.request("/v2/feedback", { method: "POST", body });
   }
 
   /** `GET /v2/feed`: friends playing now plus the pending request count. */

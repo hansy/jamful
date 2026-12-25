@@ -150,8 +150,6 @@ export default function App() {
               key={like.id}
               like={like}
               friend={friendFor.get(like.id) ?? null}
-              signedIn={signedIn}
-              canSendFeedback={verified}
               onRemoved={offerUndo}
               onError={report}
             />

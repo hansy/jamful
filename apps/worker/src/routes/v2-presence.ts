@@ -1,30 +1,11 @@
-import type { DevOutboxResponse, OkResponse } from "@jamful/shared";
+import type { DevOutboxResponse } from "@jamful/shared";
 import { hashEmail, normalizeEmail } from "../email";
 import { getFeed } from "../feed";
-import { parseFeedback, storeFeedback } from "../feedback";
-import { enforceRateLimit } from "../rate-limit";
-import { ApiError, devFlag, json, readJsonObject } from "../http";
+import { ApiError, devFlag, json } from "../http";
 import type { Router } from "../router";
 import { requireUser } from "../session";
-import { canCustomizeUsername } from "../users";
-
-const OK: OkResponse = { ok: true };
 
 export function registerPresenceRoutes(router: Router): void {
-  // Private note from a player to a game's developer. Write-only: no read route yet.
-  router.post("/v2/feedback", async ({ request, env }) => {
-    const user = await requireUser(request, env);
-    // A developer should be able to trust who a note came from: email or X first.
-    if (!canCustomizeUsername(user)) {
-      throw new ApiError("verification_required", "Verify an email address or link X to send feedback.");
-    }
-    const body = await readJsonObject(request);
-    const input = parseFeedback(body, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
-    await enforceRateLimit(env, request, "feedbackPerUser", user.id);
-    await storeFeedback(env.JAMFUL_D1, user.id, input);
-    return json(OK);
-  });
-
   router.get("/v2/feed", async ({ request, env }) => {
     const user = await requireUser(request, env);
     return json(await getFeed(env.JAMFUL_D1, user.id), 200, { "Cache-Control": "no-store" });

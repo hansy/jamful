@@ -81,7 +81,7 @@ export const SOCIAL_DATA_COLLECTION = [
   "authenticationInfo",
   "personallyIdentifyingInfo",
   "browsingActivity",
-  // Feedback text written to a game's developer.
+  // Messages posted in a room.
   "personalCommunications",
 ] as const;
 export type DataCollectionType = (typeof SOCIAL_DATA_COLLECTION)[number];

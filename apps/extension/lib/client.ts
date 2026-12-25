@@ -196,7 +196,7 @@ export function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
     });
 }
 
-/** Edit title, tags, pinned or the per-game "share with friends" switch. */
+/** Edit title, tags or pinned. */
 export function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {
   return callBackground("jamful:update-like", { id, patch });
 }
@@ -354,21 +354,6 @@ export function getMyInvite(): Promise<InviteResponse> {
 /** Invalidate the old invite link and return a new one. */
 export function resetInvite(): Promise<InviteResponse> {
   return callBackground("jamful:reset-invite", {});
-}
-
-// ---- Feedback ------------------------------------------------------------------------
-
-/**
- * Send private feedback about a game to its developer (`POST /v2/feedback`).
- * `url` is the game's URL (use `like.url`); only origin + path is sent. `text`
- * is trimmed and must be 1 to `FEEDBACK_MAX_LENGTH` (2000) characters; check
- * with `normalizeFeedbackText(text)` from `@jamful/extension-core` before calling.
- * Rejects with `JamfulClientError`: `invalid_request` (bad URL or text),
- * `rate_limited` (server limit, 10 per hour), `consent_required` (Firefox),
- * `network_error`, `timeout`, `unauthorized`, ...
- */
-export async function sendFeedback(url: string, text: string): Promise<void> {
-  await callBackground("jamful:send-feedback", { url, text });
 }
 
 export async function openAvatar() {

@@ -1,6 +1,6 @@
 import type { AtprotoConfig } from "./config";
 
-/** The few calls Jamful makes to its AT Protocol server (a PDS). */
+/** The few calls Jamful makes to AT Protocol servers (PDSs). */
 
 export class PdsError extends Error {
   constructor(
@@ -16,18 +16,25 @@ export class PdsError extends Error {
 
 const TIMEOUT_MS = 15_000;
 
+/** Carries a call to a server: Jamful's own, or the one behind someone's own account. */
+export type Send = (path: string, init: RequestInit) => Promise<Response>;
+
+export const jamfulPds =
+  (config: AtprotoConfig): Send =>
+  (path, init) =>
+    fetch(`${config.pdsUrl}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+
 type Call = { params?: Record<string, string>; body?: unknown; auth?: string };
 
-export async function xrpc<T = unknown>(config: AtprotoConfig, method: string, call: Call = {}): Promise<T> {
+export async function xrpc<T = unknown>(send: Send, method: string, call: Call = {}): Promise<T> {
   const query = call.params ? `?${new URLSearchParams(call.params)}` : "";
   const headers: Record<string, string> = {};
   if (call.auth) headers.Authorization = call.auth;
   if (call.body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(`${config.pdsUrl}/xrpc/${method}${query}`, {
+  const response = await send(`/xrpc/${method}${query}`, {
     method: call.body === undefined ? "GET" : "POST",
     headers,
     body: call.body === undefined ? undefined : JSON.stringify(call.body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const text = await response.text();
   let json: Record<string, unknown> = {};

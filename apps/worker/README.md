@@ -86,51 +86,30 @@ Request and response types are in `packages/shared/src/social.ts` and `room.ts`.
 | `POST /v2/auth/anonymous` | none | `SessionResponse`. Rate limited per IP. |
 | `GET /v2/me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
 | `PATCH /v2/me/settings` | yes | `{ friend_requests }` → `Me` |
-| `DELETE /v2/me` | yes | Deletes the account. Feedback rows are kept with `user_id` set to NULL. |
+| `DELETE /v2/me` | yes | Deletes the account. |
 | `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none / optional | X sign-in and linking |
 | `POST /v2/me/email/start`, `POST /v2/me/email/verify` | yes | Email verification with a 6-digit code |
 | `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
-| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google or X sign-in, or adding one to the signed-in account |
-| `GET /v2/auth/oauth/:provider/callback` | none | Where Google and X send the browser back |
+| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding one to the signed-in account. Bluesky needs a `handle`. |
+| `GET /v2/auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
+| `GET /v2/oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
+| `DELETE /v2/me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
 | `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
 | `GET /v2/friends`, `POST /v2/friends/requests`, `POST …/requests/:id/accept`, `POST …/requests/:id/decline`, `DELETE …/requests/:id`, `DELETE /v2/friends/:id` | yes | Friends and requests |
 | `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks |
 | `GET /v2/invites/mine`, `POST /v2/invites/reset`, `POST /v2/invites/:code/accept` | yes | Invites |
 | `GET /v2/invites/:code` | none | Public invite preview |
-| `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time |
+| `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
+| `PUT /v2/saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
+| `GET /v2/people/:username` | none | Someone's public profile: their name and curated games |
+| `GET /v2/discover` | yes | Games curated by your friends and the people you follow |
 | `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following |
 | `POST /v2/presence`, `POST /v2/presence/stop` | optional | Start, renew or end a visit lease. Signed in with `share`, friends see it. |
 | `GET /v2/room?url=` | optional (subprotocols) | WebSocket: who is in your room, and its chat |
 | `POST /v2/reports` | yes | Report someone met in a room. Write-only. |
 | `GET /v2/feed` | yes | Friends' shared presence |
-| `POST /v2/feedback` | yes | `SendFeedbackRequest` → `{ ok: true }`. Write-only, no read route. |
 | `POST /v2/usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
 | `GET /v2/dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
-
-### Feedback data
-
-`POST /v2/feedback` with `{ url, text }`:
-
-- `url` is validated and normalized exactly like presence: https only (localhost http only
-  under the dev flag), origin + path, at most 512 characters.
-- `text` handling:
-  - line breaks are normalized to `\n`;
-  - other control characters are removed;
-  - the result is trimmed and must be 1 to 2000 characters, counted as code points.
-    Longer text is rejected with 400, not truncated.
-- Limited to 10 notes per user per hour.
-
-Each note is stored in the `feedback` table (migration 0004) with these columns:
-
-- `id`
-- `user_id` (set to NULL on account deletion)
-- `game_url`
-- `registry_game_id` (the bundled registry id when the URL matches, else NULL)
-- `text`
-- `created_at`
-
-There are indexes on `(game_url, created_at)` and `(registry_game_id, created_at)` for later
-developer outreach.
 
 ## Rooms
 
@@ -291,12 +270,12 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/routes/v2-account.ts` | anonymous sessions, `/v2/me`, settings, delete, X, email, usernames |
 | `src/routes/v2-social.ts` | friends, requests, blocks, invites |
 | `src/routes/v2-rooms.ts` | presence leases, room WebSocket, reports |
-| `src/routes/v2-presence.ts` | feed, feedback, dev outbox |
+| `src/routes/v2-presence.ts` | feed, dev outbox |
 | `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/routes/v1.ts` | legacy stubs |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
-| `src/oauth.ts`, `src/routes/v2-oauth.ts` | Google and X sign-in |
-| `src/saved.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved games and following |
+| `src/oauth.ts`, `src/routes/v2-oauth.ts` | Google, X and Bluesky sign-in |
+| `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved and curated games, profiles, Discover, following |
 | `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
 | `src/friends.ts`, `src/invites.ts` | social graph logic |
 | `src/email.ts` | email normalization/HMAC, 6-digit codes, Email Service / dev outbox |
@@ -306,6 +285,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/chat-text.ts` | message cleaning and link detection |
 | `src/x-account.ts`, `src/auth-x.ts`, `src/auth-jwt.ts`, `src/session.ts` | X OAuth (users.read tweet.read, no stored tokens), JWT |
 | `migrations/0002_social_v2.sql` | v1 -> v2 schema upgrade (users rebuild, follow edges -> friendships/requests) |
+| `migrations/0004_feedback.sql` | player feedback for developers, since dropped. The table is unused. |
 
 ## Production setup (owner)
 

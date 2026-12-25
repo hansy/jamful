@@ -2,8 +2,10 @@ import { toHex } from "../bytes";
 import { isUniqueViolation } from "../db";
 import { logWorkerError } from "../public-errors";
 import { accountCreated } from "./changes";
+import { openOwnSession, type OwnSession } from "./client";
 import {
   atprotoConfig,
+  CURATED_COLLECTION,
   FOLLOW_COLLECTION,
   FRIEND_COLLECTION,
   PRIVATE_SPACE_KEY,
@@ -13,11 +15,11 @@ import {
 } from "./config";
 import { open, seal } from "./crypto";
 import { handleFor } from "./handles";
-import { adminAuth, isHandleRefused, PdsError, xrpc } from "./pds";
+import { adminAuth, isHandleRefused, jamfulPds, PdsError, xrpc, type Send } from "./pds";
 
 /**
- * Gives each signed-up user an AT Protocol account and keeps its records in
- * line with D1. One sync per user runs at a time. Anything that fails stays
+ * Gives each signed-up user an AT Protocol account, unless they brought their
+ * own, and keeps its records in line with D1. One sync per user runs at a time. Anything that fails stays
  * marked and is tried again by the cron trigger, so a request never waits on,
  * or fails because of, the AT Protocol server.
  */
@@ -26,7 +28,7 @@ const LEASE_MS = 2 * 60 * 1000;
 const SESSION_MS = 90 * 60 * 1000; // the server's last 2 hours
 const MAX_RETRY_MS = 6 * 60 * 60 * 1000;
 const HANDLE_ATTEMPTS = 5;
-/** The server takes at most 200 private writes at once. */
+/** Servers take at most 200 writes at once. */
 const PRIVATE_BATCH = 200;
 /** Public writes go one at a time, each a subrequest. */
 const PUBLIC_BATCH = 40;
@@ -44,6 +46,8 @@ type Account = {
   space: string | null;
   failures: number;
   username: string;
+  /** The user's own account, which Jamful only visits. */
+  own: number;
 };
 
 type Session = { did: string; accessJwt: string };
@@ -69,8 +73,10 @@ export async function syncAccount(env: Env, userId: string): Promise<void> {
       .prepare(
         `UPDATE atproto_accounts SET lease_until = 0, failures = 0,
           next_sync_at = CASE
+            -- Someone's own account that no longer lets Jamful in. Signing in with it again picks this up.
+            WHEN password_enc IS NULL AND session_enc IS NULL THEN NULL
             WHEN EXISTS (SELECT 1 FROM atproto_dirty d WHERE d.user_id = atproto_accounts.user_id)
-              OR handle_username IS NOT (SELECT username_norm FROM users u WHERE u.id = atproto_accounts.user_id)
+              OR handle IS NOT NULL AND handle_username IS NOT (SELECT username_norm FROM users u WHERE u.id = atproto_accounts.user_id)
             THEN ? ELSE NULL END
         WHERE user_id = ?`,
       )
@@ -90,6 +96,8 @@ export async function syncAccount(env: Env, userId: string): Promise<void> {
 }
 
 class Sync {
+  private own: OwnSession | null = null;
+
   private constructor(
     private readonly config: AtprotoConfig,
     private readonly db: D1Database,
@@ -99,7 +107,7 @@ class Sync {
   static async load(config: AtprotoConfig, db: D1Database, userId: string): Promise<Sync | null> {
     const account = await db
       .prepare(
-        `SELECT a.*, u.username_norm AS username FROM atproto_accounts a JOIN users u ON u.id = a.user_id
+        `SELECT a.*, u.username_norm AS username, u.atproto_did IS NOT NULL AS own FROM atproto_accounts a JOIN users u ON u.id = a.user_id
         WHERE a.user_id = ?`,
       )
       .bind(userId)
@@ -108,28 +116,42 @@ class Sync {
   }
 
   async run(): Promise<void> {
-    if (!this.account.did && !(await this.createAccount())) return;
-    if (this.account.handle_username !== this.account.username) await this.rename();
-    if (!this.account.space) await this.createSpace();
+    if (this.account.own) {
+      if (!this.account.session_enc) return;
+    } else {
+      if (!this.account.did && !(await this.createAccount())) return;
+      if (this.account.handle_username !== this.account.username) await this.rename();
+    }
+    try {
+      await this.push();
+    } catch (error) {
+      // Access to their own account ended on the way. There is nothing to try again.
+      if (!this.account.own || this.account.session_enc) throw error;
+    }
+  }
+
+  private async push(): Promise<void> {
+    const hasPrivate = this.account.space !== null || (await this.createSpace());
     for (let pass = 0; pass < MAX_PASSES; pass += 1) {
-      const pushed = (await this.pushPrivate()) + (await this.pushFollows());
+      const pushed = (hasPrivate ? await this.pushPrivate() : await this.dropPrivate()) + (await this.pushPublic());
       if (!pushed) return;
       await this.update({ lease_until: Date.now() + LEASE_MS });
     }
   }
 
+  /** Leaves the row alone if the user moved to another account meanwhile. */
   private async update(fields: Record<string, string | number | null>): Promise<boolean> {
     const names = Object.keys(fields);
     const result = await this.db
-      .prepare(`UPDATE atproto_accounts SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE user_id = ?`)
-      .bind(...names.map((name) => fields[name]!), this.account.user_id)
+      .prepare(`UPDATE atproto_accounts SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE user_id = ? AND did IS ?`)
+      .bind(...names.map((name) => fields[name]!), this.account.user_id, this.account.did)
       .run();
     return result.meta.changes > 0;
   }
 
   // ---- Account ---------------------------------------------------------------
 
-  /** False when the user was deleted meanwhile. */
+  /** False when the user was deleted, or connected an account of their own, meanwhile. */
   private async createAccount(): Promise<boolean> {
     const { config, account } = this;
     let password: string;
@@ -147,12 +169,12 @@ class Sync {
     }
 
     for (let attempt = 1; !session; attempt += 1) {
-      const { code } = await xrpc<{ code: string }>(config, "com.atproto.server.createInviteCode", {
+      const { code } = await xrpc<{ code: string }>(jamfulPds(config), "com.atproto.server.createInviteCode", {
         auth: adminAuth(config),
         body: { useCount: 1 },
       });
       try {
-        session = await xrpc<Session>(config, "com.atproto.server.createAccount", {
+        session = await xrpc<Session>(jamfulPds(config), "com.atproto.server.createAccount", {
           body: {
             handle: account.handle,
             password,
@@ -169,7 +191,7 @@ class Sync {
 
     const [saved] = await this.db.batch([
       this.db
-        .prepare(`UPDATE atproto_accounts SET did = ? WHERE user_id = ?`)
+        .prepare(`UPDATE atproto_accounts SET did = ? WHERE user_id = ? AND did IS NULL`)
         .bind(session.did, account.user_id),
       ...accountCreated(this.db, account.user_id),
     ]);
@@ -212,7 +234,9 @@ class Sync {
     }
   }
 
-  private async createSpace(): Promise<void> {
+  /** False when the account's host has no private storage, or wasn't allowed to use it. */
+  private async createSpace(): Promise<boolean> {
+    if (this.account.own && !(await this.openOwn()).hasPrivate) return false;
     try {
       await this.call("com.atproto.space.createSpace", {
         body: {
@@ -222,17 +246,20 @@ class Sync {
         },
       });
     } catch (error) {
-      if (!(error instanceof PdsError) || error.error !== "SpaceAlreadyExists") throw error;
+      if (!(error instanceof PdsError)) throw error;
+      if (this.account.own && (error.status === 501 || error.status === 404)) return false;
+      if (error.error !== "SpaceAlreadyExists") throw error;
     }
     const space = `at:space/${this.account.did}/${PRIVATE_SPACE_TYPE}/${PRIVATE_SPACE_KEY}`;
     await this.update({ space });
     this.account.space = space;
+    return true;
   }
 
   // ---- Session ---------------------------------------------------------------
 
   private signIn(identifier: string, password: string): Promise<Session> {
-    return xrpc<Session>(this.config, "com.atproto.server.createSession", { body: { identifier, password } });
+    return xrpc<Session>(jamfulPds(this.config), "com.atproto.server.createSession", { body: { identifier, password } });
   }
 
   private async keepSession(session: Session): Promise<string> {
@@ -252,20 +279,38 @@ class Sync {
     return this.keepSession(await this.signIn(account.did!, password));
   }
 
+  private async openOwn(): Promise<OwnSession> {
+    const { config, account } = this;
+    if (!config.client) throw new Error("own accounts are not set up");
+    this.own ??= await openOwnSession(
+      { ...config, client: config.client },
+      account.user_id,
+      account.did!,
+      account.session_enc!,
+      async (session_enc) => {
+        account.session_enc = session_enc;
+        await this.update({ session_enc });
+      },
+    );
+    return this.own;
+  }
+
   /** A call as the user. Signs in again once if the kept session no longer works. */
   private async call<T = unknown>(
     method: string,
     call: { params?: Record<string, string>; body?: unknown },
   ): Promise<T> {
+    if (this.account.own) return xrpc<T>((await this.openOwn()).fetch, method, call);
+    const send = jamfulPds(this.config);
     try {
-      return await xrpc<T>(this.config, method, { ...call, auth: `Bearer ${await this.token()}` });
+      return await xrpc<T>(send, method, { ...call, auth: `Bearer ${await this.token()}` });
     } catch (error) {
       const refused =
         error instanceof PdsError &&
         (error.status === 401 || error.error === "ExpiredToken" || error.error === "InvalidToken");
       if (!refused) throw error;
       this.account.session_enc = null;
-      return xrpc<T>(this.config, method, { ...call, auth: `Bearer ${await this.token()}` });
+      return xrpc<T>(send, method, { ...call, auth: `Bearer ${await this.token()}` });
     }
   }
 
@@ -317,6 +362,15 @@ class Sync {
     return rows.results.length;
   }
 
+  /** Nowhere to put saved games and friends, so they stay with Jamful alone. */
+  private async dropPrivate(): Promise<number> {
+    await this.db
+      .prepare(`DELETE FROM atproto_dirty WHERE user_id = ? AND kind IN ('saved', 'friend')`)
+      .bind(this.account.user_id)
+      .run();
+    return 0;
+  }
+
   private async privateRecords(): Promise<Set<string>> {
     const found = new Set<string>();
     let cursor: string | undefined;
@@ -339,27 +393,30 @@ class Sync {
     return found;
   }
 
-  private async pushFollows(): Promise<number> {
+  /** Follows and curated games. */
+  private async pushPublic(): Promise<number> {
     const { db, account } = this;
     const rows = await db
       .prepare(
-        `SELECT d.kind, d.key, d.version, f.created_at AS at
+        `SELECT d.kind, d.key, d.version, g.url, COALESCE(g.curated_at, f.created_at) AS at
         FROM atproto_dirty d
-        LEFT JOIN atproto_accounts s ON s.did = d.key
+        LEFT JOIN saved_games g ON d.kind = 'curated' AND g.user_id = d.user_id AND g.curated_key = d.key
+        LEFT JOIN atproto_accounts s ON d.kind = 'follow' AND s.did = d.key
         LEFT JOIN follows f ON f.follower_user_id = d.user_id AND f.followed_user_id = s.user_id
-        WHERE d.user_id = ? AND d.kind = 'follow' LIMIT ${PUBLIC_BATCH}`,
+        WHERE d.user_id = ? AND d.kind IN ('follow', 'curated') LIMIT ${PUBLIC_BATCH}`,
       )
       .bind(account.user_id)
-      .all<Dirty>();
+      .all<Dirty & { url: string | null }>();
     for (const row of rows.results) {
-      const record = { repo: account.did, collection: FOLLOW_COLLECTION, rkey: row.key };
+      const collection = row.kind === "follow" ? FOLLOW_COLLECTION : CURATED_COLLECTION;
+      const record = { repo: account.did, collection, rkey: row.key };
       if (row.at === null) {
         await this.call("com.atproto.repo.deleteRecord", { body: record });
       } else {
         await this.call("com.atproto.repo.putRecord", {
           body: {
             ...record,
-            record: { $type: FOLLOW_COLLECTION, subject: row.key, createdAt: new Date(row.at).toISOString() },
+            record: { $type: collection, subject: row.url ?? row.key, createdAt: new Date(row.at).toISOString() },
           },
         });
       }
@@ -373,29 +430,91 @@ class Sync {
     if (!rows.length) return;
     await this.db
       .prepare(
-        `DELETE FROM atproto_dirty WHERE user_id = ? AND kind || '/' || key || '/' || version IN
-        (SELECT value FROM json_each(?))`,
+        `DELETE FROM atproto_dirty WHERE user_id = ?1 AND kind || '/' || key || '/' || version IN
+        (SELECT value FROM json_each(?2))
+        AND EXISTS (SELECT 1 FROM atproto_accounts WHERE user_id = ?1 AND did = ?3)`,
       )
-      .bind(this.account.user_id, JSON.stringify(rows.map((row) => `${row.kind}/${row.key}/${row.version}`)))
+      .bind(this.account.user_id, JSON.stringify(rows.map((row) => `${row.kind}/${row.key}/${row.version}`)), this.account.did)
       .run();
   }
 }
 
-type Dirty = { kind: "saved" | "friend" | "follow"; key: string; version: number; at: number | null };
+type Dirty = { kind: "saved" | "friend" | "follow" | "curated"; key: string; version: number; at: number | null };
 
 async function deleteFromPds(config: AtprotoConfig, did: string): Promise<void> {
-  await xrpc(config, "com.atproto.admin.deleteAccount", { auth: adminAuth(config), body: { did } });
+  await xrpc(jamfulPds(config), "com.atproto.admin.deleteAccount", { auth: adminAuth(config), body: { did } });
+}
+
+type Leaving = { did: string; user_id: string; session_enc: string | null; curated_keys: string };
+
+/** Takes everything Jamful put in someone's own account back out, then gives up access to it. */
+async function clearOwnAccount(config: AtprotoConfig, db: D1Database, row: Leaving): Promise<void> {
+  if (!config.client) throw new Error("own accounts are not set up");
+  let ended = false;
+  try {
+    const session = await openOwnSession(
+      { ...config, client: config.client },
+      row.user_id,
+      row.did,
+      row.session_enc!,
+      async (session_enc) => {
+        ended = session_enc === null;
+        if (session_enc) {
+          await db.prepare(`UPDATE atproto_deletions SET session_enc = ? WHERE did = ?`).bind(session_enc, row.did).run();
+        }
+      },
+    );
+    const ours = new Set(JSON.parse(row.curated_keys) as string[]);
+    await removeRecords(session.fetch, row.did, FOLLOW_COLLECTION, () => true);
+    // Other apps keep bookmarks here too.
+    if (ours.size) await removeRecords(session.fetch, row.did, CURATED_COLLECTION, (rkey) => ours.has(rkey));
+    if (session.hasPrivate) {
+      await xrpc(session.fetch, "com.atproto.space.deleteSpace", {
+        body: { space: `at:space/${row.did}/${PRIVATE_SPACE_TYPE}/${PRIVATE_SPACE_KEY}` },
+      }).catch((error) => {
+        if (!(error instanceof PdsError) || error.error !== "SpaceNotFound") throw error;
+      });
+    }
+    await session.revoke();
+  } catch (error) {
+    // They ended Jamful's access first, so what is left is theirs to remove.
+    if (!ended) throw error;
+  }
+}
+
+async function removeRecords(send: Send, repo: string, collection: string, ours: (rkey: string) => boolean) {
+  const rkeys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page: { cursor?: string; records: { uri: string }[] } = await xrpc(send, "com.atproto.repo.listRecords", {
+      params: { repo, collection, limit: "100", ...(cursor ? { cursor } : {}) },
+    });
+    rkeys.push(...page.records.map((record) => record.uri.split("/").pop()!).filter(ours));
+    cursor = page.records.length ? page.cursor : undefined;
+  } while (cursor);
+  for (let i = 0; i < rkeys.length; i += PRIVATE_BATCH) {
+    await xrpc(send, "com.atproto.repo.applyWrites", {
+      body: {
+        repo,
+        writes: rkeys
+          .slice(i, i + PRIVATE_BATCH)
+          .map((rkey) => ({ $type: "com.atproto.repo.applyWrites#delete", collection, rkey })),
+      },
+    });
+  }
 }
 
 async function deleteAccounts(env: Env, config: AtprotoConfig): Promise<void> {
   const db = env.JAMFUL_D1;
   const due = await db
-    .prepare(`SELECT did FROM atproto_deletions WHERE next_attempt_at <= ? LIMIT ${CRON_ACCOUNTS}`)
+    .prepare(`SELECT did, user_id, session_enc, curated_keys FROM atproto_deletions WHERE next_attempt_at <= ? LIMIT ${CRON_ACCOUNTS}`)
     .bind(Date.now())
-    .all<{ did: string }>();
-  for (const { did } of due.results) {
+    .all<Leaving>();
+  for (const row of due.results) {
+    const { did } = row;
     try {
-      await deleteFromPds(config, did);
+      if (row.session_enc) await clearOwnAccount(config, db, row);
+      else await deleteFromPds(config, did);
       await db.prepare(`DELETE FROM atproto_deletions WHERE did = ?`).bind(did).run();
     } catch (error) {
       logWorkerError("atproto account deletion failed", error, { did });
@@ -431,7 +550,7 @@ export function syncSoon(c: { env: Env; ctx: ExecutionContext }, ...userIds: str
   c.ctx.waitUntil(Promise.all(userIds.map((id) => syncAccount(c.env, id))));
 }
 
-/** Removes deleted users' accounts once the response is sent. */
+/** Deals with accounts just given up, once the response is sent. */
 export function deleteAccountsSoon(c: { env: Env; ctx: ExecutionContext }): void {
   const config = atprotoConfig(c.env);
   if (config) c.ctx.waitUntil(deleteAccounts(c.env, config));
