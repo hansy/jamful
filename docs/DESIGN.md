@@ -1,6 +1,6 @@
 # Jamful design
 
-The approved design for the extension and profile pages, as of 2026-12-25. **Only the server
+The approved design for the extension and profile pages, as of 2026-12-26. **Only the server
 side of it is built, without squads** (see "What the code still has"). Where this
 file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what
 Jamful shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply,
@@ -29,14 +29,14 @@ order yet.
 
 ## Rules
 
-- The popup is the main navigation. Full pages are for content: your games, and people's profiles.
+- The popup is the main navigation. Full pages are for content: your games, people's profiles, and the avatar studio.
 - Each screen has one lead thing. Reach everything else through icons.
 - Labels only. The interface never explains itself in sentences. After an action, a short message says
   what happened (see Messages).
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
-- Random game, saving and saved games need no account. Friends, squads, following and curating do.
+- Random game, saving, saved games and the avatar studio need no account. Friends, squads, following and curating do.
 
 ## Dropped, do not bring back
 
@@ -68,7 +68,7 @@ everything following gives, and two people following each other are not friends.
 
 - Saved games are private. Curated ones are the few of them a player puts on their profile with the star.
 - Removing a saved game takes it off the profile too.
-- Hidden, in the avatar menu, stops friends seeing what you are playing. It does not hide your curated games.
+- Hidden, in the menu at the top right, stops friends seeing what you are playing. It does not hide your curated games.
 - "Who can add me" is about friend requests only. It does not stop people following you.
 - Profiles show how many followers someone has, never who they are. There is no list of your own for now. The
   server can still remove or block one.
@@ -92,6 +92,7 @@ can see something.
 | Follow | Following | |
 | Add friend | Request sent. Friends see each other play | |
 | Accepting a request | Friends. You'll see each other play | |
+| A change in the avatar studio that fails to save | Couldn't save | Try again |
 
 ## What the code still has
 
@@ -102,6 +103,7 @@ The avatars are built: the engine is `packages/avatar`, the extension draws them
 `apps/extension/components/mini-avatar.tsx`, and players make theirs in the avatar studio
 (`apps/extension/entrypoints/avatar/`, notes in `docs/design/avatar/README.md`). An avatar is only saved in the
 player's own browser. The server needs to store it too, so other people and public profiles can show it.
+The studio works, but still has its first look, cream and orange. Its new look is under "Avatar studio".
 
 The server has following, saved games, curated games, Discover, profiles, and sign-in with Google, X and
 Bluesky. The extension and website don't use any of it yet.
@@ -132,8 +134,10 @@ token list is `apps/extension/assets/tailwind.css` in `158b786`. The main ones:
 
 - People are their avatars from the avatar studio, everywhere. There are no letter circles. In lists and other small
   places they stand still with empty hands. On profiles and in squads they hold their gear, and only the squad moves.
-- A green dot on an avatar means playing, or visible for you. A grey dot means you are hidden. No dot on yours
-  means you have not signed up. Friends who are away are faded.
+- A green dot on a friend's avatar means they are playing. Friends who are away are faded.
+- Your own status is a dot on the menu icon at the top right, not on your avatar: green for visible, grey for
+  hidden, none if you have not signed up. The icon is a plain person in a circle, because your avatar is already
+  on the squad line.
 - The popup is 380 × 572px. Buttons and icons have a 44px target.
 - The squad walks to the right and the ground moves under it. Both stop under
   `prefers-reduced-motion`.
@@ -146,13 +150,13 @@ token list is `apps/extension/assets/tailwind.css` in `158b786`. The main ones:
 
 From top to bottom:
 
-- Header: logo and "Jamful", the Games icon, your avatar.
+- Header: logo and "Jamful", the Games icon, the menu icon with your status dot.
 - The page you are on, with Save or Saved. Not shown on a new tab. Once it is saved, a star beside Saved
   curates it.
 - Friends, playing first, with Play to open the same game. The icon beside the heading opens Add
   friends, with a count of waiting requests.
-- The squad line, always shown. Alone, it is your avatar and an empty + circle. You have an avatar before
-  you sign up too.
+- The squad line, always shown. Alone, it is your avatar and an empty + circle. Pressing your avatar
+  opens the avatar studio, in a squad or not. You have an avatar before you sign up too.
 - Random game, in its own bar at the bottom.
 
 |   |   |   |
@@ -162,12 +166,42 @@ From top to bottom:
 | **Nobody playing**<br>![Home: Nobody playing](design/home-7-nobody-playing.webp) | **No friends yet**<br>![Home: No friends yet](design/home-8-no-friends-yet.webp) | **Hidden**<br>![Home: Hidden](design/home-9-hidden.webp) |
 | **No connection**<br>![Home: No connection](design/home-10-no-connection.webp) |    |    |
 
+## Avatar studio
+
+Opened by pressing your own avatar on the squad line, in a full tab. Pointing at it shows a pencil. There is no
+other way in.
+
+- It is the studio that already exists (`apps/extension/entrypoints/avatar/`), with the same parts, items and
+  controls. Two things change: the look, to match the rest of Jamful, and saving, which happens by itself.
+- Your avatar is on the left. Drag to turn it. Randomize makes a whole new one. The button at the top right of the
+  picture switches between close up and full view.
+- Body, Face, Outfit and Gear are the tabs. Under them are the parts of each, then the items, then the styles or
+  sliders for the chosen item. The round button is its color.
+- Pointing at an item or a color tries it on. Pressing keeps it and saves it. There is no Save button, and nothing
+  says it was saved. Only a failed save shows a message, with Try again.
+- Undo steps back through every change since the studio was opened, Randomize included, and saves the result. One
+  drag of a slider is one step. It is faded when there is nothing to undo.
+- Once the server stores avatars, send it the avatar when changes settle, not on every step of a slider.
+
+|   |   |
+| --- | --- |
+| **Pointing at your avatar**<br>![Avatar studio: Pointing at your avatar](design/avatar-studio-1-pointing-at-your-avatar.webp) | **Back on Home**<br>![Avatar studio: Back on Home](design/avatar-studio-9-back-on-home.webp) |
+
+|   |   |
+| --- | --- |
+| **Body**<br>![Avatar studio: Body](design/avatar-studio-2-body.webp) | **Face**<br>![Avatar studio: Face](design/avatar-studio-3-face.webp) |
+| **Outfit**<br>![Avatar studio: Outfit](design/avatar-studio-4-outfit.webp) | **Gear**<br>![Avatar studio: Gear](design/avatar-studio-5-gear.webp) |
+| **Pointing at a hat**<br>![Avatar studio: Pointing at a hat](design/avatar-studio-6-pointing-at-a-hat.webp) | **Picking a color**<br>![Avatar studio: Picking a color](design/avatar-studio-7-picking-a-color.webp) |
+| **Hat and color picked**<br>![Avatar studio: Hat and color picked](design/avatar-studio-8-hat-and-color-picked.webp) | **Randomized**<br>![Avatar studio: Randomized](design/avatar-studio-10-randomized.webp) |
+| **Couldn't save**<br>![Avatar studio: Couldn't save](design/avatar-studio-11-couldn-t-save.webp) | **No WebGL**<br>![Avatar studio: No WebGL](design/avatar-studio-12-no-webgl.webp) |
+
 ## Squad: getting together
 
 - Up to 5 people, invited friends only. Everyone plays the same game.
 - Press + to invite. Inviting someone is what starts a squad.
 - The invited friend sees Decline and Join in place of Random game, and a badge on the toolbar icon.
-- There is no leader. Press your own avatar to leave, at any time.
+- There is no leader. Leave squad is in the menu at the top right, only while you are in one. You can leave at any
+  time.
 - The squad ends when one person is left.
 
 |   |   |   |
@@ -227,8 +261,10 @@ works, not only ones on bsky.social. The username starts out as the first part o
 
 ## Settings
 
-The avatar opens a small menu. Visible or Hidden is chosen there, and Profile,
-your own page, and Settings are inside it.
+The icon at the top right opens a small menu. Visible or Hidden is chosen there, and Profile,
+your own page, and Settings are inside it. In a squad it also has Leave squad.
+
+Edit name changes your username. Your avatar is only changed in the avatar studio.
 
 Bluesky can be connected and disconnected here. It can't be disconnected while it is the only way to sign in.
 
