@@ -1,5 +1,8 @@
 # Jamful Social v2 Build Spec
 
+**`docs/DESIGN.md` is newer and wins** where the two disagree about what Jamful shows or does. This file
+describes how the current extension was built, before that design.
+
 This supersedes `docs/PRD.md` and `docs/MANUAL_SYNC_BACKEND_SPEC.md` wherever they conflict.
 The API contract types live in `packages/shared/src/social.ts` and `room.ts`. Read those first.
 Rooms (`room.ts`) replaced the friends-only heartbeat presence: see 3.6.

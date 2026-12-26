@@ -1,6 +1,7 @@
 # Jamful design
 
-The approved design for the extension and profile pages, as of 2026-12-24. **It is not built yet.** Where this
+The approved design for the extension and profile pages, as of 2026-12-25. **Only the server
+side of it is built, without squads** (see "What the code still has"). Where this
 file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what
 Jamful shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply,
 except where "Who sees what" below changes them.
@@ -48,7 +49,8 @@ order yet.
 - Choosing for each game whether friends see you playing it. Hidden covers all of them.
 - A screen, menu item or line that explains who can see what.
 - The "…" menu on saved games. Star, pin and remove are on the game itself.
-- The characters, the hop animation and the black-and-white look.
+- The small letter characters, the hop animation and the black-and-white look. Today's avatars are
+  different: they come from the avatar studio.
 - "Stayed" or catching up in a squad.
 
 ## Who sees what
@@ -93,8 +95,13 @@ can see something.
 
 ## What the code still has
 
-The extension and website are from before this design. The extension still has the character look, page chat
-with its mute and report features, and the list of people on the same page. Squads don't exist anywhere yet.
+The extension and website are from before this design. The extension still has the small letter characters, page
+chat with its mute and report features, and the list of people on the same page. Squads don't exist anywhere yet.
+
+The avatars are built: the engine is `packages/avatar`, the extension draws them with
+`apps/extension/components/mini-avatar.tsx`, and players make theirs in the avatar studio
+(`apps/extension/entrypoints/avatar/`, notes in `docs/design/avatar/README.md`). An avatar is only saved in the
+player's own browser. The server needs to store it too, so other people and public profiles can show it.
 
 The server has following, saved games, curated games, Discover, profiles, and sign-in with Google, X and
 Bluesky. The extension and website don't use any of it yet.
@@ -123,9 +130,12 @@ token list is `apps/extension/assets/tailwind.css` in `158b786`. The main ones:
 | Errors, destructive | `#f87171` |
 | Corners | cards 18px, game tiles 14px, menus 16px, buttons fully round |
 
-- People are circles with their first letter, in a colour that stays the same for each name.
+- People are their avatars from the avatar studio, everywhere. There are no letter circles. In lists and other small
+  places they stand still with empty hands. On profiles and in squads they hold their gear, and only the squad moves.
+- A green dot on an avatar means playing, or visible for you. A grey dot means you are hidden. No dot on yours
+  means you have not signed up. Friends who are away are faded.
 - The popup is 380 × 572px. Buttons and icons have a 44px target.
-- The squad bobs as it walks and the ground moves under it. Both stop under
+- The squad walks to the right and the ground moves under it. Both stop under
   `prefers-reduced-motion`.
 
 ## Players
@@ -141,7 +151,8 @@ From top to bottom:
   curates it.
 - Friends, playing first, with Play to open the same game. The icon beside the heading opens Add
   friends, with a count of waiting requests.
-- The squad line, always shown. Alone, it is you and an empty + circle.
+- The squad line, always shown. Alone, it is your avatar and an empty + circle. You have an avatar before
+  you sign up too.
 - Random game, in its own bar at the bottom.
 
 |   |   |   |
@@ -156,7 +167,7 @@ From top to bottom:
 - Up to 5 people, invited friends only. Everyone plays the same game.
 - Press + to invite. Inviting someone is what starts a squad.
 - The invited friend sees Decline and Join in place of Random game, and a badge on the toolbar icon.
-- There is no leader. Press your own circle to leave, at any time.
+- There is no leader. Press your own avatar to leave, at any time.
 - The squad ends when one person is left.
 
 |   |   |   |
@@ -169,7 +180,7 @@ From top to bottom:
 - Random game marks you ready. Pressing the bar again takes it back.
 - The squad moves when everyone is ready, all or nothing. Nobody stays behind.
 - The toolbar badge shows how many of the squad are ready.
-- Closing the game fades your circle, and drops you from the squad about 3 minutes later.
+- Closing the game fades your avatar and stops it walking, and drops you from the squad about 3 minutes later.
 
 |   |   |   |
 | --- | --- | --- |
@@ -291,8 +302,8 @@ A public web page at `jamful.social/<username>`. It works without the extension.
 
 ## Limits to build around
 
-- Profile pages share the site's addresses, so page names such as `add`, `privacy` and `tos` have
-  to be blocked as usernames. `RESERVED_USERNAMES` does not have them yet.
+- Profile pages share the site's addresses, so page names such as `add`, `privacy` and `tos` are blocked
+  as usernames. When the website gets a new page, add its name to `RESERVED_USERNAMES`.
 - Follow, Add friend and seeing what a friend is playing need the website to talk to the extension.
   Firefox has no `externally_connectable`, so it needs another way. Safari has not been checked.
 - Profile pages should ask search engines not to list them, as the invite page does.

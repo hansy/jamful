@@ -5,10 +5,12 @@ another game on its own site, you see who else is on it, and you can chat with t
 Liking, Next and reading chat need no account.
 
 **The design is changing.** `docs/DESIGN.md` has the approved screens and decisions. Read it
-before working on Jamful: it drops chat, adds squads, following and public profiles, and is not
-built yet.
+before working on Jamful: it drops chat, and adds squads, following, curated games, Discover and
+public profiles. The server has all of that except squads. The extension and website still work the
+old way described above.
 
-See `docs/SOCIAL_V2_SPEC.md` for the current product and privacy rules.
+See `docs/SOCIAL_V2_SPEC.md` for how the current extension works and its privacy rules, and
+`docs/ATPROTO.md` for accounts and sign-in. Where they disagree with `docs/DESIGN.md`, the design wins.
 
 ## Apps
 
