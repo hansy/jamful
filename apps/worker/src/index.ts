@@ -11,6 +11,11 @@ import { registerDevRoutes, registerPresenceRoutes } from "./routes/v2-presence"
 import { registerSocialRoutes } from "./routes/v2-social";
 import { registerSquadRoutes } from "./routes/v2-squads";
 import { registerUsageRoutes } from "./routes/v2-usage";
+import { pruneUsage } from "./usage";
+
+/** As in `triggers.crons`. */
+const CRON_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const router = new Router();
 registerV1Routes(router);
@@ -55,7 +60,11 @@ export default {
     }
     return withCors(response, request, env);
   },
-  async scheduled(_controller, env): Promise<void> {
+  async scheduled({ scheduledTime }, env): Promise<void> {
+    // The cron runs every five minutes, so this is once a day, at midnight UTC.
+    if (scheduledTime % DAY_MS < CRON_MS) {
+      await pruneUsage(env.JAMFUL_D1).catch((error) => logWorkerError("usage prune failed", error));
+    }
     await syncDue(env);
   },
 } satisfies ExportedHandler<Env>;

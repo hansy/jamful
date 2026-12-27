@@ -27,7 +27,7 @@ export const STORAGE_KEYS = {
   avatar: "avatar",
   /** `string`. Your own friend code, which never changes. */
   friendCode: "friendCode",
-  /** `string`. Friend code accepted on the website while signed out. */
+  /** `KeptFriendCode`: accepted on the website while signed out. */
   pendingFriendCode: "pendingFriendCode",
   /** `FeedCache`. */
   feedCache: "feedCache",
@@ -37,8 +37,6 @@ export const STORAGE_KEYS = {
   squad: "squad",
   /** `FollowedMove | null`: the squad's last move this browser went along with. */
   followedMove: "followedMove",
-  /** `boolean`. Hidden: never send presence. */
-  presenceInvisible: "presenceInvisible",
   /** `EmailFlow | null`: pending email code flow, survives popup close. */
   emailFlow: "emailFlow",
   /** `OAuthFlow | null`: a sign-in with Google, X or Bluesky under way in a tab. */

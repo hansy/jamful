@@ -37,8 +37,8 @@ export async function setAccount(next: StoredAccount): Promise<void> {
   await setStored({ [STORAGE_KEYS.account]: next });
 }
 
-export async function isInvisible(): Promise<boolean> {
-  return (await getStored(STORAGE_KEYS.presenceInvisible)) === true;
+export async function isHidden(): Promise<boolean> {
+  return (await getAccount()).me?.hidden === true;
 }
 
 /** Whose session this is, or null when signed out. */

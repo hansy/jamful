@@ -260,8 +260,8 @@ export function signOut(): Promise<null> {
 // ---- Settings ----------------------------------------------------------------------
 
 /** Hidden: friends stop seeing what you play at once. */
-export function setInvisible(invisible: boolean): Promise<null> {
-  return callBackground("jamful:set-invisible", { invisible });
+export function setHidden(hidden: boolean): Promise<Me> {
+  return callBackground("jamful:set-hidden", { hidden });
 }
 
 /** Anonymous daily usage reports on or off (`settingsStore.usageSharing`). Off deletes what was not yet sent. */

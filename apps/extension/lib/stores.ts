@@ -146,19 +146,16 @@ export const avatarStore: ReadableStore<string | null> = createStorageStore(
 );
 
 export type Settings = {
-  /** Hidden: friends never see what you are playing. */
-  invisible: boolean;
   /** Anonymous daily usage reports (on unless switched off). Change with `setUsageSharing`. */
   usageSharing: boolean;
 };
 
 export const settingsStore: ReadableStore<Settings> = createStorageStore(
-  [STORAGE_KEYS.presenceInvisible, STORAGE_KEYS.usageSharing],
+  [STORAGE_KEYS.usageSharing],
   (r) => ({
-    invisible: r[STORAGE_KEYS.presenceInvisible] === true,
     usageSharing: r[STORAGE_KEYS.usageSharing] !== false,
   }),
-  { invisible: false, usageSharing: true },
+  { usageSharing: true },
 );
 
 /**

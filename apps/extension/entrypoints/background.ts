@@ -27,7 +27,7 @@ const CHORES_DEPEND_ON = [
  * - go.ts: Random game, and opening games
  * - likes.ts: saved games on this browser; saved.ts: the account's copy of them
  * - account.ts, oauth.ts: signing in; avatar.ts: your avatar
- * - social.ts, people.ts: friends and who you follow; squad.ts: squads
+ * - social.ts: friends and who you follow; squad.ts: squads
  * - chores.ts: what happens by the clock
  * - router.ts: messages from the extension's pages; external.ts: messages from the website
  * - usage.ts: anonymous daily usage reports

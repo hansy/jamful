@@ -11,16 +11,19 @@ import {
   type BackgroundResult,
   type Here,
 } from "../messages";
-import { STORAGE_KEYS } from "../storage-keys";
 import { errorCodeOf, messageForErrorCode, sanitizeServerMessage } from "../user-facing-errors";
 import {
+  addPendingFriend,
   cancelSignIn,
   checkUsername,
   claimUsername,
   confirmSignIn,
   deleteAccount,
   disconnectBluesky,
+  ME_LOOKING_STALE_MS,
   refreshMe,
+  refreshMeIfStale,
+  setHidden,
   signOut,
   startSignIn,
 } from "./account";
@@ -119,16 +122,14 @@ const handlers: Handlers = {
   "jamful:claim-username": async (m) => claimUsername(m.username),
   "jamful:set-avatar": async (m) => done(setAvatar(requireString(m.avatar, 100_000), m.keepOnly === true)),
 
-  "jamful:set-invisible": async (m) => {
-    await setStored({ [STORAGE_KEYS.presenceInvisible]: requireBoolean(m.invisible) });
-    await evaluate();
-    return null;
-  },
+  "jamful:set-hidden": async (m) => setHidden(requireBoolean(m.hidden)),
   "jamful:set-usage-sharing": async (m) => done(setUsageSharing(requireBoolean(m.enabled))),
 
   "jamful:refresh-social": async ({ looking }) => {
     void refreshSaved().catch(() => undefined);
-    return done(refreshSocial(looking ? LOOKING_FRESH_MS : undefined));
+    void refreshMeIfStale(ME_LOOKING_STALE_MS);
+    const added = await addPendingFriend();
+    return done(refreshSocial(added ? 0 : looking ? LOOKING_FRESH_MS : undefined));
   },
   "jamful:find-person": async (m) => findPerson(requireString(m.username, 64)),
   "jamful:follow": async (m) => changing(apiClient().follow(requireString(m.username, 64))),

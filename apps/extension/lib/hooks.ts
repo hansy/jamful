@@ -7,7 +7,6 @@ import { browser } from "wxt/browser";
 import { SQUAD_POPUP_MS } from "@jamful/shared";
 import { mergeFriendsWithFeed, type FriendWithPresence } from "@jamful/extension-core";
 import { getHere, refreshSocial, syncSquad } from "./client";
-import { getCoverObjectUrl } from "./covers";
 import type { Here } from "./messages";
 import type { SquadSnapshot } from "./state";
 import {
@@ -106,23 +105,6 @@ export function useHere(): Here | null {
     };
   }, [saved]);
   return here;
-}
-
-/** Object URL for a saved game's cover, or null (no cover / loading). */
-export function useCoverUrl(coverId: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    setUrl(null);
-    if (!coverId) return;
-    void getCoverObjectUrl(coverId).then((u) => {
-      if (!cancelled) setUrl(u);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [coverId]);
-  return url;
 }
 
 export type FriendsWithPresence = {

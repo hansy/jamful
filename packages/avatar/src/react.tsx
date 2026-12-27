@@ -456,6 +456,9 @@ const ROW_CSS = `
 @media (prefers-reduced-motion:reduce){.jam-ground{animation:none}}
 `;
 
+/** For screen readers. */
+const UNSEEN = { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" } as const;
+
 const walks = (member: SquadMember) => !!member.walking && !member.faded && !member.invited;
 
 /** Animates every walker in one render pass, then hands each their own square. */
@@ -643,6 +646,7 @@ export function SquadRow({
             }}
           >
             {member.name}
+            {quiet ? <span style={UNSEEN}>{member.invited ? ", invited" : ", away"}</span> : null}
           </span>
         );
         if (member.invited) {

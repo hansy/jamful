@@ -7,6 +7,7 @@ import { ApiError, clientIp, devFlag, optionalVar } from "./http";
 import { logWorkerError } from "./public-errors";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 export type RateLimitRule = { limit: number; windowMs: number };
 
@@ -19,12 +20,15 @@ export const RATE_LIMITS = {
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
   emailSendPerIp: { limit: 20, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
-  friendCodePreviewPerIp: { limit: 300, windowMs: HOUR },
+  /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
+  emailVerifyPerEmail: { limit: 20, windowMs: DAY },
+  friendCodePreviewPerIp: { limit: 60, windowMs: HOUR },
   oauthPerIp: { limit: 60, windowMs: HOUR },
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
-  avatarPerUser: { limit: 120, windowMs: HOUR },
+  /** The studio saves every change by itself. */
+  avatarPerUser: { limit: 1200, windowMs: HOUR },
   usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
 
@@ -74,7 +78,7 @@ export async function enforceRateLimit(
   // Opportunistic cleanup of stale windows, about 1 request in 100.
   if (Math.random() < 0.01) {
     await env.JAMFUL_D1.prepare(`DELETE FROM rate_limits WHERE window_start < ?`)
-      .bind(now - 2 * 24 * HOUR)
+      .bind(now - 2 * DAY)
       .run();
   }
 

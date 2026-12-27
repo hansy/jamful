@@ -98,8 +98,8 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 |---|---|---|
 | `GET /v2/me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
 | `DELETE /v2/me` | yes | Deletes the account. |
-| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
-| `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none | X sign-in |
+| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 1,200 an hour. |
+| `PUT /v2/me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
 | `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
 | `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
 | `GET /v2/auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
@@ -284,8 +284,8 @@ Requests without an `Origin` (the extension background, curl) are served normall
    the dashboard) and wait for its DNS records (SPF/DKIM) to verify. The binding only allows
    `no-reply@jamful.social` as sender. Sending to arbitrary recipients needs a paid Workers plan.
 3. Deploy order: `bun run deploy` (dry-run build, then `migrate:production`, then deploy).
-   Between the migration and the deploy, the old worker's X sign-in and follow routes fail,
-   so run them back to back.
+   Between the migrations and the deploy the old worker can't read `users`, so nearly everything fails: run
+   them back to back. Approve some games in the same go, or Random game and squads have nothing to open.
    The `v2` Durable Object migration deletes `UserPresenceDO` and its storage. Afterwards
    delete the unused queue: `wrangler queues delete presence-events`.
 4. After deploy, the old `graph-sync` queue has no producer or consumer. Delete it when

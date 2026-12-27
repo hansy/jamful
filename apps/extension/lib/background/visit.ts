@@ -17,7 +17,7 @@ import { coercePlayState, coerceUnsentEnds, coerceVisit, type UnsentEnd, type Vi
 import { isSendable } from "../sendable";
 import { apiClient } from "./api";
 import { applyPlayCredits, readLikes } from "./likes";
-import { createQueue, getStored, getToken, isInvisible, setStored } from "./storage";
+import { createQueue, getStored, getToken, isHidden, setStored } from "./storage";
 import { focusedTab, gameInTab, type TabGame } from "./tabs";
 import { recordUsageEvaluate } from "./usage";
 
@@ -129,7 +129,7 @@ async function mayTell(visit: Visit): Promise<boolean> {
   return (
     isSendable(visit.url) &&
     (await getToken()) != null &&
-    !(await isInvisible()) &&
+    !(await isHidden()) &&
     (await readLikes()).some((like) => like.url === visit.url && like.curatedAt != null) &&
     (await hasDataConsent("browsingActivity"))
   );

@@ -56,10 +56,13 @@ export function withLikes<T>(
   });
 }
 
-/** Note that the account has to hear about this game. Signed out there is nobody to tell. */
+/**
+ * Note that the account has to hear about this game. Signed out only a removal is noted, for signing in to the
+ * same account again: what was saved in the meantime is found then.
+ */
 export function withPending(sync: SavedSync, url: string, op: PendingSave["op"], curated?: boolean): SavedSync {
   const { [url]: _, ...others } = sync.outbox;
-  if (!sync.signedIn || !isSendable(url)) return { ...sync, outbox: others };
+  if (!(sync.signedIn || (op === "remove" && sync.accountId)) || !isSendable(url)) return { ...sync, outbox: others };
   const pending: PendingSave = { op, id: crypto.randomUUID(), ...(curated === undefined ? {} : { curated }) };
   return { ...sync, outbox: { ...others, [url]: pending } };
 }

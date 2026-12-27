@@ -19,8 +19,8 @@ function requireSid(value: unknown): string {
 }
 
 export function registerPresenceRoutes(router: Router): void {
-  // What friends see: only games the player has curated, whatever a browser with an old list says.
-  // The extension sends nothing while the player is Hidden.
+  // What friends see: only games the player has curated, and nothing while Hidden, whatever a browser
+  // that has not heard of the latest change says.
   router.post("/v2/presence", async ({ request, env }) => {
     await limitIp(env, request);
     const user = await requireUser(request, env);
@@ -32,6 +32,7 @@ export function registerPresenceRoutes(router: Router): void {
       `INSERT INTO presence_current (user_id, session_id, url, title, join_url, started_at, last_seen_at)
       SELECT user_id, ?, ?, ?, NULL, ?, ? FROM saved_games
       WHERE user_id = ? AND key = ? AND curated_key IS NOT NULL
+        AND EXISTS (SELECT 1 FROM users WHERE id = saved_games.user_id AND hidden = 0)
       ON CONFLICT(user_id) DO UPDATE SET
         session_id = excluded.session_id,
         url = excluded.url,
@@ -43,7 +44,7 @@ export function registerPresenceRoutes(router: Router): void {
     )
       .bind(sid, url, sanitizeTitle(body.title), now, now, user.id, await savedKey(url))
       .run();
-    if (!meta.changes) throw new ApiError("not_found", "Curate the game first.");
+    if (!meta.changes) throw new ApiError("not_found", "Friends can't see that game.");
     return json(OK);
   });
 

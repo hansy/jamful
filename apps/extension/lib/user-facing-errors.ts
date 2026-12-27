@@ -122,8 +122,3 @@ export function errorCodeOf(error: unknown): string {
   if (error instanceof TypeError) return "network_error";
   return "unknown_error";
 }
-
-export function userFriendlyConfigError(raw: string | null): string | null {
-  if (!raw) return null;
-  return "Jamful isn't set up correctly.";
-}

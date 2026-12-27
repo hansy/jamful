@@ -59,6 +59,24 @@ describe("presence", () => {
     }
   });
 
+  it("shows nothing while Hidden, whichever browser says so", async () => {
+    const [player, friend] = [await newUser(), await newUser()];
+    await befriend(player, friend);
+    const feed = async () => (await api<FeedResponse>("GET", "/v2/feed", { token: friend.token })).body.entries;
+    const hide = (hidden: unknown) => api("PUT", "/v2/me/hidden", { token: player.token, body: { hidden } });
+    const body = { url: "https://example.com/hidden", sid: newSid() };
+    await curate(player, body.url);
+    expect((await arrive(player, body)).status).toBe(200);
+    expect((await hide(true)).body.hidden).toBe(true);
+    expect(await feed()).toEqual([]);
+    expect((await arrive(player, body)).status).toBe(404);
+    expect((await api("GET", "/v2/me", { token: player.token })).body.hidden).toBe(true);
+    expect((await hide("no")).status).toBe(400);
+    expect((await hide(false)).status).toBe(200);
+    expect((await arrive(player, body)).status).toBe(200);
+    expect(await feed()).toHaveLength(1);
+  });
+
   it("is for accounts that signed up", async () => {
     const body = { url: "https://example.com/v", sid: newSid() };
     expect((await arrive(null, body)).status).toBe(401);

@@ -77,7 +77,7 @@ export type BackgroundApi = {
   "jamful:set-avatar": [{ avatar: string; keepOnly?: boolean }, null];
 
   // Settings
-  "jamful:set-invisible": [{ invisible: boolean }, null];
+  "jamful:set-hidden": [{ hidden: boolean }, Me];
   /** Anonymous daily usage reports on or off. Off deletes what was recorded and not yet sent. */
   "jamful:set-usage-sharing": [{ enabled: boolean }, null];
 

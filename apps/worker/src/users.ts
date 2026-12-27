@@ -25,6 +25,7 @@ export type UserRow = {
   atproto_did: string | null;
   atproto_handle: string | null;
   avatar: string | null;
+  hidden: number;
   /** Kept by triggers on `follows` (migration 0008). */
   follower_count: number;
   created_at: number;
@@ -34,37 +35,31 @@ export type UserRow = {
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
   x_user_id, x_username, email_hash, google_user_id, atproto_did, atproto_handle,
-  avatar, follower_count, created_at, updated_at, last_login_at`;
+  avatar, hidden, follower_count, created_at, updated_at, last_login_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
 export function previewColumns(alias: string): string {
-  return `${alias}.id AS id, ${alias}.username AS username, ${alias}.avatar AS avatar,
-    CASE WHEN ${alias}.x_user_id IS NULL THEN NULL ELSE ${alias}.x_username END AS x_username`;
+  return `${alias}.id AS id, ${alias}.username AS username, ${alias}.avatar AS avatar`;
 }
 
 export type PreviewRow = {
   id: string;
   username: string;
   avatar: string | null;
-  x_username: string | null;
 };
 
-export function toPreview(row: PreviewRow): UserPreview {
-  return {
-    id: row.id,
-    username: row.username,
-    avatar: row.avatar,
-    x_username: row.x_username || null,
-  };
+/** Only what others may see, whatever else is in the row. */
+export function toPreview({ id, username, avatar }: PreviewRow): UserPreview {
+  return { id, username, avatar };
 }
 
-export function userPreview(user: UserRow): UserPreview {
-  return toPreview({
-    id: user.id,
-    username: user.username,
-    avatar: user.avatar,
-    x_username: user.x_user_id ? user.x_username : null,
-  });
+/** Hidden ends what friends see now, too. */
+export async function setHidden(db: D1Database, user: UserRow, hidden: boolean): Promise<UserRow> {
+  await db.batch([
+    db.prepare(`UPDATE users SET hidden = ?, updated_at = ? WHERE id = ?`).bind(hidden ? 1 : 0, Date.now(), user.id),
+    ...(hidden ? [db.prepare(`DELETE FROM presence_current WHERE user_id = ?`).bind(user.id)] : []),
+  ]);
+  return { ...user, hidden: hidden ? 1 : 0 };
 }
 
 /** There is some way back into this account. */
@@ -84,6 +79,7 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     username: user.username,
     username_is_generated: Boolean(user.username_is_generated),
     avatar: user.avatar,
+    hidden: Boolean(user.hidden),
     verified: {
       email: Boolean(user.email_hash),
       google: Boolean(user.google_user_id),
@@ -209,7 +205,11 @@ export async function findOrCreateByEmail(db: D1Database, emailHash: string): Pr
 
 export async function touchLogin(db: D1Database, userId: string): Promise<void> {
   const now = Date.now();
-  await db.prepare(`UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`).bind(now, now, userId).run();
+  // To the hour is close enough, and saves a write each time a browser asks who it is.
+  await db
+    .prepare(`UPDATE users SET last_login_at = ?1, updated_at = ?1 WHERE id = ?2 AND last_login_at < ?1 - 3600000`)
+    .bind(now, userId)
+    .run();
 }
 
 async function activeHold(

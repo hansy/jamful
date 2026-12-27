@@ -53,7 +53,7 @@ Errors are `ApiErrorResponse` with an `ApiErrorCode`. CORS must allow
 Version 0.1.2 of the extension is live in the Chrome Web Store and calls the unversioned routes.
 Keep those paths responding with valid, empty shapes so old installs do not throw:
 `GET /feed` returns `[]`, `POST /presence/heartbeat` and `/presence/stop` return `{ ok: true }` and do
-nothing, `GET /users/directory` returns `{ users: [] }`, `GET /games` keeps working,
+nothing, `GET /users/directory` returns `{ users: [] }`, `GET /games` returns `[]`,
 follow routes return `{ ok: true }` and do nothing, `/graph/*` keeps its current behavior,
 `/auth/x/*` (v1) keeps issuing a session in the old response shape without storing a refresh token.
 `GET /health` stays.
@@ -67,15 +67,14 @@ way to sign in is `unauthorized`.
 | Route | Auth | Behavior |
 |---|---|---|
 | `GET /v2/me` | yes | Returns `Me`. |
-| `PUT /v2/me/avatar` | yes | `SetAvatarRequest`. Returns `Me`. |
+| `PUT /v2/me/avatar` | yes | Body `{ avatar }`. Returns `Me`. |
+| `PUT /v2/me/hidden` | yes | Body `{ hidden }`. Hidden ends the visit friends see and refuses new ones. Returns `Me`. |
 | `DELETE /v2/me` | yes | Deletes the account and everything attached to it. |
-| `POST /v2/auth/x/authorize-url` | none | As v1, with scopes `users.read tweet.read`. |
-| `POST /v2/auth/x/token` | none | See below. Returns `SessionResponse`. |
 
 Google, X and Bluesky sign-in in a tab (`/v2/auth/oauth/*`) is in `docs/ATPROTO.md`. Signed in, only Bluesky
 can be added to the account.
 
-X token exchange rules:
+X sign-in rules:
 - If the X account is already linked to user U, return a session for U.
 - Else create a new user linked to X, with a generated username.
 - Never store X access or refresh tokens.
@@ -88,7 +87,7 @@ X token exchange rules:
 | `POST /v2/auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
-  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends per email hash and per IP.
+  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email hash and per IP.
 - Production sending uses Cloudflare Email Service (load the `cloudflare-email-service` skill and
   follow current docs). Sender domain is `jamful.social`.
 - Dev mode: when the var `EMAIL_DEV_OUTBOX=1` is set (only ever in `.env.local`, written by
@@ -116,7 +115,7 @@ X token exchange rules:
 | Route | Auth | Behavior |
 |---|---|---|
 | `GET /v2/friends` | yes | `FriendsResponse`. |
-| `POST /v2/friends` | yes | `AddFriendRequest` → `AddFriendResponse`. Both friendship rows at once. `added` is false when they already were friends. |
+| `POST /v2/friends` | yes | Body `{ code }`. `AddFriendResponse`. Both friendship rows at once. `added` is false when they already were friends. |
 | `DELETE /v2/friends/:userId` | yes | Unfriend (both rows). |
 | `GET /v2/friend-code` | yes | `FriendCodeResponse`: your own, made the first time. |
 | `GET /v2/friend-code/:code` | none | `FriendCodeOwnerResponse` or `friend_code_not_found`. |
@@ -135,10 +134,10 @@ Rules:
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `POST /v2/presence` | yes | Body `PresenceRequest`. Starts or renews a visit. `not_found` unless the player has curated the game; taking it off the profile ends the visit at once. |
+| `POST /v2/presence` | yes | Body `PresenceRequest`. Starts or renews a visit. `not_found` unless the player has curated the game and is not Hidden; changing either ends the visit at once. |
 | `POST /v2/presence/stop` | yes | Body `PresenceStopRequest`. Ends it. |
 | `GET /v2/feed` | yes | `FeedResponse`: friends playing now. |
-| `POST /v2/squad/{sync,invite,join,decline,ready,leave}` | yes | Every one answers with `SquadState`. Rules in `squad.ts`. |
+| `POST /v2/squad/{sync,invite,join,decline,ready,leave}` | yes | Every one answers with `SquadState`. Rules in `squad.ts`. A game is only ever one of the approved ones. |
 
 - Validate `url`: `https:` on a public host only, except `http://localhost` and `http://127.0.0.1`
   when `ALLOW_INSECURE_GAME_URLS=1` is set (dev only). Normalize to origin + path, max 512 chars.

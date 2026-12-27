@@ -4,13 +4,12 @@
  * doing anything. Error bodies keep the v1 `{ error, message? }` form.
  */
 import { signAccessToken } from "../auth-jwt";
-import { ApiError, json, requireVar } from "../http";
+import { ApiError, clientIp, json, requireVar } from "../http";
+import { enforceRateLimit } from "../rate-limit";
 import type { RouteContext, Router } from "../router";
 import { verifyRequestToken } from "../session";
 import { authorizeUrlFromRequest, exchangeXCode, resolveXUser } from "../x-account";
 
-// The v1 response shapes are frozen here so the worker doesn't depend on the
-// legacy types in @jamful/shared, which are being removed.
 const NEVER_SYNCED = {
   status: "never",
   last_synced_at: null,
@@ -34,6 +33,7 @@ export function registerV1Routes(router: Router): void {
   // Old response shape. No refresh token is requested or stored any more.
   router.post("/auth/x/token", async ({ request, env }) => {
     const secret = requireVar(env, "JWT_SECRET");
+    await enforceRateLimit(env, request, "xTokenPerIp", clientIp(request));
     const xUser = await exchangeXCode(request, env);
     const user = await resolveXUser(env.JAMFUL_D1, xUser);
     // Provider pictures aren't collected any more. The old shape still names one.

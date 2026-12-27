@@ -7,11 +7,11 @@ import {
 } from "@jamful/shared";
 import { curatedChanged } from "./atproto/changes";
 import { newTid } from "./atproto/tid";
+import { requireGameUrl } from "./game-url";
 import { factsOf } from "./games";
 import { ApiError } from "./http";
-import { normalizeGameUrl } from "./presence";
 import { hideVisit, savedKey } from "./saved";
-import { getUserByUsername, previewColumns, toPreview, userPreview, type PreviewRow } from "./users";
+import { getUserByUsername, previewColumns, toPreview, type PreviewRow } from "./users";
 
 /** Saved games are private. Curated ones are the few a player shows everyone. */
 
@@ -26,8 +26,7 @@ export async function setCurated(
   allowInsecureLocal: boolean,
 ): Promise<void> {
   const curated = at !== null;
-  const url = normalizeGameUrl(rawUrl, { allowInsecureLocal });
-  if (!url) throw new ApiError("invalid_request", "url must be an https:// game page.");
+  const url = requireGameUrl(rawUrl, allowInsecureLocal);
   const key = await savedKey(url);
   const row = await db
     .prepare(`SELECT curated_key FROM saved_games WHERE user_id = ? AND key = ?`)
@@ -63,7 +62,7 @@ export async function getProfile(db: D1Database, username: string): Promise<Prof
     )
     .bind(user.id)
     .all<GameRow>();
-  return { user: userPreview(user), followers: user.follower_count, games: games.results.map(sharedGame) };
+  return { user: toPreview(user), followers: user.follower_count, games: games.results.map(sharedGame) };
 }
 
 /**

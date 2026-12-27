@@ -14,6 +14,9 @@ export const Route = createFileRoute("/signed-in")({
 
 type Result = "in" | "not";
 
+/** The server never got to it, so the same code may still work. */
+const NO_ANSWER = ["network_error", "timeout", "internal_error", "rate_limited"];
+
 let finishing: Promise<Result> | undefined;
 
 /** A code works once, so this runs once however often the page renders. */
@@ -36,6 +39,8 @@ function finish(): Promise<Result> {
     const reply = await send({ type: "jamful:signed-in", flow, code });
     // Out of reach: the popup reads the address itself, so the code has to stay in it.
     if (!reply) return "in";
+    // It stays then too, for a reload or for the popup.
+    if (!reply.ok && NO_ANSWER.includes(reply.error)) return "not";
     return settle(reply.ok ? "in" : "not");
   })());
 }

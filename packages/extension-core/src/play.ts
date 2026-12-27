@@ -8,8 +8,6 @@
  */
 import type { LikeRecord } from "./likes";
 
-/** How often the background re-checks while a game is being played. */
-export const PLAY_TICK_MS = 60_000;
 /**
  * Largest gap between two checkpoints that is still credited as play time.
  * A larger gap means the browser or computer was asleep or closed; the old

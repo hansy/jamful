@@ -3,6 +3,7 @@
  * thing: an emailed code here, or Google, X or Bluesky in oauth.ts.
  */
 import { browser } from "wxt/browser";
+import { isJamfulApiError } from "@jamful/extension-api";
 import {
   EMAIL_CODE_TTL_MS,
   type Me,
@@ -12,7 +13,7 @@ import {
 import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateCustomUsername } from "@jamful/extension-core";
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
-import { coerceEmailFlow, emptyStoredAccount, type EmailFlow } from "../state";
+import { coerceEmailFlow, coerceKeptFriendCode, emptyStoredAccount, type EmailFlow, type KeptFriendCode } from "../state";
 import { apiClient, onSessionLost } from "./api";
 import { adoptAvatar, avatarChanges } from "./avatar";
 import { connectSaved, disconnectSaved, refreshSaved } from "./saved";
@@ -23,6 +24,8 @@ import { endVisit, evaluate } from "./visit";
 
 /** Refresh `Me` at most this often, when the background starts. */
 const ME_STALE_MS = 24 * 60 * 60 * 1000;
+/** The same when the popup opens: Hidden may have been chosen in another browser. */
+export const ME_LOOKING_STALE_MS = 10 * 60 * 1000;
 
 async function storeMe(me: Me): Promise<void> {
   // The answer to something asked before signing out, or as someone else, comes too late.
@@ -58,7 +61,10 @@ export async function refreshMe(): Promise<Me | null> {
   const changes = avatarChanges();
   try {
     const me = await apiClient().getMe();
+    const was = (await getAccount()).me?.hidden;
     await storeMe(me);
+    // Chosen in another browser, where the server ended what this one had told it.
+    if (was !== undefined && was !== me.hidden) void evaluate({ resend: true });
     // One made here while this was under way is newer.
     if (changes === avatarChanges() && (await getAccountId()) === me.id) await adoptAvatar(me.avatar, "refresh");
     return me;
@@ -68,10 +74,10 @@ export async function refreshMe(): Promise<Me | null> {
   }
 }
 
-export async function refreshMeIfStale(): Promise<void> {
+export async function refreshMeIfStale(staleMs = ME_STALE_MS): Promise<void> {
   if (!(await getToken())) return;
   const account = await getAccount();
-  if (account.me && account.meFetchedAt && Date.now() - account.meFetchedAt < ME_STALE_MS) return;
+  if (account.me && account.meFetchedAt && Date.now() - account.meFetchedAt < staleMs) return;
   await refreshMe().catch(() => undefined);
 }
 
@@ -112,6 +118,14 @@ export async function claimUsername(username: string): Promise<Me> {
   return me;
 }
 
+/** Kept by the server, so that it holds in every browser they are signed in on. */
+export async function setHidden(hidden: boolean): Promise<Me> {
+  const me = await apiClient().setHidden(hidden);
+  await storeMe(me);
+  await evaluate({ resend: true });
+  return me;
+}
+
 export async function disconnectBluesky(): Promise<Me> {
   const me = await apiClient().disconnectBluesky();
   await storeMe(me);
@@ -149,12 +163,20 @@ export async function cancelSignIn(): Promise<void> {
 
 /** Accepting someone's link signed out: their code is kept, and used by signing up. */
 export async function keepFriendCode(code: string): Promise<void> {
-  await setStored({ [STORAGE_KEYS.pendingFriendCode]: code });
+  const kept: KeptFriendCode = { code, at: Date.now() };
+  await setStored({ [STORAGE_KEYS.pendingFriendCode]: kept });
 }
 
-async function addPendingFriend(): Promise<void> {
-  const code = await getStored(STORAGE_KEYS.pendingFriendCode);
-  if (typeof code !== "string") return;
+/** Tried again when the popup next opens, unless the server gave an answer. True if it added someone. */
+export async function addPendingFriend(): Promise<boolean> {
+  const kept = coerceKeptFriendCode(await getStored(STORAGE_KEYS.pendingFriendCode));
+  if (!kept || !(await getToken())) return false;
+  let added = false;
+  try {
+    ({ added } = await apiClient().addFriend(kept.code));
+  } catch (error) {
+    if (!isJamfulApiError(error) || error.status >= 500 || error.status === 429) return false;
+  }
   await browser.storage.local.remove(STORAGE_KEYS.pendingFriendCode);
-  await apiClient().addFriend(code).catch(() => undefined);
+  return added;
 }

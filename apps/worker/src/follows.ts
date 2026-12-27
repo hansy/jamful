@@ -2,7 +2,7 @@ import { MAX_FOLLOWING, type FollowsResponse, type UserPreview } from "@jamful/s
 import { personChanged } from "./atproto/changes";
 import { hasBlocked } from "./friends";
 import { ApiError } from "./http";
-import { getUserByUsername, previewColumns, toPreview, userPreview, type PreviewRow, type UserRow } from "./users";
+import { getUserByUsername, previewColumns, toPreview, type PreviewRow, type UserRow } from "./users";
 
 /**
  * Following is one way and needs no approval. See "Who sees what" in docs/DESIGN.md.
@@ -46,14 +46,14 @@ export async function follow(db: D1Database, user: UserRow, username: string): P
       .prepare(`INSERT OR IGNORE INTO hidden_follows (follower_user_id, followed_user_id, created_at) VALUES (?, ?, ?)`)
       .bind(user.id, target.id, Date.now())
       .run();
-    return userPreview(target);
+    return toPreview(target);
   }
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO follows (follower_user_id, followed_user_id, created_at) VALUES (?, ?, ?)`)
       .bind(user.id, target.id, Date.now()),
     ...personChanged(db, "follow", user.id, target.id),
   ]);
-  return userPreview(target);
+  return toPreview(target);
 }
 
 export async function unfollow(db: D1Database, followerId: string, followedId: string): Promise<void> {

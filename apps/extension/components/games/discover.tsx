@@ -20,11 +20,13 @@ const SORTS: { value: Sort; label: string }[] = [
 const failed = (error: unknown) => toast(userFriendlyError(error, "Something went wrong. Try again."));
 const genresFor = (game: DiscoverGame) => game.genres;
 const keyOf = (game: DiscoverGame) => game.url;
+/** New games come once a day, so coming back to the page asks again only after this long. */
+const STALE_MS = 10 * 60_000;
 const OFFLINE = new Set(["network_error", "timeout"]);
 const byName = new Intl.Collator(undefined, { sensitivity: "base" });
 
 /**
- * The server's list. Read again when the page is looked at or the network comes back; a failed read
+ * The server's list. Read again when the page is looked at after a while or the network comes back; a failed read
  * keeps what was there.
  */
 function useDiscover(active: boolean) {
@@ -34,10 +36,15 @@ function useDiscover(active: boolean) {
   });
   // `error` is the code of the last read that failed.
   const turn = useRef(0);
+  const readAt = useRef(0);
   const load = useCallback(() => {
     const mine = ++turn.current;
     void getDiscover()
-      .then((r) => mine === turn.current && setState({ games: r.games, error: null }))
+      .then((r) => {
+        if (mine !== turn.current) return;
+        readAt.current = Date.now();
+        setState({ games: r.games, error: null });
+      })
       .catch((error) => {
         if (mine !== turn.current) return;
         setState((was) => ({ ...was, error: errorCodeOf(error) }));
@@ -51,7 +58,7 @@ function useDiscover(active: boolean) {
       return;
     }
     load();
-    const looked = () => document.visibilityState === "visible" && load();
+    const looked = () => document.visibilityState === "visible" && Date.now() - readAt.current > STALE_MS && load();
     document.addEventListener("visibilitychange", looked);
     window.addEventListener("online", load);
     return () => {

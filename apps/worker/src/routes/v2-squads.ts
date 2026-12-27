@@ -1,8 +1,6 @@
 /** Squads. Every route answers with the whole `SquadState`, so nothing holds a connection. */
-import type { SquadGame } from "@jamful/shared";
 import { requireGameUrl } from "../game-url";
 import { ApiError, devFlag, json, readJsonObject, requireString } from "../http";
-import { sanitizeTitle } from "../presence";
 import type { RouteContext, Router } from "../router";
 import { requireUser } from "../session";
 import { declineSquad, inviteToSquad, joinSquad, leaveSquad, setReady, syncSquad } from "../squads";
@@ -13,13 +11,6 @@ function requireBoolean(body: Record<string, unknown>, key: string): boolean {
   const value = body[key];
   if (typeof value !== "boolean") throw new ApiError("invalid_request", `${key} must be true or false.`);
   return value;
-}
-
-function optionalGame(raw: unknown, allowInsecureLocal: boolean): SquadGame | null {
-  if (raw === undefined || raw === null) return null;
-  const { url: rawUrl, title } = raw as Record<string, unknown>;
-  const url = requireGameUrl(rawUrl, allowInsecureLocal);
-  return { url, title: sanitizeTitle(title) ?? new URL(url).hostname };
 }
 
 export function registerSquadRoutes(router: Router): void {
@@ -34,8 +25,8 @@ export function registerSquadRoutes(router: Router): void {
 
   route("sync", ({ env }, userId, body) => syncSquad(env.JAMFUL_D1, userId, requireBoolean(body, "present")));
   route("invite", ({ request, env }, userId, body) => {
-    const game = optionalGame(body.game, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
-    return inviteToSquad(env.JAMFUL_D1, userId, requireString(body, "user_id", 128), game);
+    const on = body.url == null ? null : requireGameUrl(body.url, devFlag(env, request, "ALLOW_INSECURE_GAME_URLS"));
+    return inviteToSquad(env.JAMFUL_D1, userId, requireString(body, "user_id", 128), on);
   });
   route("join", ({ env }, userId, body) => joinSquad(env.JAMFUL_D1, userId, requireString(body, "squad_id", 64)));
   route("decline", ({ env }, userId, body) => declineSquad(env.JAMFUL_D1, userId, requireString(body, "squad_id", 64)));

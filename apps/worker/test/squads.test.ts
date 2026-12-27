@@ -13,19 +13,15 @@ const db = () => env.JAMFUL_D1;
 let approved: string[];
 beforeAll(async () => {
   approved = await approveGames(60);
+  await db().prepare("INSERT INTO games (url, title, status, shuffle) VALUES (?, ?, 'approved', 999999999)").bind(GAME.url, GAME.title).run();
 });
-
-async function signedUp(): Promise<TestUser> {
-  const user = await newUser();
-  return user;
-}
 
 /** A host and `n` people who are each their friend. */
 async function group(n: number): Promise<[TestUser, ...TestUser[]]> {
-  const host = await signedUp();
+  const host = await newUser();
   const others: TestUser[] = [];
   for (let i = 0; i < n; i += 1) {
-    const user = await signedUp();
+    const user = await newUser();
     await befriend(host, user);
     others.push(user);
   }
@@ -34,7 +30,7 @@ async function group(n: number): Promise<[TestUser, ...TestUser[]]> {
 
 const post = (user: TestUser, path: string, body: unknown = {}) =>
   api<SquadState>("POST", `/v2/squad/${path}`, { token: user.token, body });
-const invite = (from: TestUser, to: TestUser, game: unknown = GAME) => post(from, "invite", { user_id: to.id, game });
+const invite = (from: TestUser, to: TestUser, url = GAME.url) => post(from, "invite", { user_id: to.id, url });
 const join = (user: TestUser, squadId: string) => post(user, "join", { squad_id: squadId });
 const decline = (user: TestUser, squadId: string) => post(user, "decline", { squad_id: squadId });
 /** Presses Ready looking at the squad as it is now, or as it was at `moves`. */
@@ -71,7 +67,7 @@ describe("getting together", () => {
   it("starts with an invite and fills when it is accepted", async () => {
     const [a, b] = await group(1);
     expect(await sync(a)).toEqual({ squad: null, invite: null });
-    const sent = await invite(a, b!, { url: "https://Example.com/start/?q=1", title: "Start\u0000" });
+    const sent = await invite(a, b!, "https://Example.com/start/?q=1");
     expect(sent.status).toBe(200);
     expect(sent.body.squad).toMatchObject({ game: GAME, moves: 0, members: [{ user: { id: a.id }, ready: false, away: false }] });
     expect(sent.body.squad!.invited.map((u) => u.id)).toEqual([b!.id]);
@@ -88,7 +84,7 @@ describe("getting together", () => {
 
   it("is for signed-up friends only", async () => {
     const [a] = await group(0);
-    const stranger = await signedUp();
+    const stranger = await newUser();
     expect((await invite(a, stranger)).body.error).toBe("not_friends");
     expect((await invite(a, a)).body.error).toBe("not_friends");
     const anon = await anonymousUser();
@@ -104,9 +100,17 @@ describe("getting together", () => {
     expect((await post(a, "leave")).body.squad).toBeNull();
     expect((await post(a, "invite", { user_id: b!.id })).body.squad!.game).toBeNull();
     expect((await invite(a, c!)).body.squad!.game).toEqual(GAME);
-    expect((await invite(a, d!, { url: "https://example.com/other", title: "Other" })).body.squad!.game).toEqual(GAME);
-    expect((await invite(a, d!, { url: "nope" })).status).toBe(400);
+    expect((await invite(a, d!, approved[0])).body.squad!.game).toEqual(GAME);
+    expect((await invite(a, d!, "nope")).status).toBe(400);
   });
+
+  it("only ever has a game Jamful approved", async () => {
+    const [a, b] = await group(1);
+    await db().prepare("INSERT INTO games (url, title, shuffle) VALUES ('https://example.com/waiting', 'Waiting', 1)").run();
+    for (const url of ["https://phish.example.com", "https://example.com/starter", "https://example.com", "https://example.com/waiting"]) {
+      expect((await invite(a, b!, url)).body.squad!.game, url).toBeNull();
+    }
+    expect((await invite(a, b!, "https://example.com/start/level/2")).body.squad!.game).toEqual(GAME);  });
 
   it("holds five, members and invitations together", async () => {
     const [a, ...others] = await group(SQUAD_MAX + 1);
@@ -142,7 +146,7 @@ describe("getting together", () => {
   it("leaves the old squad on joining another", async () => {
     const { id, people } = await squadOf(3);
     const [a, b, c] = people;
-    const d = await signedUp();
+    const d = await newUser();
     await befriend(d, b!);
     const other = (await invite(d, b!)).body.squad!.id;
     // Not shown while you have company.
@@ -212,7 +216,7 @@ describe("moving on", () => {
     expect(moved.game!.url).not.toBe(GAME.url);
     expect(approved).toContain(moved.game!.url);
     expect((await sync(a)).squad!.game).toEqual(moved.game);
-    expect((await ready(await signedUp())).body.error).toBe("not_in_squad");
+    expect((await ready(await newUser())).body.error).toBe("not_in_squad");
   });
 
   it("moves once when readies arrive together", async () => {
@@ -236,7 +240,7 @@ describe("moving on", () => {
 
   it("skips the current game and the last fifty", async () => {
     const [a, b] = await group(1);
-    const squadId = (await invite(a, b!, { url: approved[0], title: "First" })).body.squad!.id;
+    const squadId = (await invite(a, b!, approved[0])).body.squad!.id;
     const stored = () => db().prepare("SELECT history FROM squads WHERE id = ?").bind(squadId).first<string>("history");
     await db().prepare("UPDATE squads SET history = ? WHERE id = ?").bind(JSON.stringify(approved.slice(1, 50)), squadId).run();
     // Always the first game that may be picked.

@@ -9,7 +9,7 @@ async function friendsOf(user: TestUser): Promise<string[]> {
   return res.body.friends.map((f: { id: string }) => f.id);
 }
 
-const preview = (user: TestUser) => ({ id: user.id, username: user.me.username, avatar: null, x_username: null });
+const preview = (user: TestUser) => ({ id: user.id, username: user.me.username, avatar: null });
 
 describe("friend codes", () => {
   it("each person has one, and it stays the same", async () => {

@@ -1,6 +1,5 @@
 import type { Me } from "@jamful/shared";
-import { leaveSquad, openGames, openProfile, setInvisible, signOut } from "../../lib/client";
-import { useSettings } from "../../lib/hooks";
+import { leaveSquad, openGames, openProfile, setHidden, signOut } from "../../lib/client";
 import { Back, Grid, IconButton, Logo, Menu, MenuChoices, MenuIcon, MenuItem, MenuSeparator } from "../ui";
 import type { Go } from "./app";
 import { showError, useWork } from "./work";
@@ -21,7 +20,6 @@ export function Header({
   onBack: () => void;
   go: Go;
 }) {
-  const { invisible } = useSettings();
   const [, run] = useWork();
   return (
     <header className={`flex h-16 shrink-0 items-center gap-2 pr-2.5 ${title ? "pl-3" : "pl-[18px]"}`}>
@@ -43,15 +41,15 @@ export function Header({
         <Menu
           trigger={
             <IconButton aria-label="Menu" data-opens="menu">
-              <MenuIcon status={signedIn ? (invisible ? "hidden" : "visible") : null} />
+              <MenuIcon status={signedIn ? (me?.hidden ? "hidden" : "visible") : null} />
             </IconButton>
           }
         >
           {signedIn ? (
             <>
               <MenuChoices
-                value={invisible ? "hidden" : "visible"}
-                onChange={(next) => void run("status", () => setInvisible(next === "hidden"))}
+                value={me?.hidden ? "hidden" : "visible"}
+                onChange={(next) => void run("status", () => setHidden(next === "hidden"))}
                 options={[
                   { value: "visible", label: "Visible", dot: "live", hint: "Friends see when you play your curated games." },
                   { value: "hidden", label: "Hidden", dot: "ring", hint: "Friends can't see you playing." },

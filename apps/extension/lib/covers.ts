@@ -75,10 +75,6 @@ export async function deleteCover(coverId: string): Promise<void> {
   await tx("readwrite", (s) => s.delete(coverId));
 }
 
-export async function clearCovers(): Promise<void> {
-  await tx("readwrite", (s) => s.clear());
-}
-
 // ---- Conversions (work in pages and in the service worker) -------------------
 
 export async function blobToDataUrl(blob: Blob): Promise<string> {

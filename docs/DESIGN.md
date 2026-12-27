@@ -79,7 +79,8 @@ everything following gives, and two people following each other are not friends.
 - Friends see you playing only games you have curated. Playing a saved or a random game shows nothing.
 - Friends see it when you opened the game from Jamful, or clicked Jamful while on it. Going to a site yourself
   and never clicking Jamful shows nothing, because Jamful asks for no access to sites.
-- Hidden, in the menu at the top right, stops friends seeing you play those too. It does not hide your curated games.
+- Hidden, in the menu at the top right, stops friends seeing you play those too, in
+  every browser you are signed in on. It does not hide your curated games.
 - Profiles show how many followers someone has, never who they are. There is no list of your own for now. The
   server can still remove or block one.
 - How long you have played a game is only ever shown to you.
@@ -226,6 +227,8 @@ other way in.
 ## Squad: getting together
 
 - Up to 5 people, invited friends only. Everyone plays the same game.
+- A squad starts on the game you are on when it is one Jamful approved. From any other page it starts without a
+  game, and gets its first when everyone is ready.
 - Press + to invite. Inviting someone is what starts a squad. The sheet is titled Invite to squad and says:
   "Explore games together with your squad. Everyone in the squad will navigate to the same random game."
 - The invited friend sees Decline and Join in place of Random game, and a badge on the toolbar icon.

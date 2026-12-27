@@ -9,7 +9,7 @@ import {
 import { isUniqueViolation } from "./db";
 import { areFriends, blockedEitherWay, makeFriends } from "./friends";
 import { ApiError } from "./http";
-import { USER_COLUMNS, userPreview, type UserRow } from "./users";
+import { toPreview, USER_COLUMNS, type UserRow } from "./users";
 
 /** Random without a bias towards the first letters. */
 function generateFriendCode(): string {
@@ -55,7 +55,7 @@ async function ownerOf(db: D1Database, typed: string): Promise<UserRow> {
 }
 
 export async function friendCodeOwner(db: D1Database, code: string): Promise<FriendCodeOwnerResponse> {
-  return { owner: userPreview(await ownerOf(db, code)) };
+  return { owner: toPreview(await ownerOf(db, code)) };
 }
 
 /** Makes both friends at once. Giving someone your code is saying yes. */
@@ -67,5 +67,5 @@ export async function addFriendByCode(db: D1Database, user: UserRow, code: strin
   }
   const added = !(await areFriends(db, user.id, owner.id));
   if (added) await makeFriends(db, user.id, owner.id);
-  return { friend: userPreview(owner), added };
+  return { friend: toPreview(owner), added };
 }

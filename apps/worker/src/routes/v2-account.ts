@@ -2,13 +2,12 @@ import {
   ACCESS_TOKEN_REFRESH_HEADER,
   AVATAR_MAX_LENGTH,
   type OkResponse,
-  type XAuthorizeUrlResponse,
 } from "@jamful/shared";
 import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
 import { wake } from "../atproto/changes";
 import { consumeEmailCode, hashEmail, issueEmailCode, normalizeEmail } from "../email";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
-import { enforceRateLimit } from "../rate-limit";
+import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { Router } from "../router";
 import { issueAccessToken, requireUser, sessionResponse } from "../session";
 import { settleSquad, squadOf } from "../squads";
@@ -19,10 +18,10 @@ import {
   findOrCreateByEmail,
   getUserById,
   setAvatar,
+  setHidden,
   toMe,
   touchLogin,
 } from "../users";
-import { authorizeUrlFromRequest, exchangeXCode, resolveXUser } from "../x-account";
 
 const OK: OkResponse = { ok: true };
 
@@ -46,6 +45,14 @@ export function registerAccountRoutes(router: Router): void {
     return json(toMe(await setAvatar(env.JAMFUL_D1, user.id, avatar)));
   });
 
+  router.put("/v2/me/hidden", async ({ request, env }) => {
+    await limitIp(env, request);
+    const user = await requireUser(request, env);
+    const { hidden } = await readJsonObject(request);
+    if (typeof hidden !== "boolean") throw new ApiError("invalid_request", "hidden must be true or false.");
+    return json(toMe(await setHidden(env.JAMFUL_D1, user, hidden)));
+  });
+
   router.delete("/v2/me", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
@@ -55,22 +62,6 @@ export function registerAccountRoutes(router: Router): void {
     // Their place is free now, which can leave one person, or everyone else ready.
     if (squadId) await settleSquad(env.JAMFUL_D1, squadId);
     return json(OK);
-  });
-
-  // ---- X -------------------------------------------------------------------
-
-  router.post("/v2/auth/x/authorize-url", async ({ request, env }) => {
-    const response: XAuthorizeUrlResponse = {
-      authorization_url: await authorizeUrlFromRequest(request, env),
-    };
-    return json(response);
-  });
-
-  router.post("/v2/auth/x/token", async ({ request, env }) => {
-    await enforceRateLimit(env, request, "xTokenPerIp", clientIp(request));
-    const xUser = await exchangeXCode(request, env);
-    const user = await resolveXUser(env.JAMFUL_D1, xUser);
-    return json(await sessionResponse(env, user));
   });
 
   // ---- Email sign-in and sign-up ---------------------------------------------
@@ -92,6 +83,7 @@ export function registerAccountRoutes(router: Router): void {
     const email = normalizeEmail(body.email);
     const emailHash = await hashEmail(env, email);
     await enforceRateLimit(env, request, "emailVerifyPerIp", clientIp(request));
+    await enforceRateLimit(env, request, "emailVerifyPerEmail", emailHash);
     await consumeEmailCode(env, { emailHash, code: body.code });
     const user = await findOrCreateByEmail(env.JAMFUL_D1, emailHash);
     await touchLogin(env.JAMFUL_D1, user.id);

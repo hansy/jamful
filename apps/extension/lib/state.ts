@@ -265,12 +265,23 @@ export function coerceOAuthFlow(raw: unknown, now = Date.now()): OAuthFlow | nul
 /** What the popup opens on because of something on the website: signing up, or why a sign-in there failed. */
 export type PopupStart = "sign-up" | { signInError: string };
 
+/** Someone's friend link accepted signed out, for signing up to use. */
+export type KeptFriendCode = { code: string; at: number };
+
+/** Signing up long after is no longer about that link. */
+const KEEP_FRIEND_CODE_MS = 24 * 60 * 60 * 1000;
+
+export function coerceKeptFriendCode(raw: unknown, now = Date.now()): KeptFriendCode | null {
+  const v = raw as KeptFriendCode | null | undefined;
+  return v && typeof v.code === "string" && now - v.at < KEEP_FRIEND_CODE_MS ? v : null;
+}
+
 // ---- Email flow --------------------------------------------------------------
 
 /**
  * A pending 6-digit email code flow. Stored locally (never sent anywhere but the
- * API) so the code step survives the popup closing. Cleared on success, cancel
- * or expiry.
+ * API) so the code step survives the popup closing. Cleared on success or cancel,
+ * and ignored once expired.
  */
 export type EmailFlow = {
   email: string;

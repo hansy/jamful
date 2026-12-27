@@ -41,7 +41,7 @@ function PrivacyPage() {
         <ul>
           <li>
             Anyone can see your username, avatar, curated games and how many followers you have, on your profile
-            page. Never who the followers are. A connected X handle goes with your username.
+            page. Jamful never shows who the followers are, or how you sign in.
           </li>
           <li>Your saved games are not shown to other players.</li>
           <li>

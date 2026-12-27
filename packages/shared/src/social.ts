@@ -4,15 +4,13 @@
  * Shared by the worker (`/v2/*` routes), the extension API client, and the website.
  */
 
-/** A user as shown to other users. Never contains email or internal flags. */
+/** A user as shown to other users. Never how they sign in, nor internal flags. */
 export type UserPreview = {
   id: string;
   /** Display form of the unique username, e.g. `hansy` or `swift-otter-482`. */
   username: string;
   /** Packed avatar (`unpackAvatar` in @jamful/avatar), or null until they have sent one. */
   avatar: string | null;
-  /** Linked X handle (without @), shown as a verified mark. */
-  x_username: string | null;
 };
 
 /** The signed-in user's own account. */
@@ -23,6 +21,8 @@ export type Me = {
   username_is_generated: boolean;
   /** As in `UserPreview`. */
   avatar: string | null;
+  /** Friends don't see them playing. Set with `PUT /v2/me/hidden` `{ hidden }`, which returns `Me`. */
+  hidden: boolean;
   verified: {
     email: boolean;
     google: boolean;
@@ -73,7 +73,6 @@ export type FriendCodeResponse = { code: string };
 export type FriendCodeOwnerResponse = { owner: UserPreview };
 
 /** `POST /v2/friends`: makes both friends at once. */
-export type AddFriendRequest = { code: string };
 /** `added` is false when they were friends already. */
 export type AddFriendResponse = { friend: UserPreview; added: boolean };
 
@@ -148,8 +147,6 @@ export const USERNAME_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 export const EMAIL_CODE_MAX_ATTEMPTS = 5;
 
-/** `PUT /v2/me/avatar`, with a string from `packAvatar`. Returns `Me`. */
-export type SetAvatarRequest = { avatar: string };
 export const AVATAR_MAX_LENGTH = 4_000;
 
 /* ---- Website to extension (`externally_connectable`) ---- */
@@ -190,7 +187,7 @@ export type ExternalRelationResponse = { ok: true; relation: Relation } | Extern
 export type ExternalOkResponse = { ok: true } | ExternalError;
 
 /**
- * Body of `/v2` routes that return no data: unfriend, block, unblock, presence heartbeat/stop, email start, account delete.
+ * Body of `/v2` routes that return no data: unfriend, block, unblock, presence, email start, account delete.
  */
 export type OkResponse = { ok: true };
 
@@ -199,22 +196,6 @@ export type OkResponse = { ok: true };
  * Clients should store it, so active sessions never expire. Exposed via CORS.
  */
 export const ACCESS_TOKEN_REFRESH_HEADER = "X-Jamful-Access-Token";
-
-/** `POST /v2/auth/x/authorize-url` body. `redirect_uri` must be `https://*.chromiumapp.org/...`. */
-export type XAuthorizeUrlRequest = {
-  code_challenge: string;
-  state: string;
-  redirect_uri: string;
-};
-
-export type XAuthorizeUrlResponse = { authorization_url: string };
-
-/** `POST /v2/auth/x/token` body. Send a Bearer token to link X to the current account. */
-export type XTokenRequest = {
-  code: string;
-  code_verifier: string;
-  redirect_uri: string;
-};
 
 /** `GET /v2/dev/outbox?email=` (local dev only, 404 elsewhere). */
 export type DevOutboxResponse = { code: string };
@@ -389,12 +370,6 @@ export type SavedGame = {
 /** `GET /v2/saved`, newest first. Only ever the caller's own. */
 export type SavedGamesResponse = { games: (SavedGame & GameFacts & { curated_at: number | null })[] };
 
-/** `POST /v2/saved`. Adds or updates up to `SAVED_MAX_BATCH`. Returns `OkResponse`. */
-export type SaveGamesRequest = { games: SavedGame[] };
-
-/** `POST /v2/saved/remove`. Returns `OkResponse`. */
-export type RemoveSavedGamesRequest = { urls: string[] };
-
 export const SAVED_MAX_BATCH = 100;
 export const SAVED_MAX_GAMES = 2000;
 
@@ -421,9 +396,6 @@ export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })
 
 /** `GET /v2/following`: people you follow, by username. Who follows you is never listed. */
 export type FollowsResponse = { following: UserPreview[] };
-
-/** `POST /v2/following`. Returns the person followed. */
-export type FollowRequest = { username: string };
 
 export const MAX_FOLLOWING = 2000;
 export const MAX_FOLLOWS_PER_HOUR = 60;

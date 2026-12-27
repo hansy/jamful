@@ -8,4 +8,3 @@ export * from "./username";
 export * from "./feed";
 export * from "./usage";
 export * from "./random";
-export * from "./meta";

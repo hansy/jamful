@@ -163,6 +163,11 @@ export class JamfulApiClient {
     return this.request("/v2/me/avatar", { method: "PUT", body: { avatar } });
   }
 
+  /** `PUT /v2/me/hidden`. Friends stop seeing them play at once. */
+  setHidden(hidden: boolean): Promise<Me> {
+    return this.request("/v2/me/hidden", { method: "PUT", body: { hidden } });
+  }
+
   // ---- Email -------------------------------------------------------------
 
   /** `POST /v2/auth/email/start`: always sends a code, whether or not the email has an account. */
@@ -323,7 +328,7 @@ export class JamfulApiClient {
     await this.request("/v2/presence/stop", { method: "POST", body });
   }
 
-  /** `GET /v2/feed`: friends playing now plus the pending request count. */
+  /** `GET /v2/feed`: friends playing now. */
   getFeed(): Promise<FeedResponse> {
     return this.request("/v2/feed");
   }

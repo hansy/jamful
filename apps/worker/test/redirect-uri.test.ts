@@ -4,11 +4,11 @@ import { api } from "./helpers";
 const CHROME_ID = "inokkjgpmlfdlojccnpcopcdfoghgffa"; // 32 chars, a-p
 const FIREFOX_HASH = "2c1d1a5e3c5e9b7f0d3a4b6c8e0f1a2b3c4d5e6f"; // sha1 hex, 40 chars
 
-async function authorize(path: string, redirectUri: string) {
-  return api("POST", path, { body: { code_challenge: "cc", state: "st", redirect_uri: redirectUri } });
+async function authorize(redirectUri: string) {
+  return api("POST", "/auth/x/authorize-url", { body: { code_challenge: "cc", state: "st", redirect_uri: redirectUri } });
 }
 
-describe("extension redirect URI allowlist (via the authorize-url routes)", () => {
+describe("extension redirect URI allowlist (via the authorize-url route)", () => {
   it.each([
     `https://${CHROME_ID}.chromiumapp.org/`,
     `https://${CHROME_ID}.chromiumapp.org`,
@@ -19,11 +19,9 @@ describe("extension redirect URI allowlist (via the authorize-url routes)", () =
     `https://${FIREFOX_HASH}.extensions.allizom.org`,
     `https://${FIREFOX_HASH}.extensions.allizom.org/cb`,
   ])("accepts %s", async (uri) => {
-    for (const path of ["/v2/auth/x/authorize-url", "/auth/x/authorize-url"]) {
-      const res = await authorize(path, uri);
-      expect(res.status, path).toBe(200);
-      expect(new URL(res.body.authorization_url).searchParams.get("redirect_uri")).toBe(uri);
-    }
+    const res = await authorize(uri);
+    expect(res.status).toBe(200);
+    expect(new URL(res.body.authorization_url).searchParams.get("redirect_uri")).toBe(uri);
   });
 
   it.each([
@@ -66,15 +64,13 @@ describe("extension redirect URI allowlist (via the authorize-url routes)", () =
     "not a url",
     "/relative",
   ])("rejects %s", async (uri) => {
-    for (const path of ["/v2/auth/x/authorize-url", "/auth/x/authorize-url"]) {
-      const res = await authorize(path, uri);
-      expect(res.status, path).toBe(400);
-      expect(res.body.error, path).toBe("invalid_request");
-    }
+    const res = await authorize(uri);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
   });
 
   it("token route rejects a bad redirect before calling X", async () => {
-    const res = await api("POST", "/v2/auth/x/token", {
+    const res = await api("POST", "/auth/x/token", {
       body: { code: "c", code_verifier: "v".repeat(43), redirect_uri: "https://evil.com/cb" },
     });
     expect(res.status).toBe(400);

@@ -1,6 +1,5 @@
-import type { Me, SessionResponse } from "@jamful/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, env, newUser } from "./helpers";
+import { api, env } from "./helpers";
 
 const REDIRECT = "https://inokkjgpmlfdlojccnpcopcdfoghgffa.chromiumapp.org/cb";
 
@@ -27,9 +26,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function xToken(token?: string) {
-  return api<SessionResponse>("POST", "/v2/auth/x/token", {
-    token,
+async function xToken() {
+  return api("POST", "/auth/x/token", {
     body: { code: "c", code_verifier: "v".repeat(43), redirect_uri: REDIRECT },
   });
 }
@@ -39,15 +37,12 @@ describe("X sign-in and linking", () => {
     xProfile = { ...xProfile, id: `x-${crypto.randomUUID()}` };
     const first = await xToken();
     expect(first.status).toBe(200);
-    expect(first.body.user.username_is_generated).toBe(true);
-    expect(first.body.user.verified.x_username).toBe("XOne_Handle");
-    // Provider pictures are not collected.
-    expect(first.body.user.avatar).toBeNull();
+    const me = await api("GET", "/v2/me", { token: first.body.access_token });
+    expect(me.body).toMatchObject({ id: first.body.user.id, username_is_generated: true, avatar: null, verified: { x_username: "XOne_Handle" } });
     expect(tokenRequests).toHaveLength(1);
 
     const again = await xToken();
     expect(again.body.user.id).toBe(first.body.user.id);
-
   });
 
   it("never stores X tokens", async () => {

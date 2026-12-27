@@ -50,12 +50,11 @@ export type SquadState = {
   invite: SquadInvite | null;
 };
 
-/** `POST /v2/squad/sync`. `present`: the squad's game is still open in a tab, or there is no game yet. */
-export type SquadSyncRequest = { present: boolean };
-/** `POST /v2/squad/invite`. Starts a squad when you have none, on `game` if you are on one. */
-export type SquadInviteRequest = { user_id: string; game?: SquadGame };
-/** `POST /v2/squad/join` and `POST /v2/squad/decline`. Joining leaves any squad you were in. */
-export type SquadAnswerRequest = { squad_id: string };
+/**
+ * `POST /v2/squad/invite`. Starts a squad when you have none. `url`: the page you are on. If it is one of
+ * the games Jamful approved, a squad without a game takes it.
+ */
+export type SquadInviteRequest = { user_id: string; url?: string };
 /**
  * `POST /v2/squad/ready`. When it makes everyone ready, the reply already has the next game.
  * `moves` as the player saw it: a press that arrives after the squad has moved on does nothing.

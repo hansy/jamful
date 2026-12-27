@@ -43,8 +43,8 @@ export async function syncSquadIfOlderThan(ms: number): Promise<void> {
 export async function inviteToSquad(userId: string, tabId: number | null): Promise<SquadState> {
   const tab = tabId == null ? undefined : await browser.tabs.get(tabId).catch(() => undefined);
   const here = await gameInTab(tab, await readLikes());
-  const game: SquadGame | undefined = here && isSendable(here.url) ? { url: here.url, title: here.title } : undefined;
-  return ask(() => apiClient().inviteToSquad({ user_id: userId, ...(game ? { game } : {}) }), { tabId, fromPopup: false });
+  const url = here && isSendable(here.url) ? here.url : undefined;
+  return ask(() => apiClient().inviteToSquad({ user_id: userId, ...(url ? { url } : {}) }), { tabId, fromPopup: false });
 }
 
 export function joinSquad(squadId: string, pressed: Pressed): Promise<SquadState> {

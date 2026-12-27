@@ -51,12 +51,8 @@ export function validateCustomUsername(raw: string): UsernameValidation {
   return { ok: true, username: name };
 }
 
-export function isGeneratedUsername(raw: string): boolean {
-  return GENERATED_USERNAME_PATTERN.test(normalizeUsernameInput(raw));
-}
-
 /**
- * Validate a username typed to send a friend request: either a custom or a
+ * Validate a username typed to find someone: either a custom or a
  * generated username. Returns the normalized form.
  */
 export function validateLookupUsername(raw: string): UsernameValidation {

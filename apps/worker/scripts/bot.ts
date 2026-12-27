@@ -91,8 +91,8 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
       const target = friends.find((friend) => friend.username === invite);
       if (target) {
         const own = CAST.find((member) => member.name === name)?.playing;
-        const game = own && { url: pictured(own).url, title: pictured(own).name };
-        state = await call<SquadState>("/v2/squad/invite", token, { user_id: target.id, ...(game ? { game } : {}) });
+        const url = own && pictured(own).url;
+        state = await call<SquadState>("/v2/squad/invite", token, { user_id: target.id, ...(url ? { url } : {}) });
         say(`invites ${invite}`);
       } else {
         say(`can't invite ${invite}: they aren't friends`);

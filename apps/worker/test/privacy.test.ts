@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { addByCode, api, freshEmail, friendCode, newUser } from "./helpers";
+import { addByCode, api, env, freshEmail, friendCode, newUser } from "./helpers";
 
 it("no answer holds an email address, a visit id or anything private about someone else", async () => {
   const email = freshEmail();
   const [player, friend] = [await newUser(email), await newUser()];
+  await env.JAMFUL_D1.prepare("UPDATE users SET x_user_id = ?, x_username = 'RealXHandle' WHERE id = ?").bind(`x-${player.id}`, player.id).run();
   const code = await friendCode(player);
   expect((await addByCode(friend, code)).status).toBe(200);
   await api("POST", "/v2/following", { token: friend.token, body: { username: player.me.username } });
@@ -23,11 +24,12 @@ it("no answer holds an email address, a visit id or anything private about someo
     profile: await get(`/v2/people/${player.me.username}`),
     discover: await get("/v2/discover", friend.token),
   };
-  const person = ["avatar", "id", "username", "x_username"];
+  const person = ["avatar", "id", "username"];
   for (const who of [others.friends.friends[0], others.following.following[0], others.feed.entries[0].friend, others.code.owner]) {
     expect(Object.keys(who).sort()).toEqual(person);
   }
   const all = JSON.stringify([others, await get("/v2/me", player.token)]);
+  expect(JSON.stringify(others)).not.toContain("RealXHandle");
   for (const secret of [email.split("@")[0]!, sid, "y=secret", "private.example.com"]) expect(all).not.toContain(secret);
   expect(all).not.toMatch(/email_hash|x_user_id|google_user_id|username_norm|code_hash|refresh/);
 });

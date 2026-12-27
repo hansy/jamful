@@ -1,4 +1,4 @@
-import type { GameFacts, RandomGame } from "@jamful/shared";
+import type { GameFacts, RandomGame, SquadGame } from "@jamful/shared";
 
 /**
  * The games Jamful knows (`games`). Only the approved ones come up at random, and only Jamful
@@ -28,4 +28,18 @@ export async function randomGames(db: D1Database, limit: number, skip: readonly 
     .bind(Math.floor(Math.random() * SHUFFLE_MAX), JSON.stringify(skip), limit)
     .all<{ url: string; title: string } & FactsRow>();
   return rows.results.map((row) => ({ url: row.url, title: row.title, ...factsOf(row) }));
+}
+
+/** The approved game a page is, or is part of. `url` is normalized. */
+export async function approvedGameAt(db: D1Database, url: string): Promise<SquadGame | null> {
+  const { origin, pathname } = new URL(url);
+  const above = [origin];
+  for (const part of pathname.split("/").slice(1)) if (part) above.push(`${above.at(-1)}/${part}`);
+  return db
+    .prepare(
+      `SELECT url, title FROM games WHERE status = 'approved' AND url IN (SELECT value FROM json_each(?))
+      ORDER BY LENGTH(url) DESC LIMIT 1`,
+    )
+    .bind(JSON.stringify(above))
+    .first<SquadGame>();
 }

@@ -13,7 +13,7 @@ import {
   type UserPreview,
 } from "@jamful/shared";
 import { areFriends } from "./friends";
-import { randomGames } from "./games";
+import { approvedGameAt, randomGames } from "./games";
 import { ApiError } from "./http";
 import { normalizeGameUrl } from "./presence";
 import { previewColumns, toPreview, type PreviewRow } from "./users";
@@ -123,8 +123,7 @@ const ALL_READY = `EXISTS (SELECT 1 FROM squad_members WHERE squad_id = ?1)
 
 /** An approved game that the squad hasn't just played. */
 async function nextGame(db: D1Database, current: string | null, history: string[]): Promise<SquadGame | null> {
-  // The squad may have started on a page inside a game.
-  const elsewhere = (games: SquadGame[]) => games.filter(({ url }) => !current || !`${current}/`.startsWith(`${url}/`));
+  const elsewhere = (games: SquadGame[]) => games.filter(({ url }) => url !== current);
   let pool = elsewhere(await randomGames(db, RANDOM_BATCH, history));
   if (!pool.length) pool = elsewhere(await randomGames(db, RANDOM_BATCH));
   const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -158,16 +157,22 @@ async function moveIfReady(db: D1Database, squadId: string, now: number): Promis
 /** A read with everything it shows tidied first. */
 async function readTidy(db: D1Database, userId: string, now: number, first?: Read): Promise<Read> {
   let seen = first ?? (await read(db, userId, now));
-  // Settling can bring an older invite into view, which may need it too.
+  // Settling can bring an older invite into view, which may need it too. Once is enough for each: with
+  // no other game to go to, everyone stays ready.
+  const settled = new Set<string>();
   for (let pass = 0; pass < 3; pass += 1) {
-    const stale: string[] = [];
+    let stale: string[] = [];
     if (seen.mine && untidy(seen.mine, now)) stale.push(seen.mine.squad.id);
     const { invite } = seen;
     if (invite && (!invite.members.length || invite.members.some((member) => gone(member, now)))) {
       stale.push(invite.row.squad_id);
     }
+    stale = stale.filter((id) => !settled.has(id));
     if (!stale.length) break;
-    for (const id of stale) await settleSquad(db, id, now);
+    for (const id of stale) {
+      await settleSquad(db, id, now);
+      settled.add(id);
+    }
     seen = await read(db, userId, now);
   }
   return seen;
@@ -224,15 +229,17 @@ export async function syncSquad(db: D1Database, userId: string, present: boolean
   return toState(await readTidy(db, userId, now, first), now);
 }
 
+/** `on`: the page they are on. A new squad starts there if it is one of Jamful's games, and nowhere if not. */
 export async function inviteToSquad(
   db: D1Database,
   userId: string,
   targetId: string,
-  game: SquadGame | null,
+  on: string | null,
 ): Promise<SquadState> {
   if (!(await areFriends(db, userId, targetId))) throw new ApiError("not_friends", "You can only invite friends.");
   const now = Date.now();
-  await readTidy(db, userId, now);
+  const { mine } = await readTidy(db, userId, now);
+  const game = on && !mine?.squad.game_url ? await approvedGameAt(db, on) : null;
   const newId = `sqd_${crypto.randomUUID()}`;
   const results = await db.batch([
     db.prepare(

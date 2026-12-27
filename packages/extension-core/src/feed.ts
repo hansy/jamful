@@ -4,10 +4,6 @@ import { cleanCover } from "./likes";
 /** One collator for whole lists: `localeCompare` with options would make one per comparison. */
 const byName = new Intl.Collator(undefined, { sensitivity: "base" });
 
-export function emptyFeed(): FeedResponse {
-  return { entries: [] };
-}
-
 /** Defensive parse of a cached or fetched FeedResponse. Drops malformed entries. */
 export function coerceFeedResponse(raw: unknown): FeedResponse | null {
   if (!raw || typeof raw !== "object") return null;
@@ -35,7 +31,6 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
         id: friend.id,
         username: friend.username,
         avatar: typeof friend.avatar === "string" && friend.avatar ? friend.avatar : null,
-        x_username: typeof friend.x_username === "string" && friend.x_username ? friend.x_username : null,
       },
       game: {
         url: game.url,

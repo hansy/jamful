@@ -231,6 +231,7 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
             ref={view}
             className="absolute inset-0 cursor-grab touch-none rounded-card -outline-offset-4 active:cursor-grabbing [&_canvas]:absolute [&_canvas]:inset-0 [&_canvas]:size-full"
             tabIndex={0}
+            role="application"
             aria-label="Drag or use arrow keys to rotate. Press Home to reset."
             onKeyDown={(e) => {
               if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
