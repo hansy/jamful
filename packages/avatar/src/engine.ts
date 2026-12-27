@@ -65,10 +65,11 @@ export function renderer(compact = false) {
   }
   function draw(root: T.Group, w: number, h: number, zoom = 1, offset = -0.17) {
     if (!w || !h) return;
-    // Wardrobe tiles and the squad share a surface. Reuse its widest
-    // allocation when a tile and the party animate in the same frame.
+    // Wardrobe tiles and the squad share a surface. It only grows, as resizing is costly when a
+    // tile and the party animate in the same frame. The picture is at its bottom left.
     const width = compact ? Math.max(w, gl.domElement.width) : w;
-    if (gl.domElement.width !== width || gl.domElement.height !== h) gl.setSize(width, h, false);
+    const height = compact ? Math.max(h, gl.domElement.height) : h;
+    if (gl.domElement.width !== width || gl.domElement.height !== height) gl.setSize(width, height, false);
     gl.setViewport(0, 0, w, h);
     gl.setScissorTest(compact);
     if (compact) gl.setScissor(0, 0, w, h);

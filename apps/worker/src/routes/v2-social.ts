@@ -1,23 +1,16 @@
 import type { OkResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
-import {
-  acceptFriendRequest,
-  blockUser,
-  cancelFriendRequest,
-  declineFriendRequest,
-  listBlocks,
-  listFriends,
-  removeFriend,
-  sendFriendRequest,
-  unblockUser,
-} from "../friends";
+import { addFriendByCode, friendCodeOwner, getFriendCode } from "../friend-codes";
+import { blockUser, listBlocks, listFriends, removeFriend, unblockUser } from "../friends";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
-import { acceptInvite, getOrCreateInvite, previewInvite, resetInvite } from "../invites";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
 import { requireUser } from "../session";
+import { leaveSquadOf } from "../squads";
 
 const OK: OkResponse = { ok: true };
+/** Room for a whole link. */
+const FRIEND_CODE_MAX_INPUT = 256;
 
 function userIdParam(params: Record<string, string>): string {
   const id = params.userId ?? "";
@@ -33,35 +26,14 @@ export function registerSocialRoutes(router: Router): void {
     return json(await listFriends(env.JAMFUL_D1, user.id));
   });
 
-  router.post("/v2/friends/requests", async (c) => {
+  router.post("/v2/friends", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
-    const body = await readJsonObject(request);
-    const username = requireString(body, "username", 64);
-    await enforceRateLimit(env, request, "friendRequestsPerUser", user.id);
-    const sent = await sendFriendRequest(env.JAMFUL_D1, user, username);
-    if (sent.status === "accepted") syncSoon(c, user.id);
-    return json(sent);
-  });
-
-  router.post("/v2/friends/requests/:userId/accept", async (c) => {
-    const { request, env, params } = c;
-    const user = await requireUser(request, env);
-    await acceptFriendRequest(env.JAMFUL_D1, user, userIdParam(params));
-    syncSoon(c, user.id, userIdParam(params));
-    return json(OK);
-  });
-
-  router.post("/v2/friends/requests/:userId/decline", async ({ request, env, params }) => {
-    const user = await requireUser(request, env);
-    await declineFriendRequest(env.JAMFUL_D1, user, userIdParam(params));
-    return json(OK);
-  });
-
-  router.delete("/v2/friends/requests/:userId", async ({ request, env, params }) => {
-    const user = await requireUser(request, env);
-    await cancelFriendRequest(env.JAMFUL_D1, user, userIdParam(params));
-    return json(OK);
+    const code = requireString(await readJsonObject(request), "code", FRIEND_CODE_MAX_INPUT);
+    await enforceRateLimit(env, request, "friendCodesPerUser", user.id);
+    const result = await addFriendByCode(env.JAMFUL_D1, user, code);
+    if (result.added) syncSoon(c, user.id, result.friend.id);
+    return json(result);
   });
 
   router.delete("/v2/friends/:userId", async (c) => {
@@ -85,6 +57,7 @@ export function registerSocialRoutes(router: Router): void {
     const body = await readJsonObject(request);
     const target = requireString(body, "user_id", 128);
     await blockUser(env.JAMFUL_D1, user, target);
+    await leaveSquadOf(env.JAMFUL_D1, user.id, target);
     syncSoon(c, user.id, target);
     return json(OK);
   });
@@ -95,29 +68,16 @@ export function registerSocialRoutes(router: Router): void {
     return json(OK);
   });
 
-  // ---- Invites -------------------------------------------------------------
+  // ---- Friend codes --------------------------------------------------------
 
-  router.get("/v2/invites/mine", async ({ request, env }) => {
+  router.get("/v2/friend-code", async ({ request, env }) => {
     const user = await requireUser(request, env);
-    return json(await getOrCreateInvite(env, user));
-  });
-
-  router.post("/v2/invites/reset", async ({ request, env }) => {
-    const user = await requireUser(request, env);
-    return json(await resetInvite(env, user));
+    return json(await getFriendCode(env.JAMFUL_D1, user.id));
   });
 
   // Public: called by the website's /add/:code page without credentials.
-  router.get("/v2/invites/:code", async ({ request, env, params }) => {
-    await enforceRateLimit(env, request, "invitePreviewPerIp", clientIp(request));
-    return json(await previewInvite(env.JAMFUL_D1, params.code ?? ""));
-  });
-
-  router.post("/v2/invites/:code/accept", async (c) => {
-    const { request, env, params } = c;
-    const user = await requireUser(request, env);
-    const accepted = await acceptInvite(env.JAMFUL_D1, user, params.code ?? "");
-    syncSoon(c, user.id, accepted.friend.id);
-    return json(accepted);
+  router.get("/v2/friend-code/:code", async ({ request, env, params }) => {
+    await enforceRateLimit(env, request, "friendCodePreviewPerIp", clientIp(request));
+    return json(await friendCodeOwner(env.JAMFUL_D1, params.code ?? ""));
   });
 }

@@ -1,6 +1,7 @@
 import type { Me, SessionResponse } from "@jamful/shared";
 import { SELF, env } from "cloudflare:test";
 import { expect } from "vitest";
+import { signAccessToken } from "../src/auth-jwt";
 
 export const BASE = "http://localhost";
 
@@ -39,10 +40,26 @@ export async function api<T = any>(
 
 export type TestUser = { token: string; me: Me; id: string };
 
-export async function newUser(): Promise<TestUser> {
-  const res = await api<SessionResponse>("POST", "/v2/auth/anonymous");
+/** Someone signed up with an email code, which is the way tests can. */
+export async function newUser(email = freshEmail()): Promise<TestUser> {
+  expect((await api("POST", "/v2/auth/email/start", { body: { email } })).status).toBe(200);
+  const code = await outboxCode(email);
+  const res = await api<SessionResponse>("POST", "/v2/auth/email/verify", { body: { email, code } });
   expect(res.status).toBe(200);
   return { token: res.body.access_token, me: res.body.user, id: res.body.user.id };
+}
+
+/** An account with no way to sign in, as `POST /v2/auth/anonymous` once made, and its token. */
+export async function anonymousUser(): Promise<TestUser> {
+  const id = `usr_${crypto.randomUUID()}`;
+  const name = uniqueName("anon");
+  await env.JAMFUL_D1.prepare(
+    `INSERT INTO users (id, username, username_norm, created_at, updated_at, last_login_at) VALUES (?, ?, ?, 1, 1, 1)`,
+  )
+    .bind(id, name, name)
+    .run();
+  const token = await signAccessToken({ sub: id }, env.JWT_SECRET);
+  return { token, me: { id, username: name } as Me, id };
 }
 
 let emailCounter = 0;
@@ -57,26 +74,22 @@ export async function outboxCode(email: string): Promise<string> {
   return res.body.code;
 }
 
-export async function verifyEmail(user: TestUser, email = freshEmail()): Promise<Me> {
-  const start = await api("POST", "/v2/me/email/start", { token: user.token, body: { email } });
-  expect(start.status).toBe(200);
-  const code = await outboxCode(email);
-  const res = await api<Me>("POST", "/v2/me/email/verify", { token: user.token, body: { email, code } });
-  expect(res.status).toBe(200);
-  return res.body;
-}
-
 export async function claimUsername(user: TestUser, username: string): Promise<ApiResult<Me>> {
   return api<Me>("PUT", "/v2/me/username", { token: user.token, body: { username } });
 }
 
-/** Makes two users friends through a request + accept. */
+export async function friendCode(user: TestUser): Promise<string> {
+  const res = await api<{ code: string }>("GET", "/v2/friend-code", { token: user.token });
+  expect(res.status).toBe(200);
+  return res.body.code;
+}
+
+export async function addByCode(user: TestUser, code: string): Promise<ApiResult> {
+  return api("POST", "/v2/friends", { token: user.token, body: { code } });
+}
+
 export async function befriend(a: TestUser, b: TestUser): Promise<void> {
-  const sent = await api("POST", "/v2/friends/requests", { token: a.token, body: { username: b.me.username } });
-  expect(sent.status).toBe(200);
-  if (sent.body.status === "accepted") return;
-  const accepted = await api("POST", `/v2/friends/requests/${a.id}/accept`, { token: b.token });
-  expect(accepted.status).toBe(200);
+  expect((await addByCode(b, await friendCode(a))).status).toBe(200);
 }
 
 export function uniqueName(prefix = "u"): string {
@@ -84,3 +97,14 @@ export function uniqueName(prefix = "u"): string {
 }
 
 export { env };
+
+/** Puts this many new games on the approved list, in the order Random game goes through them. */
+export async function approveGames(count: number): Promise<string[]> {
+  const urls = Array.from({ length: count }, (_, i) => `https://approved-${String(i).padStart(3, "0")}.example`);
+  await env.JAMFUL_D1.prepare(
+    `INSERT INTO games (url, title, status, shuffle) SELECT value, value, 'approved', key FROM json_each(?)`,
+  )
+    .bind(JSON.stringify(urls))
+    .run();
+  return urls;
+}

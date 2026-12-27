@@ -1,76 +1,226 @@
 /**
- * Icons, favicons, the social image and the store tiles, all from the same characters.
+ * Icons, favicons, the social image and the store tiles: dark ground, amber controller tile.
+ * The banners draw real avatars in headless Chromium (e2e's Playwright).
  * Run: bun run assets:brand
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { CHARACTER_LEGS, PRODUCT_METADATA, characterFor } from "../packages/shared/src/index";
+import { chromium } from "../e2e/node_modules/@playwright/test";
+import { PRODUCT_METADATA } from "../packages/shared/src/index";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const iconDir = join(root, "apps/extension/public/icon");
 const storeDir = join(root, "apps/extension/store");
 const websitePublic = join(root, "apps/website/public");
 
-const you = characterFor(null);
-
-/** The app icon. `live` adds the dot shown in the toolbar while others can see you on a game. */
-function iconSvg(live = false): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="30" fill="#000"/><g transform="translate(64 66) scale(2.15) translate(-20 -26.5)"><path d="${CHARACTER_LEGS}" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="${you.body}" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="14.5" cy="23" r="3.1"/><circle cx="25.5" cy="23" r="3.1"/></g>${live ? '<circle cx="103" cy="25" r="25" fill="#fff"/><circle cx="103" cy="25" r="18" fill="#16a34a"/>' : ""}</svg>\n`;
-}
-
-/** One character standing with its feet at (x, y). */
-function person(seed: string | null, x: number, y: number, scale: number): string {
-  const c = characterFor(seed);
-  const fill = seed === null ? "#111" : c.tone ? "#d6d6d6" : "#fff";
-  const eye = seed === null ? "#fff" : "#111";
-  const eyes = (c.eyeGap === 0 ? [0] : [-c.eyeGap, c.eyeGap])
-    .map((dx) => `<ellipse cx="${20 + dx}" cy="${c.eyeY}" rx="2.6" ry="3.4" fill="${eye}"/>`)
-    .join("");
-  return `<g transform="translate(${x} ${y}) scale(${scale}) translate(-20 -46)"><path d="${CHARACTER_LEGS}" stroke="#111" stroke-width="2.6"/><path d="${c.body}" fill="${fill}" stroke="#111" stroke-width="2.4" stroke-linejoin="round"/>${eyes}</g>`;
-}
-
-const CROWD = ["mosswitch", "dottie", "pip", null, "juno", "okra", "tumbleweed", "fern"];
-
-/** Headline over a line of characters. */
-function bannerSvg(width: number, height: number, lines: string[], fontSize: number, count: number): string {
-  const scale = height / 190;
-  const ground = height * 0.86;
-  const crowd = CROWD.slice(0, count);
-  const step = Math.min((width * 0.86) / crowd.length, 62 * scale);
-  const left = width / 2 - (step * (crowd.length - 1)) / 2;
-  const text = lines
-    .map(
-      (line, i) =>
-        `<text x="${width / 2}" y="${height * 0.2 + fontSize * (0.5 + i * 1.05)}" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="${fontSize}" letter-spacing="${-fontSize * 0.035}" fill="#111">${line}</text>`,
-    )
-    .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#fff"/>${text}<path d="M0 ${ground}H${width}" stroke="#111" stroke-width="${2.2 * scale}"/>${crowd.map((seed, i) => person(seed, left + step * i, ground, scale)).join("")}</svg>`;
-}
-
-const png = (svg: string, path: string, size?: number) => {
-  const image = sharp(Buffer.from(svg), size ? { density: Math.max(72, (72 * size) / 128) * 2 } : {});
-  return (size ? image.resize(size, size) : image).png().toFile(path);
+/** The one part of Bun used here; the repo does not install Bun's types. */
+declare const Bun: {
+  build(options: { entrypoints: string[]; target: "browser"; minify: boolean }): Promise<{
+    success: boolean;
+    logs: unknown[];
+    outputs: { text(): Promise<string> }[];
+  }>;
 };
 
-async function main() {
-  await Promise.all([iconDir, storeDir, websitePublic].map((dir) => mkdir(dir, { recursive: true })));
-  const icon = iconSvg();
-  await writeFile(join(iconDir, "jamful.svg"), icon, "utf-8");
-  await writeFile(join(websitePublic, "favicon.svg"), icon, "utf-8");
-  for (const size of [16, 24, 32, 48, 96, 128]) await png(icon, join(iconDir, `${size}.png`), size);
-  for (const size of [16, 24, 32]) await png(iconSvg(true), join(iconDir, `live-${size}.png`), size);
-  await png(icon, join(websitePublic, "favicon.png"), 128);
-  await png(icon, join(websitePublic, "apple-touch-icon.png"), 180);
+const AMBER = "#f5a524";
+const AMBER_INK = "#1a1205";
+const GROUND = "#0c0c0e";
+const LINE = "Random web games, with friends";
 
-  const headline = ["Hop into tiny", "web games"];
-  await png(bannerSvg(1200, 630, headline, 116, 8), join(websitePublic, "social-image.png"));
-  await png(bannerSvg(440, 280, headline, 46, 5), join(storeDir, "promo-small.png"));
-  await png(bannerSvg(1400, 560, ["Hop into tiny web games"], 104, 8), join(storeDir, "promo-marquee.png"));
+// ---- The mark ----------------------------------------------------------------
 
-  const listingPath = join(storeDir, "listing.json");
-  const listing = JSON.parse(await readFile(listingPath, "utf-8")) as Record<string, unknown>;
+type Mark = {
+  grid: number;
+  corner: number;
+  /** x, y, width, height, corner. */
+  pad: number[];
+  cross: number[][];
+  /** x, y, radius. Without a radius, a single pixel. */
+  buttons: number[][];
+};
+
+/** The vector mark, the same shapes as `Logo` in the extension. */
+const MARK: Mark = {
+  grid: 64,
+  corner: 16,
+  pad: [9, 19, 46, 27, 13.5],
+  cross: [[17, 30, 13, 5, 1.5], [21, 26, 5, 13, 1.5]],
+  buttons: [[40, 29.5, 3], [46.5, 35.5, 3]],
+};
+
+/** Small sizes are redrawn on their own pixel grid, or the cross blurs away. */
+const HINTED: Record<number, Mark> = {
+  16: {
+    grid: 16,
+    corner: 4,
+    pad: [2, 5, 12, 7, 3.5],
+    cross: [[4, 8, 3, 1, 0], [5, 7, 1, 3, 0]],
+    buttons: [[9, 7], [11, 9]],
+  },
+  24: {
+    grid: 24,
+    corner: 6,
+    pad: [3, 7, 18, 10, 5],
+    cross: [[6, 11, 6, 2, 0], [8, 9, 2, 6, 0]],
+    buttons: [[15, 11, 1.25], [17.5, 13, 1.25]],
+  },
+  32: {
+    grid: 32,
+    corner: 8,
+    pad: [4, 10, 24, 13, 6.5],
+    cross: [[8, 15, 7, 3, 0.5], [10, 13, 3, 7, 0.5]],
+    buttons: [[20, 15, 1.6], [23, 18, 1.6]],
+  },
+  48: {
+    grid: 48,
+    corner: 12,
+    pad: [7, 14, 34, 21, 10.5],
+    cross: [[13, 22, 10, 4, 1], [16, 19, 4, 10, 1]],
+    buttons: [[30, 22, 2.25], [35, 27, 2.25]],
+  },
+};
+
+const rect = ([x, y, w, h, r]: number[], fill: string) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+
+function iconSvg(size: number, mark = HINTED[size] ?? MARK, corner = mark.corner): string {
+  const { grid, pad, cross, buttons } = mark;
+  const dots = buttons.map(([x, y, r]) =>
+    r ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${AMBER}"/>` : rect([x!, y!, 1, 1, 0], AMBER),
+  );
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${grid} ${grid}">${rect([0, 0, grid, grid, corner], AMBER)}${rect(pad, AMBER_INK)}${cross.map((c) => rect(c, AMBER)).join("")}${dots.join("")}</svg>\n`;
+}
+
+const png = (svg: string, path: string) => sharp(Buffer.from(svg)).png().toFile(path);
+
+async function writeIcons() {
+  const vector = iconSvg(64, MARK);
+  await writeFile(join(iconDir, "jamful.svg"), vector);
+  await writeFile(join(websitePublic, "favicon.svg"), vector);
+  for (const size of [16, 24, 32, 48, 96, 128]) await png(iconSvg(size), join(iconDir, `${size}.png`));
+  await png(iconSvg(128), join(websitePublic, "favicon.png"));
+  // iOS rounds the corners itself and paints transparency black.
+  await png(iconSvg(180, MARK, 0), join(websitePublic, "apple-touch-icon.png"));
+}
+
+// ---- The banners -------------------------------------------------------------
+
+/** Outfit and colour from the avatar studio. */
+const WALKERS: [string, number][] = [
+  ["Ranger", 3], ["Skater", 5], ["Knight", 6], ["Camper", 7], ["Pilot", 9], ["Barista", 2],
+];
+
+/** Runs in the page: draws each walker, side on and mid-step, into its own canvas. */
+const walkersSource = () => `
+import { normalize, outfits } from ${JSON.stringify(join(root, "packages/avatar/src/catalog.ts"))};
+import { renderer, rig } from ${JSON.stringify(join(root, "packages/avatar/src/engine.ts"))};
+
+window.walk = (walkers) => {
+  const gl = renderer(true);
+  document.querySelectorAll("canvas").forEach((canvas, i) => {
+    const [outfit, color] = walkers[i];
+    const model = rig(normalize({ ...outfits[outfit], color, seed: 7, energy: 55, bounce: 45, move: 1, idle: 0 }), true);
+    model.resume(i * 0.31);
+    model.update(0, 0.75, true);
+    const big = canvas.width * 2;
+    gl.draw(model.world, big, big, 0.86, -0.2);
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(gl.canvas, 0, gl.canvas.height - big, big, big, 0, 0, canvas.width, canvas.height);
+    model.dispose();
+  });
+  gl.dispose();
+};
+`;
+
+async function bundleWalkers(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "jamful-brand-"));
+  try {
+    const entry = join(dir, "walkers.ts");
+    await writeFile(entry, walkersSource());
+    const built = await Bun.build({ entrypoints: [entry], target: "browser", minify: true });
+    if (!built.success) throw new AggregateError(built.logs, "Could not bundle the avatars.");
+    return await built.outputs[0]!.text();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function font(family: string, file: string): Promise<string> {
+  // The website already depends on both fonts.
+  const require = createRequire(join(root, "apps/website/package.json"));
+  const data = await readFile(require.resolve(`@fontsource-variable/${file}/files/${file}-latin-wght-normal.woff2`));
+  return `@font-face{font-family:"${family}";font-weight:100 900;src:url(data:font/woff2;base64,${data.toString("base64")})}`;
+}
+
+type Banner = {
+  path: string;
+  width: number;
+  height: number;
+  logo: number;
+  name: number;
+  line: number;
+  /** Size of one walker's square, how many, and the space under the ground. */
+  art: number;
+  count: number;
+  floor: number;
+};
+
+const BANNERS: Banner[] = [
+  { path: join(websitePublic, "social-image.png"), width: 1200, height: 630, logo: 104, name: 104, line: 40, art: 240, count: 6, floor: 44 },
+  { path: join(storeDir, "promo-small.png"), width: 440, height: 280, logo: 48, name: 48, line: 21, art: 104, count: 5, floor: 18 },
+  { path: join(storeDir, "promo-marquee.png"), width: 1400, height: 560, logo: 100, name: 100, line: 38, art: 220, count: 6, floor: 32 },
+];
+
+function bannerHtml(b: Banner, fonts: string): string {
+  const unit = b.art / 88;
+  const row = Array.from(
+    { length: b.count },
+    () => `<canvas width="${b.art}" height="${b.art}"></canvas>`,
+  ).join("");
+  return `<!doctype html><meta charset="utf-8"><style>${fonts}
+body{margin:0;width:${b.width}px;height:${b.height}px;position:relative;overflow:hidden;background:${GROUND};color:#f4f4f5;font-family:Inter}
+header{position:absolute;left:0;right:0;top:0;height:${b.height - b.art - b.floor}px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${b.line * 0.5}px}
+h1{margin:0;display:flex;align-items:center;gap:${b.logo * 0.28}px;font:700 ${b.name}px/1 "Space Grotesk";letter-spacing:-0.02em}
+h1 svg{display:block}
+p{margin:0;font-size:${b.line}px;line-height:1.2;color:#d4d4d8}
+.row{position:absolute;left:0;right:0;bottom:${b.floor}px;display:flex;justify-content:center}
+canvas{margin:0 ${-b.art * 0.09}px ${-9 * unit}px}
+.ground{position:absolute;left:0;right:0;bottom:${b.floor}px;height:${3 * unit}px;background:repeating-linear-gradient(90deg,#71717a 0 ${16 * unit}px,transparent ${16 * unit}px ${24 * unit}px)}
+</style>
+<header><h1>${iconSvg(b.logo, MARK)}${PRODUCT_METADATA.name}</h1><p>${LINE}</p></header>
+<div class="row">${row}</div><div class="ground"></div>`;
+}
+
+async function writeBanners() {
+  const script = await bundleWalkers();
+  const fonts = (await font("Space Grotesk", "space-grotesk")) + (await font("Inter", "inter"));
+  const browser = await chromium.launch();
+  try {
+    for (const banner of BANNERS) {
+      const page = await browser.newPage({ viewport: { width: banner.width, height: banner.height } });
+      await page.setContent(bannerHtml(banner, fonts));
+      await page.addScriptTag({ content: script, type: "module" });
+      await page.waitForFunction("window.walk");
+      await page.evaluate((walkers: typeof WALKERS) => (window as any).walk(walkers), WALKERS.slice(0, banner.count));
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: banner.path });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+// ---- The store listing -------------------------------------------------------
+
+async function writeListing() {
+  const path = join(storeDir, "listing.json");
+  const listing = JSON.parse(await readFile(path, "utf-8")) as Record<string, unknown>;
   const { singlePurpose, permissions, privacy } = PRODUCT_METADATA.chromeStore;
   Object.assign(listing, {
     summary: PRODUCT_METADATA.chromeStoreSummary,
@@ -78,7 +228,14 @@ async function main() {
     permissions_explanation: permissions,
     privacy_explanation: privacy,
   });
-  await writeFile(listingPath, `${JSON.stringify(listing, null, 2)}\n`, "utf-8");
+  await writeFile(path, `${JSON.stringify(listing, null, 2)}\n`);
+}
+
+async function main() {
+  await Promise.all([iconDir, storeDir, websitePublic].map((dir) => mkdir(dir, { recursive: true })));
+  await writeIcons();
+  await writeBanners();
+  await writeListing();
   console.log("Wrote brand assets.");
 }
 

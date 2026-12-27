@@ -78,7 +78,7 @@ export function normalizeEmail(raw: string): string {
 /** Loose syntax check; the server is authoritative (`email_invalid`). */
 export function isPlausibleEmail(raw: string): boolean {
   const e = normalizeEmail(raw);
-  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  return e.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e);
 }
 
 /** 6-digit email codes. Accepts input with spaces, e.g. `123 456`. */

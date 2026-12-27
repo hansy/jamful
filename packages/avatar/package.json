@@ -6,12 +6,19 @@
   "exports": {
     ".": "./src/catalog.ts",
     "./collection": "./src/collection.ts",
-    "./engine": "./src/engine.ts"
+    "./engine": "./src/engine.ts",
+    "./react": "./src/react.tsx",
+    "./retry": "./src/retry.ts"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
-    "@types/three": "0.180.0"
+    "@types/three": "0.180.0",
+    "@types/react": "^19.2.14",
+    "react": "^19.2.4"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
   }
 }

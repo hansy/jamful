@@ -2,23 +2,24 @@
 import { JamfulApiClient } from "@jamful/extension-api";
 import { getConfiguredApiBaseOrNull } from "../runtime-config";
 import { STORAGE_KEYS } from "../storage-keys";
-import { BgError, clearSocialState, getAccount, getToken, setAccount, setStored } from "./storage";
-import { browser } from "wxt/browser";
+import { BgError, getToken, setStored } from "./storage";
 
 let client: JamfulApiClient | null = null;
 
-/** Called when the server rejects the stored token: drop the session, keep likes. */
-async function onUnauthorized(token: string): Promise<void> {
-  const current = await getToken();
-  if (current !== token) return;
-  await browser.storage.local.remove(STORAGE_KEYS.accessToken);
-  const account = await getAccount();
-  await setAccount({ ...account, me: null, sessionExpired: true, meFetchedAt: null });
-  await clearSocialState();
+let sessionLost: () => Promise<void> = async () => {};
+
+/** What to do when the server no longer accepts the session. Set by account.ts, which needs this file itself. */
+export function onSessionLost(handler: () => Promise<void>): void {
+  sessionLost = handler;
 }
 
-async function onTokenRefreshed(token: string): Promise<void> {
-  await setStored({ [STORAGE_KEYS.accessToken]: token });
+async function onUnauthorized(token: string): Promise<void> {
+  if ((await getToken()) === token) await sessionLost();
+}
+
+async function onTokenRefreshed(token: string, old: string): Promise<void> {
+  // Not when they signed out while this was under way.
+  if ((await getToken()) === old) await setStored({ [STORAGE_KEYS.accessToken]: token });
 }
 
 export function apiClient(): JamfulApiClient {

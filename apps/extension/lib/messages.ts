@@ -5,28 +5,28 @@
  * UI code should call the wrappers in `lib/client.ts` instead of sending these directly.
  */
 import type {
-  FriendRequestPolicy,
-  InviteResponse,
+  AddFriendResponse,
+  DiscoverResponse,
   Me,
-  SendFriendRequestResponse,
+  OAuthProvider,
+  RandomGame,
+  Relation,
+  SquadState,
+  UserPreview,
   UsernameCheckResponse,
 } from "@jamful/shared";
 import type { LikePatch, LikeRecord } from "@jamful/extension-core";
-import type { EmailFlow, MutedPerson } from "./state";
+import type { EmailFlow } from "./state";
 
-/** What the tab beside the popup or panel is on. */
+/** What the tab under the popup is on. */
 export type Here = {
   tabId: number;
-  /**
-   * The game, when it is one: in the registry, liked, or opened by Jamful.
-   * Only games have people and chat.
-   */
-  game: { url: string; title: string } | null;
-  /** Something that can be liked: the game, or any other web page Jamful can see. */
-  page: { url: string; title: string } | null;
+  /** The game, or any other web page Jamful can see. Null on a new tab. */
+  page: { url: string; title: string; iconUrl: string | null; cover: string | null } | null;
+  /** It is a game: saved, or opened by Jamful. */
+  isGame: boolean;
+  /** Its id in `likesStore` when it is saved. */
   likeId: string | null;
-  /** How to join the game's room (lib/room.ts). `hidden`: read it without appearing in it. */
-  room: { url: string; sid: string; hidden: boolean } | null;
 };
 
 /** What `unlike` removed, so the UI can offer undo with `restoreLike`. */
@@ -36,28 +36,27 @@ export type RemovedLike = {
   cover: string | null;
 };
 
-export type ImportLikesResult = {
-  added: number;
-  merged: number;
-  invalid: number;
-  /** Host permission patterns of added likes that are not yet granted (see `requestTrackingPermission`). */
-  originsNeedingPermission: string[];
-};
-
-/** Message type → [params, result]. */
+/** Message type → [params, result]. "Like" in code is "saved game" on screen. */
 export type BackgroundApi = {
   // Where you are, and going elsewhere
   "jamful:here": [{ tabId: number }, Here];
-  "jamful:next": [{ tabId: number | null; fromPopup: boolean }, { url: string }];
-  "jamful:open": [{ url: string; fromPopup: boolean }, null];
+  /** Random game, when not in a squad with someone. */
+  "jamful:random": [{ tabId: number | null; fromPopup: boolean }, { url: string }];
+  "jamful:open": [{ url: string; title?: string; fromPopup: boolean }, null];
 
-  // Likes (the background is the only writer)
+  // Saved games (the background is the only writer, and keeps the account's copy in step)
   "jamful:like": [{ tabId: number }, LikeRecord];
+  /** Save a game you are not on: from Discover. */
+  "jamful:like-game": [RandomGame, LikeRecord];
   "jamful:unlike": [{ id: string }, RemovedLike | null];
   "jamful:restore-like": [{ removed: RemovedLike }, LikeRecord];
   "jamful:update-like": [{ id: string; patch: LikePatch }, LikeRecord];
-  "jamful:import-likes": [{ json: string }, ImportLikesResult];
-  "jamful:reconcile-permissions": [Record<string, never>, null];
+  /** The star. Needs an account (`no_account`). Resolves once the server has it. */
+  /** `since`: when it was curated before, for taking back an unstar. */
+  "jamful:curate": [{ id: string; curated: boolean; since?: number | null }, LikeRecord];
+  /** Take over what changed in the account elsewhere, for the games page. The popup's `refresh-social` does it now and then. */
+  "jamful:refresh-saved": [Record<string, never>, null];
+  "jamful:get-discover": [Record<string, never>, DiscoverResponse];
 
   // Account
   "jamful:refresh-me": [Record<string, never>, Me | null];
@@ -65,30 +64,42 @@ export type BackgroundApi = {
   "jamful:sign-in": [{ email: string }, EmailFlow];
   "jamful:sign-in-code": [{ code: string }, Me];
   "jamful:sign-in-cancel": [Record<string, never>, null];
+  /** Opens the provider in a tab. Signed in, it adds that way of signing in. */
+  "jamful:oauth-start": [{ provider: OAuthProvider; handle?: string }, null];
+  /** The popup was opened on the page a sign-in ends on: finish it. Null when it is not that page. */
+  "jamful:oauth-claim": [{ tabId: number }, Me | null];
+  "jamful:disconnect-bluesky": [Record<string, never>, Me];
   "jamful:sign-out": [Record<string, never>, null];
   "jamful:delete-account": [Record<string, never>, null];
-  "jamful:set-friend-policy": [{ policy: FriendRequestPolicy }, Me];
   "jamful:check-username": [{ name: string }, UsernameCheckResponse];
   "jamful:claim-username": [{ username: string }, Me];
+  /** `packAvatar` output. Kept on this browser whatever happens; rejects when an account's copy could not be sent. */
+  "jamful:set-avatar": [{ avatar: string; keepOnly?: boolean }, null];
 
   // Settings
   "jamful:set-invisible": [{ invisible: boolean }, null];
   /** Anonymous daily usage reports on or off. Off deletes what was recorded and not yet sent. */
   "jamful:set-usage-sharing": [{ enabled: boolean }, null];
 
-  // People
-  "jamful:mute": [{ person: MutedPerson }, null];
-  "jamful:unmute": [{ id: string }, null];
-  "jamful:report": [{ userId: string; url: string; text?: string }, null];
-  /** Friends, requests and who is playing, into `friendsStore` and `feedStore`. */
+  // People. All but `find-person` and `get-friend-code` end by refreshing `friendsStore` and `feedStore`.
   "jamful:refresh-social": [{ looking: boolean }, null];
-  "jamful:send-friend-request": [{ username: string }, SendFriendRequestResponse];
-  "jamful:accept-friend-request": [{ userId: string }, null];
-  "jamful:decline-friend-request": [{ userId: string }, null];
-  "jamful:cancel-friend-request": [{ userId: string }, null];
+  /** By exact username. Rejects with `user_not_found`. */
+  "jamful:find-person": [{ username: string }, { user: UserPreview; relation: Relation }];
+  "jamful:follow": [{ username: string }, UserPreview];
+  "jamful:unfollow": [{ userId: string }, null];
+  /** `code` as typed. Rejects with `friend_code_not_found`. */
+  "jamful:add-friend": [{ code: string }, AddFriendResponse];
   "jamful:remove-friend": [{ userId: string }, null];
-  "jamful:get-invite": [Record<string, never>, InviteResponse];
-  "jamful:reset-invite": [Record<string, never>, InviteResponse];
+  "jamful:get-friend-code": [Record<string, never>, string];
+
+  // Squad. Each stores the new state in `squadStore` and follows the squad when it has moved.
+  "jamful:squad-sync": [{ fromPopup: boolean }, SquadState];
+  /** Starts a squad when you have none, on the game in `tabId` if there is one. */
+  "jamful:squad-invite": [{ userId: string; tabId: number | null }, SquadState];
+  "jamful:squad-join": [{ squadId: string; tabId: number | null; fromPopup: boolean }, SquadState];
+  "jamful:squad-decline": [{ squadId: string }, SquadState];
+  "jamful:squad-leave": [Record<string, never>, SquadState];
+  "jamful:squad-ready": [{ ready: boolean; tabId: number | null; fromPopup: boolean }, SquadState];
 };
 
 export type BackgroundMessageType = keyof BackgroundApi;
@@ -117,9 +128,11 @@ export type BackgroundErrorCode =
   | "not_configured"
   | "network_error"
   | "timeout"
+  | "no_random_game"
   | "not_likeable"
+  | "not_curatable"
+  | "squad_invite_gone"
   | "like_not_found"
-  | "import_invalid"
   | "auth_failed"
   | "email_flow_missing"
   | "invalid_request"

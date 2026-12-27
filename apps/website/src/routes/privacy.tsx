@@ -7,97 +7,100 @@ export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+    <LegalPage title="Privacy Policy" updated="December 26, 2026">
       <p className="leading-7">
-        Jamful is a browser extension for hopping between tiny web games and seeing who else is on them.
+        Jamful is a browser extension for playing web games, saving the ones you like, and playing along with
+        friends.
       </p>
 
-      <Section title="Kept in your browser">
+      <Section title="Without an account">
         <p>
-          Your likes, muted people, play time and settings stay in your browser. Liking a game never needs an
-          account. Removing the extension removes them.
-        </p>
-        <p>Pictures of games on Jamful's own list are loaded from jamful.social when they are shown.</p>
-      </Section>
-
-      <Section title="Who is on a game">
-        <p>
-          When you are on a game Jamful knows (one from its game list, or one you liked), Jamful tells its server
-          the game's address (the site and path, without the query) so you can be counted there and see who else
-          is there.
-        </p>
-        <ul>
-          <li>Signed out, you are a random id that changes on each visit.</li>
-          <li>Signed up, people on the same game see your username.</li>
-          <li>The Hidden setting stops this. You can turn it on at any time.</li>
-        </ul>
-        <p>
-          A visit is reported after about half a minute on a game, renewed about every 10 minutes, and ended when
-          you leave. If your browser closes suddenly, it expires within 12 minutes.
+          Your saved games, avatar, play time and settings stay in your browser. Removing the extension removes
+          them. About your play, Jamful sends only the anonymous usage report below. For Random game it
+          asks Jamful's server for a batch of games, without saying who is asking. It also loads the pictures of
+          games Jamful knows from jamful.social when it shows them.
         </p>
       </Section>
 
-      <Section title="Chat">
-        <p>Anyone on a game can read its chat, so treat every message as public.</p>
+      <Section title="With an account">
+        <p>Jamful's server stores:</p>
         <ul>
-          <li>Posting needs an account with a confirmed email address.</li>
-          <li>Each room keeps its last 50 messages, for up to 24 hours.</li>
-          <li>Links are not allowed.</li>
-          <li>Muting someone is saved in your browser.</li>
+          <li>your username and avatar;</li>
+          <li>your saved games, and which of them you curated;</li>
+          <li>your friends, your friend code and the people you follow;</li>
+          <li>a keyed hash of your email address. The address itself is not stored;</li>
           <li>
-            If you report someone, we keep the report: who sent it, who it is about, the game and the message.
+            if you sign in with Google, X or Bluesky, the id that service gives your account, and your X or
+            Bluesky handle.
+          </li>
+        </ul>
+        <p>Jamful can read what it stores. Email codes are stored hashed, work once and expire after 10 minutes.</p>
+      </Section>
+
+      <Section title="What others see">
+        <ul>
+          <li>
+            Anyone can see your username, avatar, curated games and how many followers you have, on your profile
+            page. Never who the followers are. A connected X handle goes with your username.
+          </li>
+          <li>Your saved games are not shown to other players.</li>
+          <li>
+            Friends see when you play a game you have curated, unless you choose Hidden. They do not see you
+            playing any other game.
+          </li>
+          <li>
+            Members of your squad see the squad's game, and whether you are ready or away. Hidden does not take
+            you out of a squad.
+          </li>
+          <li>Anyone who has your friend code, or its link, can become your friend.</li>
+        </ul>
+      </Section>
+
+      <Section title="What you are playing">
+        <p>
+          When you play a game you have curated, Jamful sends its server the game's address (the site and path, without the
+          query) and the page's title after about half a minute, and renews it while you play. It is removed when
+          you leave, and expires after 12 minutes if your browser closes suddenly.
+        </p>
+        <p>
+          A squad keeps its game's address and title. You leave it when you choose to, or a few minutes after you
+          close the game, and it ends when one person is left. Invites to it expire after 30 minutes.
+        </p>
+      </Section>
+
+      <Section title="AT Protocol">
+        <p>
+          Jamful may also keep your account on the AT Protocol, the open network behind Bluesky: either an
+          account you already have and sign in with, or one Jamful makes for you.
+        </p>
+        <ul>
+          <li>Your curated games and who you follow are public records there, which other apps can read.</li>
+          <li>
+            Your saved games and friends are in a private space, readable by you, Jamful and whoever runs the
+            account's server. It is not encrypted.
+          </li>
+          <li>
+            The account's identifier and handle, which includes your username for accounts Jamful makes, stay
+            public even after it is deleted.
           </li>
         </ul>
       </Section>
 
-      <Section title="Friends">
-        <p>
-          Friends see the game you are playing only if you have liked it. The page's
-          title may be sent with its address, so the game has a name.
-        </p>
-      </Section>
-
-      <Section title="Your account">
-        <p>For an account, Jamful's server stores:</p>
-        <ul>
-          <li>your username;</li>
-          <li>
-            a keyed hash of your email address. The address itself is not stored and Jamful cannot read it back;
-          </li>
-          <li>your friends, friend requests and blocked people;</li>
-          <li>your invite link codes. Anyone who opens your invite link can see your username.</li>
-        </ul>
-        <p>Email codes are stored hashed, work once and expire after 10 minutes.</p>
-      </Section>
-
-      <Section title="Browser permissions">
-        <ul>
-          <li>Installing Jamful gives it no access to the game sites you visit.</li>
-          <li>It can see a page's address when you click its button.</li>
-          <li>In tabs it opened, it knows which game it opened.</li>
-          <li>
-            If you are signed in and like a game, your browser asks whether Jamful may see that one site, so you
-            show as playing when you go there on your own. Saying no keeps the like.
-          </li>
-          <li>Storage keeps your likes and settings, and alarms schedule background work.</li>
-        </ul>
-      </Section>
-
-      <Section title="Anonymous usage statistics">
+      <Section title="Anonymous usage reports">
         <p>
           Once a day, the extension sends one report about the previous UTC day. It covers only games you have
-          liked, and contains:
+          saved, and contains:
         </p>
         <ul>
           <li>the game's address, without the query;</li>
           <li>a play time range for that day and the number of play sessions;</li>
-          <li>whether you liked or unliked the game that day;</li>
+          <li>whether you saved or removed the game that day;</li>
           <li>
             yes or no flags: whether it was your first time playing the game, or your first this week or month,
             whether you also played it the week before, and whether it was your first active day of the week or
             month;
           </li>
-          <li>how many games you have liked and how many have tracking allowed, as ranges;</li>
+          <li>how many games you have saved, as a range;</li>
           <li>your browser family and the extension version.</li>
         </ul>
         <p>
@@ -106,8 +109,7 @@ function PrivacyPage() {
         </p>
         <p>
           The server adds it to per-game, per-day totals and does not keep the report. Totals for an address that
-          few people play are deleted after 45 days. We use the totals to see which games are popular, how long
-          people play and whether they come back, and later to give game developers basic numbers.
+          few people play are deleted after 45 days.
         </p>
         <p>
           You can turn the report off in Jamful's settings. It is on by default. On Firefox, it is sent only if
@@ -115,23 +117,29 @@ function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Browser permissions">
+        <ul>
+          <li>Jamful has no access to the sites you visit, and never asks for it.</li>
+          <li>It can see a page's address when you click its button.</li>
+          <li>In tabs it opened, it knows which game it opened.</li>
+          <li>Storage keeps your games and settings, and alarms schedule background work.</li>
+        </ul>
+      </Section>
+
       <Section title="Sharing">
         <p>
           Jamful does not sell your personal information and uses no third-party analytics. It runs on Cloudflare,
-          which also delivers its emails. To limit abuse, the server uses your IP address for rate limits. Where it
-          records one, it is only as a keyed hash, cleared after about two days.
+          which also delivers its emails. Pictures of games Jamful knows are loaded from jamful.social. To
+          limit abuse, the server uses your IP address for rate limits. Where it records one, it is only as a
+          keyed hash, cleared after about two days.
         </p>
       </Section>
 
       <Section title="Deleting your data">
         <p>
-          You can delete your account from the extension's settings. This removes your username, email hash,
-          friends, friend requests, blocks and invite links, and the reports about you. Reports you sent are kept
-          without your account. Chat messages you posted are gone within about a day.
-        </p>
-        <p>
-          Invite links stop working after 7 days. See the <Link to="/tos">Terms of Service</Link> for username
-          rules.
+          You can delete your account in the extension's settings. This deletes everything listed under "With an
+          account", and Jamful's records in your AT Protocol account. See the{" "}
+          <Link to="/tos">Terms of Service</Link> for what happens to usernames.
         </p>
       </Section>
 

@@ -1,7 +1,7 @@
 import type { OAuthProvider, OAuthStartResponse, SessionResponse } from "@jamful/shared";
 import { SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BASE, api, env, freshEmail, newUser, verifyEmail } from "./helpers";
+import { BASE, api, env, freshEmail, newUser } from "./helpers";
 
 type Claims = Record<string, unknown>;
 let claims: Claims = {};
@@ -41,10 +41,9 @@ async function challengeOf(verifier: string): Promise<string> {
   return btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function start(provider: OAuthProvider, token?: string) {
+async function start(provider: OAuthProvider) {
   const verifier = crypto.randomUUID() + crypto.randomUUID();
   const res = await api<OAuthStartResponse>("POST", "/v2/auth/oauth/start", {
-    token,
     body: { provider, claim_challenge: await challengeOf(verifier) },
   });
   expect(res.status).toBe(200);
@@ -66,17 +65,16 @@ async function callback(provider: OAuthProvider, query: Record<string, string>) 
 const claim = (flow: string, code: string, claim_verifier: string, token?: string) =>
   api<SessionResponse>("POST", "/v2/auth/oauth/claim", { token, body: { flow, code, claim_verifier } });
 
-async function signIn(provider: OAuthProvider, token?: string) {
-  const started = await start(provider, token);
+async function signIn(provider: OAuthProvider) {
+  const started = await start(provider);
   const done = await callback(provider, { state: started.flow, code: "c" });
-  return claim(started.flow, done.code ?? "", started.verifier, token);
+  return claim(started.flow, done.code ?? "", started.verifier);
 }
 
 describe("signing in with Google or X", () => {
   it.each(["google", "x"] as const)("%s makes an account, then signs back in to it", async (provider) => {
     const first = await signIn(provider);
     expect(first.status).toBe(200);
-    expect(first.body.user.can_customize_username).toBe(true);
     const again = await signIn(provider);
     expect(again.body.user.id).toBe(first.body.user.id);
   });
@@ -99,15 +97,19 @@ describe("signing in with Google or X", () => {
     expect((await claim(flow, code!, verifier)).body.error).toBe("sign_in_failed");
   });
 
-  it("connects only the account that asked, not whoever finishes", async () => {
+  it("adds only Bluesky to an account", async () => {
     const user = await newUser();
-    const { flow, verifier } = await start("google", user.token);
+    for (const provider of ["google", "x"]) {
+      const res = await api("POST", "/v2/auth/oauth/start", {
+        token: user.token,
+        body: { provider, claim_challenge: await challengeOf("v") },
+      });
+      expect(res.body.error, provider).toBe("invalid_request");
+    }
+    // Nor can someone signed in collect a flow that was started signed out.
+    const { flow, verifier } = await start("google");
     const { code } = await callback("google", { state: flow, code: "c" });
-    expect((await claim(flow, code!, verifier)).body.error).toBe("sign_in_failed");
-
-    const connected = await signIn("google", user.token);
-    expect(connected.body.user.id).toBe(user.id);
-    expect(connected.body.user.verified.google).toBe(true);
+    expect((await claim(flow, code!, verifier, user.token)).body.error).toBe("sign_in_failed");
   });
 
   it("reports a cancelled, unknown or repeated return", async () => {
@@ -131,18 +133,16 @@ describe("signing in with Google or X", () => {
   });
 
   it("finds the account made with an email code when Google runs the mailbox", async () => {
-    const user = await newUser();
     const email = `${crypto.randomUUID()}@gmail.com`;
-    await verifyEmail(user, email);
+    const user = await newUser(email);
     claims = { ...claims, email, email_verified: true };
     const res = await signIn("google");
     expect(res.body.user.id).toBe(user.id);
   });
 
   it("does not hand over an account for an address Google doesn't run", async () => {
-    const user = await newUser();
     const email = freshEmail();
-    await verifyEmail(user, email);
+    const user = await newUser(email);
     claims = { ...claims, email, email_verified: true };
     expect((await signIn("google")).body.error).toBe("email_in_use");
     claims = { ...claims, email, email_verified: false };

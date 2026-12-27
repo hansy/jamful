@@ -1,8 +1,10 @@
-/** Account and session (background only). Signing up and signing in are the same emailed code. */
+/**
+ * Account and session (background only). Signing up and signing in are the same
+ * thing: an emailed code here, or Google, X or Bluesky in oauth.ts.
+ */
 import { browser } from "wxt/browser";
 import {
   EMAIL_CODE_TTL_MS,
-  type FriendRequestPolicy,
   type Me,
   type SessionResponse,
   type UsernameCheckResponse,
@@ -11,41 +13,54 @@ import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateCustomUse
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
 import { coerceEmailFlow, emptyStoredAccount, type EmailFlow } from "../state";
-import { apiClient } from "./api";
+import { apiClient, onSessionLost } from "./api";
+import { adoptAvatar, avatarChanges } from "./avatar";
+import { connectSaved, disconnectSaved, refreshSaved } from "./saved";
 import { refreshSocial } from "./social";
-import { BgError, clearSocialState, getAccount, getStored, getToken, setAccount, setStored } from "./storage";
+import { leaveQuietly } from "./squad";
+import { BgError, clearSocialState, getAccount, getAccountId, getStored, getToken, setAccount, setStored } from "./storage";
 import { endVisit, evaluate } from "./visit";
 
 /** Refresh `Me` at most this often, when the background starts. */
 const ME_STALE_MS = 24 * 60 * 60 * 1000;
 
 async function storeMe(me: Me): Promise<void> {
-  const account = await getAccount();
-  await setAccount({ ...account, me, sessionExpired: false, meFetchedAt: Date.now() });
+  // The answer to something asked before signing out, or as someone else, comes too late.
+  if ((await getAccountId()) !== me.id) return;
+  await setAccount({ me, sessionExpired: false, meFetchedAt: Date.now() });
 }
 
-async function installSession(session: SessionResponse): Promise<Me> {
+export async function installSession(session: SessionResponse): Promise<Me> {
   if (!session || typeof session.access_token !== "string" || !session.access_token || !session.user) {
     throw new BgError("auth_failed");
   }
-  if (await getToken()) await signOut();
+  const me = session.user;
+  const before = await getAccountId();
+  if (before && before !== me.id) await signOut();
   await setStored({
     [STORAGE_KEYS.accessToken]: session.access_token,
-    [STORAGE_KEYS.account]: { me: session.user, sessionExpired: false, meFetchedAt: Date.now() },
+    [STORAGE_KEYS.account]: { me, sessionExpired: false, meFetchedAt: Date.now() },
   });
-  // You turn from an anonymous visitor into yourself in the room you are in.
+  // Another way of signing in was added to the account already here.
+  if (before === me.id) return me;
+  await connectSaved(me.id);
+  await adoptAvatar(me.avatar, "signing-in");
+  void refreshSaved(0).catch(() => undefined);
   void evaluate({ resend: true });
-  await acceptPendingInvite();
+  await addPendingFriend();
   void refreshSocial(0);
-  return session.user;
+  return me;
 }
 
 /** Fetch `/v2/me` (also picks up a refreshed token). Null when there is no account. */
 export async function refreshMe(): Promise<Me | null> {
   if (!(await getToken())) return null;
+  const changes = avatarChanges();
   try {
     const me = await apiClient().getMe();
-    if (await getToken()) await storeMe(me);
+    await storeMe(me);
+    // One made here while this was under way is newer.
+    if (changes === avatarChanges() && (await getAccountId()) === me.id) await adoptAvatar(me.avatar, "refresh");
     return me;
   } catch (error) {
     if (!(await getToken())) return null; // 401 cleared the session
@@ -60,26 +75,27 @@ export async function refreshMeIfStale(): Promise<void> {
   await refreshMe().catch(() => undefined);
 }
 
-/** Forget the session on this browser. Likes and settings stay. */
-export async function signOut(): Promise<void> {
-  await endVisit();
-  await browser.storage.local.remove([STORAGE_KEYS.accessToken, STORAGE_KEYS.emailFlow]);
-  await setAccount(emptyStoredAccount());
-  await clearSocialState();
+/** Forget the session on this browser. Saved games, the avatar and settings stay. */
+export async function signOut(deleted = false): Promise<void> {
+  if (!deleted) await Promise.all([endVisit(), leaveQuietly()]);
+  await forgetSession(false);
+  if (deleted) await disconnectSaved(true);
   void evaluate();
 }
+
+async function forgetSession(expired: boolean): Promise<void> {
+  await browser.storage.local.remove([STORAGE_KEYS.accessToken, STORAGE_KEYS.emailFlow]);
+  await setAccount({ ...emptyStoredAccount(), sessionExpired: expired });
+  await clearSocialState();
+  await disconnectSaved();
+}
+
+onSessionLost(() => forgetSession(true));
 
 export async function deleteAccount(): Promise<void> {
   if (!(await getToken())) throw new BgError("no_account");
   await apiClient().deleteAccount();
-  await signOut();
-}
-
-export async function setFriendPolicy(policy: FriendRequestPolicy): Promise<Me> {
-  if (policy !== "anyone" && policy !== "invite_only") throw new BgError("invalid_request");
-  const me = await apiClient().updateSettings({ friend_requests: policy });
-  await storeMe(me);
-  return me;
+  await signOut(true);
 }
 
 export async function checkUsername(name: string): Promise<UsernameCheckResponse> {
@@ -92,6 +108,12 @@ export async function claimUsername(username: string): Promise<Me> {
   const v = validateCustomUsername(String(username ?? ""));
   if (!v.ok) throw new BgError(v.reason === "reserved" ? "username_reserved" : "username_invalid");
   const me = await apiClient().setUsername(v.username);
+  await storeMe(me);
+  return me;
+}
+
+export async function disconnectBluesky(): Promise<Me> {
+  const me = await apiClient().disconnectBluesky();
   await storeMe(me);
   return me;
 }
@@ -123,16 +145,16 @@ export async function cancelSignIn(): Promise<void> {
   await browser.storage.local.remove(STORAGE_KEYS.emailFlow);
 }
 
-// ---- Invites ------------------------------------------------------------------------
+// ---- Friend codes -------------------------------------------------------------------
 
-/** Accepting an invite signed out: kept, and accepted by signing up. */
-export async function keepInvite(code: string): Promise<void> {
-  await setStored({ [STORAGE_KEYS.pendingInvite]: code });
+/** Accepting someone's link signed out: their code is kept, and used by signing up. */
+export async function keepFriendCode(code: string): Promise<void> {
+  await setStored({ [STORAGE_KEYS.pendingFriendCode]: code });
 }
 
-async function acceptPendingInvite(): Promise<void> {
-  const code = await getStored(STORAGE_KEYS.pendingInvite);
+async function addPendingFriend(): Promise<void> {
+  const code = await getStored(STORAGE_KEYS.pendingFriendCode);
   if (typeof code !== "string") return;
-  await browser.storage.local.remove(STORAGE_KEYS.pendingInvite);
-  await apiClient().acceptInvite(code).catch(() => undefined);
+  await browser.storage.local.remove(STORAGE_KEYS.pendingFriendCode);
+  await apiClient().addFriend(code).catch(() => undefined);
 }

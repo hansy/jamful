@@ -1,7 +1,7 @@
+import { packAvatar, unpackAvatar } from "@jamful/avatar";
 import {
   USERNAME_HOLD_MS,
   USERNAME_RENAME_COOLDOWN_MS,
-  type FriendRequestPolicy,
   type Me,
   type UserPreview,
   type UsernameCheckResponse,
@@ -24,27 +24,28 @@ export type UserRow = {
   /** Their own AT Protocol account, if they signed in with it. */
   atproto_did: string | null;
   atproto_handle: string | null;
-  friend_request_policy: FriendRequestPolicy;
-  avatar_url: string | null;
+  avatar: string | null;
+  /** Kept by triggers on `follows` (migration 0008). */
+  follower_count: number;
   created_at: number;
   updated_at: number;
   last_login_at: number;
 };
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
-  x_user_id, x_username, email_hash, google_user_id, atproto_did, atproto_handle, friend_request_policy,
-  avatar_url, created_at, updated_at, last_login_at`;
+  x_user_id, x_username, email_hash, google_user_id, atproto_did, atproto_handle,
+  avatar, follower_count, created_at, updated_at, last_login_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
 export function previewColumns(alias: string): string {
-  return `${alias}.id AS id, ${alias}.username AS username, ${alias}.avatar_url AS avatar_url,
+  return `${alias}.id AS id, ${alias}.username AS username, ${alias}.avatar AS avatar,
     CASE WHEN ${alias}.x_user_id IS NULL THEN NULL ELSE ${alias}.x_username END AS x_username`;
 }
 
 export type PreviewRow = {
   id: string;
   username: string;
-  avatar_url: string | null;
+  avatar: string | null;
   x_username: string | null;
 };
 
@@ -52,7 +53,7 @@ export function toPreview(row: PreviewRow): UserPreview {
   return {
     id: row.id,
     username: row.username,
-    avatar_url: row.avatar_url || null,
+    avatar: row.avatar,
     x_username: row.x_username || null,
   };
 }
@@ -61,12 +62,13 @@ export function userPreview(user: UserRow): UserPreview {
   return toPreview({
     id: user.id,
     username: user.username,
-    avatar_url: user.avatar_url,
+    avatar: user.avatar,
     x_username: user.x_user_id ? user.x_username : null,
   });
 }
 
-export function canCustomizeUsername(user: UserRow): boolean {
+/** There is some way back into this account. */
+export function hasSignIn(user: UserRow): boolean {
   return Boolean(user.email_hash || user.google_user_id || user.x_user_id || user.atproto_did);
 }
 
@@ -81,18 +83,14 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     id: user.id,
     username: user.username,
     username_is_generated: Boolean(user.username_is_generated),
-    avatar_url: user.avatar_url || null,
+    avatar: user.avatar,
     verified: {
       email: Boolean(user.email_hash),
       google: Boolean(user.google_user_id),
       bluesky: user.atproto_did && (user.atproto_handle ?? user.atproto_did),
       x_username: user.x_user_id ? (user.x_username ?? null) : null,
     },
-    can_customize_username: canCustomizeUsername(user),
     username_change_available_at: usernameChangeAvailableAt(user, now),
-    settings: {
-      friend_requests: user.friend_request_policy === "invite_only" ? "invite_only" : "anyone",
-    },
   };
 }
 
@@ -136,22 +134,21 @@ export async function getUserByAtprotoDid(db: D1Database, did: string): Promise<
 
 const CREATE_USER_ATTEMPTS = 12;
 
+/** How a new account is signed in to. It has at least one. */
+type SignIn =
+  | { xUserId: string; xUsername?: string }
+  | { emailHash: string }
+  | { googleUserId: string; emailHash?: string }
+  | { atprotoDid: string };
+
 /**
  * Creates a user with a generated username. A collision on the username (or,
  * astronomically unlikely, the id) is retried with a fresh name; after 8 tries
  * the number grows to 4 digits.
  */
-export async function createUser(
-  db: D1Database,
-  options: {
-    xUserId?: string;
-    xUsername?: string;
-    avatarUrl?: string | null;
-    emailHash?: string;
-    googleUserId?: string;
-    atprotoDid?: string;
-  } = {},
-): Promise<UserRow> {
+export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRow> {
+  const options: { xUserId?: string; xUsername?: string; emailHash?: string; googleUserId?: string; atprotoDid?: string } =
+    signIn;
   const now = Date.now();
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
     const id = `usr_${crypto.randomUUID()}`;
@@ -161,9 +158,9 @@ export async function createUser(
         .prepare(
           `INSERT INTO users (
             id, username, username_norm, username_is_generated, username_changed_at,
-            x_user_id, x_username, email_hash, google_user_id, atproto_did, friend_request_policy, avatar_url,
+            x_user_id, x_username, email_hash, google_user_id, atproto_did,
             created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, 'anyone', ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -174,7 +171,6 @@ export async function createUser(
           options.emailHash ?? null,
           options.googleUserId ?? null,
           options.atprotoDid ?? null,
-          options.avatarUrl || null,
           now,
           now,
           now,
@@ -249,9 +245,6 @@ export async function checkUsername(
 
 /** Claims or changes a custom username. Returns the updated row. */
 export async function changeUsername(db: D1Database, user: UserRow, input: string): Promise<UserRow> {
-  if (!canCustomizeUsername(user)) {
-    throw new ApiError("verification_required", "Confirm an email address, or connect Google, X or Bluesky, to choose a username.");
-  }
   const norm = normalizeUsernameInput(input);
   const problem = customUsernameProblem(norm);
   if (problem === "invalid") {
@@ -304,15 +297,16 @@ export async function changeUsername(db: D1Database, user: UserRow, input: strin
   return updated;
 }
 
-export async function updateFriendRequestPolicy(
-  db: D1Database,
-  userId: string,
-  policy: FriendRequestPolicy,
-): Promise<void> {
-  await db
-    .prepare(`UPDATE users SET friend_request_policy = ?, updated_at = ? WHERE id = ?`)
-    .bind(policy, Date.now(), userId)
-    .run();
+/** Stores what `packAvatar` would make of it, so nothing but an avatar is ever handed to other people. */
+export async function setAvatar(db: D1Database, userId: string, raw: string): Promise<UserRow> {
+  const avatar = unpackAvatar(raw);
+  if (!avatar) throw new ApiError("invalid_request", "That isn't an avatar.");
+  const user = await db
+    .prepare(`UPDATE users SET avatar = ?, updated_at = ? WHERE id = ? RETURNING ${USER_COLUMNS}`)
+    .bind(packAvatar(avatar), Date.now(), userId)
+    .first<UserRow>();
+  if (!user) throw new ApiError("unauthorized");
+  return user;
 }
 
 /** Deletes the user. Every child row goes with it via ON DELETE CASCADE. */

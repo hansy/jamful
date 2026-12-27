@@ -5,9 +5,7 @@ import { NotFoundPage } from '#/components/not-found-page'
 
 import appCss from '../styles.css?url'
 
-// Local until PRODUCT_METADATA describes the current product.
-const DESCRIPTION =
-  'Hop into tiny web games and see who else is there. A browser extension.'
+const DESCRIPTION = PRODUCT_METADATA.description
 
 export const Route = createRootRoute({
   head: () => ({
@@ -40,7 +38,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'theme-color',
-        content: '#ffffff',
+        content: PRODUCT_METADATA.themeColor,
       },
       {
         property: 'og:type',
@@ -76,7 +74,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:image:alt',
-        content: 'Jamful browser extension preview',
+        content: 'Jamful',
       },
       {
         name: 'twitter:card',
@@ -113,10 +111,6 @@ export const Route = createRootRoute({
       {
         rel: 'apple-touch-icon',
         href: '/apple-touch-icon.png',
-      },
-      {
-        rel: 'canonical',
-        href: PRODUCT_METADATA.siteUrl,
       },
     ],
   }),

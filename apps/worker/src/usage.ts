@@ -10,19 +10,18 @@ import {
   type UsageCountBucket,
   type UsagePlayTimeBucket,
 } from "@jamful/shared";
-import { matchRegistryGame } from "./games";
 import { ApiError } from "./http";
 import { normalizeGameUrl } from "./presence";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Non-registry game rows older than this are pruned unless the URL got popular.
+ * Rows older than this for games Jamful doesn't know are pruned unless the URL got popular.
  * Longer than USAGE_MAX_DAY_AGE_DAYS, so a month's late reports are all in
  * before any of its rows are judged.
  */
 const PRUNE_AFTER_DAYS = 45;
-/** A non-registry URL is kept for good once a calendar month reaches this many monthly players. */
+/** Such a URL is kept for good once a calendar month reaches this many monthly players. */
 const PRUNE_KEEP_MONTHLY_PLAYERS = 5;
 
 /** Column per play-time bucket, in `USAGE_PLAY_TIME_BUCKETS` order. */
@@ -47,20 +46,19 @@ const GAME_COUNTERS = [
   "likes_removed",
 ] as const;
 
-const GAME_COLUMNS = ["day", "game_key", "registry_game_id", ...GAME_COUNTERS];
+const GAME_COLUMNS = ["day", "game_key", ...GAME_COUNTERS];
 /** D1 allows at most 100 bound parameters per statement. */
 const GAME_ROWS_PER_STATEMENT = Math.floor(100 / GAME_COLUMNS.length);
 
 type GameCounters = Record<(typeof GAME_COUNTERS)[number], number>;
 
-export type UsageGameInput = { gameKey: string; registryGameId: string | null; counters: GameCounters };
+export type UsageGameInput = { gameKey: string; counters: GameCounters };
 
 export type UsageReportInput = {
   day: string;
   firstThisWeek: boolean;
   firstThisMonth: boolean;
   library: UsageCountBucket;
-  tracked: UsageCountBucket;
   browser: UsageBrowser;
   version: string;
   games: UsageGameInput[];
@@ -176,8 +174,7 @@ function parseGame(raw: unknown, index: number): UsageGameInput | null {
   if (!played && !liked && !unliked) return null;
   const url = usageGameUrl(raw.url);
   if (!url) return null;
-  const registryGameId = matchRegistryGame(url)?.id ?? null;
-  return { gameKey: registryGameId ? `registry:${registryGameId}` : url, registryGameId, counters };
+  return { gameKey: url, counters };
 }
 
 /**
@@ -190,7 +187,6 @@ export function parseUsageReport(body: Record<string, unknown>, now = Date.now()
   const firstThisWeek = requireBoolean(body.first_this_week, "first_this_week");
   const firstThisMonth = requireBoolean(body.first_this_month, "first_this_month");
   const library = requireOneOf(body.library, USAGE_COUNT_BUCKETS, "library");
-  const tracked = requireOneOf(body.tracked, USAGE_COUNT_BUCKETS, "tracked");
   const browser = requireOneOf(body.browser, USAGE_BROWSERS, "browser");
   if (typeof body.version !== "string" || !USAGE_VERSION_PATTERN.test(body.version)) invalid("version is not valid.");
   if (!Array.isArray(body.games)) invalid("games must be an array.");
@@ -211,7 +207,6 @@ export function parseUsageReport(body: Record<string, unknown>, now = Date.now()
     firstThisWeek,
     firstThisMonth,
     library,
-    tracked,
     browser,
     version: body.version,
     games,
@@ -246,14 +241,12 @@ export async function applyUsageReport(db: D1Database, report: UsageReportInput)
     db
       .prepare(
         `INSERT INTO usage_dim_daily (day, dim, value, count)
-        VALUES (?, 'library', ?, 1), (?, 'tracked', ?, 1), (?, 'browser', ?, 1), (?, 'version', ?, 1)
+        VALUES (?, 'library', ?, 1), (?, 'browser', ?, 1), (?, 'version', ?, 1)
         ON CONFLICT (day, dim, value) DO UPDATE SET count = count + excluded.count`,
       )
       .bind(
         report.day,
         report.library,
-        report.day,
-        report.tracked,
         report.day,
         report.browser,
         report.day,
@@ -268,7 +261,6 @@ export async function applyUsageReport(db: D1Database, report: UsageReportInput)
     const values = chunk.flatMap((game) => [
       report.day,
       game.gameKey,
-      game.registryGameId,
       ...GAME_COUNTERS.map((column) => game.counters[column]),
     ]);
     statements.push(
@@ -286,7 +278,7 @@ export async function applyUsageReport(db: D1Database, report: UsageReportInput)
 }
 
 /**
- * Deletes non-registry game rows older than 45 days unless that URL has ever
+ * Deletes rows older than 45 days for games Jamful doesn't know, unless that URL has ever
  * had a calendar month with at least 5 monthly players. Someone can like a
  * private page; its URL should not stay in the stats.
  */
@@ -296,6 +288,7 @@ export async function pruneUsage(db: D1Database, now = Date.now()): Promise<void
       `DELETE FROM usage_game_daily
       WHERE registry_game_id IS NULL
         AND day < ?
+        AND game_key NOT IN (SELECT url FROM games)
         AND game_key NOT IN (
           SELECT game_key FROM usage_game_daily
           WHERE registry_game_id IS NULL

@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { cancelSignIn } from "../../lib/client";
+import { useAccount, useEmailFlow, useHere, useSquad } from "../../lib/hooks";
+import { cn, Toaster } from "../ui";
+import { AddFriends } from "./friends";
+import { Header } from "./header";
+import { Home } from "./home";
+import { Settings } from "./settings";
+import { Bluesky, SignUp } from "./sign-up";
+import type { Start } from "./start";
+import { Username } from "./username";
+import { showError } from "./work";
+
+export type Screen = "home" | "friends" | "sign-up" | "bluesky" | "username" | "settings";
+export type Go = (screen: Exclude<Screen, "home">) => void;
+
+const TITLES: Record<Exclude<Screen, "home">, string> = {
+  friends: "Add friends",
+  "sign-up": "Sign up",
+  bluesky: "Bluesky",
+  username: "Username",
+  settings: "Settings",
+};
+
+/** Where to wait no longer for what the tab is on, in ms. */
+const HERE_LATE_MS = 400;
+
+type Entry = {
+  screen: Screen;
+  /** `data-opens` of the button that led on from here. It gets the focus back. */
+  left?: string;
+};
+
+export function App({ start }: { start: Promise<Start> }) {
+  const [first, setFirst] = useState<Start | null>(null);
+  const [path, setPath] = useState<Entry[]>([{ screen: "home" }]);
+  const [moved, setMoved] = useState<"forward" | "back" | null>(null);
+  const account = useAccount();
+  const signedIn = account.status === "active";
+  const { me } = account;
+  const flow = useEmailFlow();
+  const squad = useSquad();
+  const here = useHere();
+  const [late, setLate] = useState(false);
+  const { screen } = path.at(-1)!;
+
+  useEffect(() => {
+    void start.then((found) => {
+      setFirst(found);
+      // They may have gone somewhere already.
+      if (found.path.length > 1) setPath(found.path.map((s) => ({ screen: s })));
+    });
+    const timer = setTimeout(() => setLate(true), HERE_LATE_MS);
+    return () => clearTimeout(timer);
+  }, [start]);
+
+  const go = useCallback<Go>((next) => {
+    const left = document.activeElement?.closest<HTMLElement>("[data-opens]")?.dataset.opens ?? "menu";
+    setMoved("forward");
+    setPath((was) => {
+      const at = was.findIndex((entry) => entry.screen === next);
+      if (at >= 0) return was.slice(0, at + 1);
+      return [...was.slice(0, -1), { ...was.at(-1)!, left }, { screen: next }];
+    });
+  }, []);
+
+  const atCode = screen === "sign-up" && flow != null;
+  const back = useCallback(() => {
+    // From the code to the address it was sent to.
+    if (atCode) return void cancelSignIn().catch(showError);
+    setMoved("back");
+    setPath((was) => (was.length > 1 ? was.slice(0, -1) : was));
+  }, [atCode]);
+
+  // Signing in, out, or being signed out leaves the screens that were about that.
+  const nameless = !!me?.username_is_generated;
+  useEffect(() => {
+    if (!first) return;
+    const over = signedIn ? ["sign-up"] : ["friends", "username", "settings"];
+    setPath((was) => {
+      if (nameless) return [{ screen: "home" }, { screen: "username" }];
+      return was.some((entry) => over.includes(entry.screen)) ? [{ screen: "home" }] : was;
+    });
+  }, [first, signedIn, nameless]);
+
+  // Bluesky was added in a tab while this stayed open.
+  const bluesky = me?.verified.bluesky ?? null;
+  useEffect(() => {
+    if (bluesky && screen === "bluesky") back();
+  }, [bluesky, screen, back]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A sheet or menu has taken it when it was for them. On Home the browser closes the popup.
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || screen === "home") return;
+      e.preventDefault();
+      back();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screen, back]);
+
+  // A field that focuses itself keeps the focus.
+  const body = useRef<HTMLElement>(null);
+  const { left } = path.at(-1)!;
+  useEffect(() => {
+    if (!moved || body.current?.contains(document.activeElement)) return;
+    const opener = moved === "back" && left ? document.querySelector<HTMLElement>(`[data-opens="${left}"]`) : null;
+    (opener ?? document.getElementById("title"))?.focus();
+  }, [screen, moved, left, atCode]);
+
+  return (
+    <div className="flex h-full flex-col">
+      <Header
+        me={me}
+        signedIn={signedIn}
+        inSquad={signedIn && squad.squad != null}
+        title={screen === "home" ? null : TITLES[screen]}
+        onBack={back}
+        go={go}
+      />
+      <main
+        ref={body}
+        key={screen}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          moved === "forward" && "view-forward",
+          moved === "back" && "view-back",
+        )}
+      >
+        {screen === "home" ? (
+          <Home ready={first != null && (here != null || late)} here={here} me={me} signedIn={signedIn} squad={squad} go={go} />
+        ) : (
+          <div className="scroll min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-[22px] px-4 pt-1 pb-4">
+              {screen === "friends" ? <AddFriends me={me} /> : null}
+              {screen === "sign-up" ? <SignUp error={first?.error ?? null} go={go} /> : null}
+              {screen === "bluesky" ? <Bluesky /> : null}
+              {screen === "username" && me ? <Username me={me} onDone={back} /> : null}
+              {screen === "settings" ? <Settings me={me} error={first?.error ?? null} go={go} /> : null}
+            </div>
+          </div>
+        )}
+      </main>
+      <Toaster bottom={screen === "home" ? 186 : 16} />
+    </div>
+  );
+}

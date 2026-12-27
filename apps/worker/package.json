@@ -7,6 +7,8 @@
     "dev": "bun run dev:setup && bun run migrate:local && portless api.jamful sh -c 'wrangler dev --ip \"${HOST:-127.0.0.1}\" --port \"${PORT:-8787}\"'",
     "dev:local": "bun run dev:setup && bun run migrate:local && wrangler dev --ip 127.0.0.1 --port ${PORT:-8787}",
     "dev:setup": "bun ./scripts/dev-setup.ts",
+    "seed:local": "bun run dev:setup && bun ./scripts/seed-local.ts",
+    "bot:local": "bun ./scripts/bot.ts",
     "build": "wrangler deploy --dry-run",
     "build:production": "wrangler deploy --dry-run",
     "migrate:local": "wrangler d1 migrations apply JAMFUL_D1 --local",
@@ -21,6 +23,7 @@
   "dependencies": {
     "@atproto/jwk-jose": "0.3.0",
     "@atproto/oauth-client": "0.12.0",
+    "@jamful/avatar": "workspace:*",
     "@jamful/shared": "workspace:*",
     "jose": "^6.2.2"
   },

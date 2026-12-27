@@ -242,8 +242,8 @@ export async function claimOAuth(
     throw new ApiError("sign_in_failed", "That sign-in didn't work. Try again.");
   }
   const identity = JSON.parse(flow.identity) as Identity;
-  if (identity.provider === "x") return resolveXUser(db, identity.user, caller);
-  if (identity.provider === "google") return resolveGoogleUser(db, identity, caller);
+  if (identity.provider === "x") return resolveXUser(db, identity.user);
+  if (identity.provider === "google") return resolveGoogleUser(db, identity);
   const { accountKey } = ownAccounts(env);
   const session = await open(accountKey, flow.id, identity.session);
   return resolveOwnAccount(db, { ...identity, session }, caller, (userId, text) => seal(accountKey, userId, text));
@@ -251,22 +251,17 @@ export async function claimOAuth(
 
 /**
  * 1. Google already connected to an account: that account.
- * 2. Else, signed in: connect it to the caller.
- * 3. Else, an account has the same Google-run email address: connect it to that one.
- * 4. Else: a new account.
+ * 2. Else, an account has the same Google-run email address: connect it to that one.
+ * 3. Else: a new account.
  */
-async function resolveGoogleUser(
-  db: D1Database,
-  identity: Extract<Identity, { provider: "google" }>,
-  caller: UserRow | null,
-): Promise<UserRow> {
+async function resolveGoogleUser(db: D1Database, identity: Extract<Identity, { provider: "google" }>): Promise<UserRow> {
   const linked = await getUserByGoogleId(db, identity.id);
   if (linked) return linked;
-  const owner = caller ?? (identity.email_hash ? await getUserByEmailHash(db, identity.email_hash) : null);
+  const owner = identity.email_hash ? await getUserByEmailHash(db, identity.email_hash) : null;
   if (owner) {
     // An account keeps the Google account it has.
     if (owner.google_user_id) {
-      throw new ApiError("google_account_in_use", "Your Jamful account is connected to another Google account.");
+      throw new ApiError("google_account_in_use", "That email's Jamful account is connected to another Google account.");
     }
     try {
       await db

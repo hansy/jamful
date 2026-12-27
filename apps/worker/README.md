@@ -1,11 +1,10 @@
 # Jamful API worker
 
 Cloudflare Worker behind `https://api.jamful.social`. It serves the Social v2 API
-(`/v2/*`, contract in `packages/shared/src/social.ts` and `room.ts`, spec in `docs/SOCIAL_V2_SPEC.md`)
+(`/v2/*`, contract in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`, spec in `docs/SOCIAL_V2_SPEC.md`)
 and inert legacy v1 routes for extension 0.1.2.
 
-Bindings: D1 `JAMFUL_D1`, Durable Object `ROOM` (`RoomDO`, one per game), rate limiter
-`ROOM_LIMIT`, Email Service `EMAIL` (`send_email`).
+Bindings: D1 `JAMFUL_D1`, rate limiter `IP_LIMIT`, Email Service `EMAIL` (`send_email`).
 
 ## Run locally
 
@@ -22,6 +21,19 @@ PORT=8787 bun run dev:local      # plain wrangler dev on http://127.0.0.1:8787
 `https://api.jamful.localhost`.
 
 Health check: `curl http://127.0.0.1:8787/health` returns `{"ok":true}`.
+
+### People to try it with
+
+```sh
+bun run seed:local -- small big empty   # or just one; small if none. Takes --persist-to
+bun run bot:local -- --port 8790 gus sam --invites tester
+```
+
+`seed:local` only writes the local database, and needs Node 20 or later like wrangler. `small` is
+`tester` with the people from the design, `big` is `tester_100`, `tester_1000` and `tester_curated`,
+`empty` is `tester_0`. Sign in as anyone seeded with `<name>@example.test` and read the code from the
+dev outbox. `bot:local` plays seeded friends against a running `dev:local`, so squads can be tried
+alone. `--closes` makes them close the game after a while.
 
 ### `.env.local`
 
@@ -49,19 +61,18 @@ even if someone sets them by mistake.
 ### Getting email codes in dev
 
 ```sh
-curl -X POST http://127.0.0.1:8787/v2/me/email/start -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" -d '{"email":"me@example.com"}'
+curl -X POST http://127.0.0.1:8787/v2/auth/email/start -H "Content-Type: application/json" -d '{"email":"me@example.com"}'
 curl "http://127.0.0.1:8787/v2/dev/outbox?email=me@example.com"   # {"code":"123456"}
 ```
 
-The outbox holds the latest code per address (verify or recovery) and returns 404 when
+The outbox holds the latest code per address and returns 404 when
 `EMAIL_DEV_OUTBOX` is off or nothing was sent.
 
 ## Scripts
 
 | Script | What it does |
 |---|---|
-| `bun run test` | vitest + `@cloudflare/vitest-plugin` (Workers runtime, D1, DO) |
+| `bun run test` | vitest + `@cloudflare/vitest-plugin` (Workers runtime, D1) |
 | `bun run typecheck` | `tsc` for `src/` and `test/` |
 | `bun run build` | `wrangler deploy --dry-run` |
 | `bun run cf-types` | regenerate `worker-configuration.d.ts` (reads `.env.example` for secret names) |
@@ -71,6 +82,8 @@ Tests pin every env value in `vitest.config.ts`, so `.env.local` does not affect
 
 ## Sessions
 
+Every account has a way to sign in: email, Google, X or Bluesky. A token for one without is refused.
+
 `Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry. `GET /v2/me` returns
 a fresh 30-day token in the `X-Jamful-Access-Token` response header (exposed via CORS).
 Clients should replace their stored token with it, so active users never expire. v1 tokens
@@ -78,54 +91,46 @@ Clients should replace their stored token with it, so active users never expire.
 
 ## Routes
 
-Request and response types are in `packages/shared/src/social.ts` and `room.ts`. Errors are
+Request and response types are in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`. Errors are
 `{ error, message }`.
 
 | Route | Auth | Notes |
 |---|---|---|
-| `POST /v2/auth/anonymous` | none | `SessionResponse`. Rate limited per IP. |
 | `GET /v2/me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
-| `PATCH /v2/me/settings` | yes | `{ friend_requests }` → `Me` |
 | `DELETE /v2/me` | yes | Deletes the account. |
-| `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none / optional | X sign-in and linking |
-| `POST /v2/me/email/start`, `POST /v2/me/email/verify` | yes | Email verification with a 6-digit code |
+| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
+| `POST /v2/auth/x/authorize-url`, `POST /v2/auth/x/token` | none | X sign-in |
 | `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
-| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding one to the signed-in account. Bluesky needs a `handle`. |
+| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
 | `GET /v2/auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
 | `GET /v2/oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
 | `DELETE /v2/me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
 | `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
-| `GET /v2/friends`, `POST /v2/friends/requests`, `POST …/requests/:id/accept`, `POST …/requests/:id/decline`, `DELETE …/requests/:id`, `DELETE /v2/friends/:id` | yes | Friends and requests |
-| `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks |
-| `GET /v2/invites/mine`, `POST /v2/invites/reset`, `POST /v2/invites/:code/accept` | yes | Invites |
-| `GET /v2/invites/:code` | none | Public invite preview |
+| `GET /v2/friends`, `POST /v2/friends`, `DELETE /v2/friends/:id` | yes | Friends. `{ code }` adds one at once. |
+| `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks. No app uses them now. |
+| `GET /v2/friend-code` | yes | Your own friend code |
+| `GET /v2/friend-code/:code` | none | Whose code it is, for the friend link page |
 | `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
 | `PUT /v2/saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
 | `GET /v2/people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games |
 | `GET /v2/discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
-| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following |
-| `POST /v2/presence`, `POST /v2/presence/stop` | optional | Start, renew or end a visit lease. Signed in with `share`, friends see it. |
-| `GET /v2/room?url=` | optional (subprotocols) | WebSocket: who is in your room, and its chat |
-| `POST /v2/reports` | yes | Report someone met in a room. Write-only. |
+| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following. Followers are never listed. |
+| `POST /v2/presence`, `POST /v2/presence/stop` | yes | Start, renew or end the visit friends see |
+| `POST /v2/squad/sync`, `invite`, `join`, `decline`, `ready`, `leave` | yes | Squads. Every one answers with `SquadState`. |
 | `GET /v2/feed` | yes | Friends' shared presence |
 | `POST /v2/usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
 | `GET /v2/dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
 
-## Rooms
+## Presence and squads
 
-See `packages/shared/src/room.ts` for the protocol and limits.
-
-- One `RoomDO` per game: `g:<registry game URL>` when the page matches the registry, else
-  `u:<normalized URL>`. It splits visitors into rooms of 25. Nobody is moved once placed.
-- A person is present while they hold an unexpired lease or an open, non-hidden socket.
-  Signed-out people get an id hashed from their visit id. The `sid` is never sent out.
-- Expired leases are dropped whenever the object handles anything, with a daily alarm that
-  also deletes all storage once nothing is left.
-- Cost: a lease renewal is one row written, a message is one row written, pings are answered
-  without waking the object, and presence and room requests are rate limited per IP
-  (120 a minute) by the `ratelimits` binding, with no D1 writes.
-- Shared presence goes straight to `presence_current`. The feed ignores rows older than the
-  lease.
+- Presence is one `presence_current` row per account. The extension sends nothing while the player
+  is Hidden, and the feed ignores rows older than the lease.
+- Presence and public profile requests are limited per IP (120 a minute) by the `ratelimits`
+  binding, with no D1 writes.
+- Squads are only in D1 (`squads`, `squad_members`, `squad_invites`), and nothing runs on a timer:
+  whoever reads a squad first removes members and invites that are too old, and moves it if that
+  leaves everyone ready. The rules are in `packages/shared/src/squad.ts` and `src/squads.ts`.
+- A sync usually costs one batch of reads, and at most one write every 20 seconds.
 
 ## Usage statistics
 
@@ -134,13 +139,13 @@ finished UTC day. The worker adds it to per-day counters (migration 0005) and di
 never reads the `Authorization` header and never logs the body or the IP; the per-IP limit
 (120 an hour) stores only an HMAC of the IP for at most two days.
 
-- `usage_game_daily` (day, game_key): `game_key` is `registry:<id>` for registry games, else the
-  normalized URL. Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
+- `usage_game_daily` (day, game_key): `game_key` is the normalized URL (rows from before
+  migration 0009 can have `registry:<id>`). Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
   `returning_players`, `sessions`, play-time buckets `time_0_5` … `time_120_plus`, `likes_added`,
-  `likes_removed`. Private and local URLs are dropped on arrival. Non-registry rows older than
-  45 days are pruned unless that URL has had a calendar month with 5+ monthly players.
+  `likes_removed`. Private and local URLs are dropped on arrival. Rows older than 45 days
+  are pruned unless the game is in `games` or that URL has had a calendar month with 5+ monthly players.
 - `usage_install_daily` (day): `installs`, `weekly_installs`, `monthly_installs`, `playing_installs`.
-- `usage_dim_daily` (day, dim, value): `count` per `library`, `tracked`, `browser`, `version` value.
+- `usage_dim_daily` (day, dim, value): `count` per `library`, `browser`, `version` value.
 
 Unique counts come from flags the extension sets locally, so sum `weekly_*` over one ISO week
 (Monday to Sunday, UTC) and `monthly_*` over one calendar month; never sum them across weeks
@@ -214,7 +219,7 @@ SELECT substr(day, 1, 7) AS month, SUM(monthly_installs) AS monthly_installs FRO
 ```
 
 Library size and version share, last 7 days (install-days; one install counts once per day).
-Use `dim = 'tracked'` or `'browser'` the same way.
+Use `dim = 'browser'` the same way.
 
 ```sql
 SELECT value AS library, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
@@ -224,27 +229,11 @@ SELECT value AS library, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / 
 SELECT value AS version, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
 ```
 
-## Friend requests: hidden state
+## Friend codes
 
-`friend_requests.hidden` (migration 0003) keeps blocks, `invite_only` and declines
-invisible to the sender:
-
-- A request becomes hidden in four cases:
-  - it is sent to someone who has blocked the sender;
-  - it is sent to someone who is `invite_only`;
-  - the target declines it;
-  - the target blocks the sender while the request is pending.
-- The sender sees a hidden request exactly like a pending one. It keeps the same
-  `outgoing` entry, `created_at` and order, can be cancelled, and counts toward the
-  50-pending cap and the hourly limit. A repeat send is the usual no-op `{status:"sent"}`.
-- The target never sees it: it is not in `incoming` or `pending_requests`. Accepting it
-  returns 404 `not_found`, and declining it returns `ok` with no change.
-- Unblocking or switching back to `anyone` never reveals or accepts it. The sender must
-  cancel and resend.
-- Crossed: if the target sends a request back, that is consent and both become friends.
-  This holds while no block exists. A blocker can't send at all until they unblock.
-- Blocking deletes the blocker's own outgoing request and the friendship. Account
-  deletion and invite acceptance remove the request rows.
+`users.friend_code` (migration 0010) is made the first time its owner asks for it and never changes. The rules
+are in `docs/SOCIAL_V2_SPEC.md`, 3.5. The tables `friend_requests` and `invites` and the column
+`users.friend_request_policy` are left from before codes. Nothing reads them.
 
 `/v2` routes that read a JSON body require `Content-Type: application/json`. Anything
 else gets 400 `invalid_request`, so cross-site callers must pass a CORS preflight.
@@ -267,22 +256,20 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/index.ts` | entry: CORS, router dispatch, error mapping |
 | `src/router.ts` | tiny method + `:param` router |
 | `src/http.ts` | `ApiError`, JSON/CORS helpers, body parsing, dev-flag guard |
-| `src/routes/v2-account.ts` | anonymous sessions, `/v2/me`, settings, delete, X, email, usernames |
-| `src/routes/v2-social.ts` | friends, requests, blocks, invites |
-| `src/routes/v2-rooms.ts` | presence leases, room WebSocket, reports |
-| `src/routes/v2-presence.ts` | feed, dev outbox |
+| `src/routes/v2-account.ts` | `/v2/me`, delete, X, email, usernames |
+| `src/routes/v2-social.ts` | friends, friend codes, blocks |
+| `src/squads.ts`, `src/routes/v2-squads.ts` | squads |
+| `src/routes/v2-presence.ts` | presence, feed, dev outbox |
 | `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/routes/v1.ts` | legacy stubs |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
 | `src/oauth.ts`, `src/routes/v2-oauth.ts` | Google, X and Bluesky sign-in |
 | `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved and curated games, profiles, Discover, following |
 | `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
-| `src/friends.ts`, `src/invites.ts` | social graph logic |
+| `src/friends.ts`, `src/friend-codes.ts` | social graph logic |
 | `src/email.ts` | email normalization/HMAC, 6-digit codes, Email Service / dev outbox |
 | `src/rate-limit.ts` | fixed-window limits in D1 (`rate_limits`, subjects stored as HMACs) |
-| `src/presence.ts`, `src/feed.ts`, `src/games.ts` | URL validation, feed assembly, registry match |
-| `src/room-do.ts`, `src/room-key.ts` | room Durable Object, and which one a URL belongs to |
-| `src/chat-text.ts` | message cleaning and link detection |
+| `src/presence.ts`, `src/game-url.ts`, `src/feed.ts`, `src/games.ts` | URL validation, feed assembly, the games Jamful knows and random picks |
 | `src/x-account.ts`, `src/auth-x.ts`, `src/auth-jwt.ts`, `src/session.ts` | X OAuth (users.read tweet.read, no stored tokens), JWT |
 | `migrations/0002_social_v2.sql` | v1 -> v2 schema upgrade (users rebuild, follow edges -> friendships/requests) |
 | `migrations/0004_feedback.sql` | player feedback for developers, since dropped. The table is unused. |

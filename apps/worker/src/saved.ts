@@ -1,6 +1,7 @@
 import { SAVED_MAX_BATCH, SAVED_MAX_GAMES, type SavedGame, type SavedGamesResponse } from "@jamful/shared";
 import { curatedChanged, savedChanged } from "./atproto/changes";
 import { toHex } from "./bytes";
+import { factsOf } from "./games";
 import { ApiError } from "./http";
 import { normalizeGameUrl, sanitizeTitle } from "./presence";
 
@@ -10,13 +11,21 @@ export async function savedKey(url: string): Promise<string> {
   return toHex(new Uint8Array(digest)).slice(0, 32);
 }
 
+/** Friends see someone play only curated games. Run it in the batch that changes that. */
+export function hideVisit(db: D1Database, userId: string, urls: string[]): D1PreparedStatement {
+  return db
+    .prepare(`DELETE FROM presence_current WHERE user_id = ? AND url IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify(urls));
+}
+
 export async function listSaved(db: D1Database, userId: string): Promise<SavedGamesResponse["games"]> {
   const rows = await db
-    .prepare(`SELECT url, title, saved_at, curated_key IS NOT NULL AS curated FROM saved_games
-      WHERE user_id = ? ORDER BY saved_at DESC, key`)
+    .prepare(`SELECT s.url, s.title, s.saved_at, s.curated_at, g.genres, g.cover
+      FROM saved_games s LEFT JOIN games g ON g.url = s.url
+      WHERE s.user_id = ? ORDER BY s.saved_at DESC, s.key`)
     .bind(userId)
-    .all<SavedGame & { curated: number }>();
-  return rows.results.map((row) => ({ ...row, curated: row.curated === 1 }));
+    .all<SavedGame & { curated_at: number | null; genres: string | null; cover: string | null }>();
+  return rows.results.map((row) => ({ ...row, ...factsOf(row) }));
 }
 
 function parseGame(raw: unknown, allowInsecureLocal: boolean): SavedGame {
@@ -74,10 +83,10 @@ export async function removeSaved(
   raw: unknown,
   allowInsecureLocal: boolean,
 ): Promise<void> {
-  const urls = batchOf(raw, "urls").map((url) =>
-    typeof url === "string" ? normalizeGameUrl(url, { allowInsecureLocal }) : null,
-  );
-  const keys = await Promise.all(urls.filter((url) => url !== null).map(savedKey));
+  const urls = batchOf(raw, "urls")
+    .map((url) => (typeof url === "string" ? normalizeGameUrl(url, { allowInsecureLocal }) : null))
+    .filter((url) => url !== null);
+  const keys = await Promise.all(urls.map(savedKey));
   if (!keys.length) return;
   await db.batch([
     ...curatedChanged(db, userId, keys),
@@ -85,5 +94,6 @@ export async function removeSaved(
       .prepare(`DELETE FROM saved_games WHERE user_id = ? AND key IN (SELECT value FROM json_each(?))`)
       .bind(userId, JSON.stringify(keys)),
     ...savedChanged(db, userId, keys),
+    hideVisit(db, userId, urls),
   ]);
 }

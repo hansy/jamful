@@ -1,25 +1,36 @@
 /**
- * Typed client for the Jamful `/v2` API (docs/SOCIAL_V2_SPEC.md section 3).
+ * Typed client for the Jamful `/v2` API.
  * Request and response types come from `@jamful/shared` (social.ts).
  */
 import {
   ACCESS_TOKEN_REFRESH_HEADER,
-  type AcceptInviteResponse,
+  type AddFriendResponse,
   type ApiErrorCode,
+  type DiscoverResponse,
   type FeedResponse,
-  type FriendRequestPolicy,
+  type FollowsResponse,
+  type FriendCodeResponse,
   type FriendsResponse,
-  type InvitePreviewResponse,
-  type InviteResponse,
   type Me,
+  type OAuthClaimRequest,
+  type OAuthStartRequest,
+  type OAuthStartResponse,
   type PresenceRequest,
   type PresenceStopRequest,
-  type ReportRequest,
-  type SendFriendRequestResponse,
+  type ProfileResponse,
+  type RandomGame,
+  type SavedGame,
+  type SavedGamesResponse,
   type SessionResponse,
+  type SetCuratedRequest,
+  type SquadInviteRequest,
+  type SquadReadyRequest,
+  type SquadState,
   type UsageReportRequest,
   type UsernameCheckResponse,
+  type UserPreview,
 } from "@jamful/shared";
+import { isDiscover, isFollows, isProfile, isRandomGames, isSavedGames, isSquadState } from "./shapes";
 
 /** Error thrown for any non-2xx response. `code` is the `ApiErrorCode` when the server sent one. */
 export class JamfulApiError extends Error {
@@ -49,11 +60,17 @@ export type JamfulApiClientOptions = {
    */
   onUnauthorized?: (token: string) => void | Promise<void>;
   /** Called when a response carries a refreshed token in `X-Jamful-Access-Token`. */
-  onTokenRefreshed?: (token: string) => void | Promise<void>;
+  onTokenRefreshed?: (token: string, old: string) => void | Promise<void>;
   /** Per-request timeout. Default 15 s. */
   timeoutMs?: number;
   fetch?: typeof fetch;
 };
+
+/** An answer that is not what the server promised counts as the server failing. */
+function checked<T>(data: unknown, ok: (data: unknown) => data is T): T {
+  if (!ok(data)) throw new JamfulApiError(502, "internal_error", "Unexpected answer from the server.");
+  return data;
+}
 
 type AuthMode = "required" | "optional" | "none";
 
@@ -98,7 +115,7 @@ export class JamfulApiClient {
 
     const refreshed = res.headers.get(ACCESS_TOKEN_REFRESH_HEADER);
     if (refreshed && token && refreshed !== token && res.ok) {
-      await this.opts.onTokenRefreshed?.(refreshed);
+      await this.opts.onTokenRefreshed?.(refreshed, token);
     }
 
     const text = await res.text();
@@ -131,19 +148,9 @@ export class JamfulApiClient {
 
   // ---- Sessions ----------------------------------------------------------
 
-  /** `POST /v2/auth/anonymous`: create an account with a generated username. */
-  createAnonymousSession(): Promise<SessionResponse> {
-    return this.request("/v2/auth/anonymous", { method: "POST", auth: "none" });
-  }
-
   /** `GET /v2/me`. May carry a refreshed token header. */
   getMe(): Promise<Me> {
     return this.request("/v2/me");
-  }
-
-  /** `PATCH /v2/me/settings`. */
-  updateSettings(body: { friend_requests: FriendRequestPolicy }): Promise<Me> {
-    return this.request("/v2/me/settings", { method: "PATCH", body });
   }
 
   /** `DELETE /v2/me`: delete the account and everything attached to it. */
@@ -151,17 +158,12 @@ export class JamfulApiClient {
     await this.request("/v2/me", { method: "DELETE" });
   }
 
+  /** `PUT /v2/me/avatar`, with a string from `packAvatar`. */
+  setAvatar(avatar: string): Promise<Me> {
+    return this.request("/v2/me/avatar", { method: "PUT", body: { avatar } });
+  }
+
   // ---- Email -------------------------------------------------------------
-
-  /** `POST /v2/me/email/start`: send a code to verify an email for the current account. */
-  async startEmailVerification(email: string): Promise<void> {
-    await this.request("/v2/me/email/start", { method: "POST", body: { email } });
-  }
-
-  /** `POST /v2/me/email/verify`. */
-  verifyEmail(email: string, code: string): Promise<Me> {
-    return this.request("/v2/me/email/verify", { method: "POST", body: { email, code } });
-  }
 
   /** `POST /v2/auth/email/start`: always sends a code, whether or not the email has an account. */
   async startEmailSignIn(email: string): Promise<void> {
@@ -171,6 +173,23 @@ export class JamfulApiClient {
   /** `POST /v2/auth/email/verify`: the email's account, created now if it had none. */
   verifyEmailSignIn(email: string, code: string): Promise<SessionResponse> {
     return this.request("/v2/auth/email/verify", { method: "POST", body: { email, code }, auth: "none" });
+  }
+
+  // ---- Google, X and Bluesky ----------------------------------------------
+
+  /** `POST /v2/auth/oauth/start`. Signed in, it adds that way of signing in to the account. */
+  startOAuth(body: OAuthStartRequest): Promise<OAuthStartResponse> {
+    return this.request("/v2/auth/oauth/start", { method: "POST", body, auth: "optional" });
+  }
+
+  /** `POST /v2/auth/oauth/claim`. Works once. `adding`: it was started signed in. */
+  claimOAuth(body: OAuthClaimRequest, adding: boolean): Promise<SessionResponse> {
+    return this.request("/v2/auth/oauth/claim", { method: "POST", body, auth: adding ? "required" : "none" });
+  }
+
+  /** `DELETE /v2/me/bluesky`. */
+  disconnectBluesky(): Promise<Me> {
+    return this.request("/v2/me/bluesky", { method: "DELETE" });
   }
 
   // ---- Usernames ---------------------------------------------------------
@@ -192,24 +211,14 @@ export class JamfulApiClient {
     return this.request("/v2/friends");
   }
 
-  /** `POST /v2/friends/requests`. */
-  sendFriendRequest(username: string): Promise<SendFriendRequestResponse> {
-    return this.request("/v2/friends/requests", { method: "POST", body: { username } });
+  /** `GET /v2/friend-code`: your own. */
+  getFriendCode(): Promise<FriendCodeResponse> {
+    return this.request("/v2/friend-code");
   }
 
-  /** `POST /v2/friends/requests/:userId/accept`. */
-  async acceptFriendRequest(userId: string): Promise<void> {
-    await this.request(`/v2/friends/requests/${encodeURIComponent(userId)}/accept`, { method: "POST" });
-  }
-
-  /** `POST /v2/friends/requests/:userId/decline`. */
-  async declineFriendRequest(userId: string): Promise<void> {
-    await this.request(`/v2/friends/requests/${encodeURIComponent(userId)}/decline`, { method: "POST" });
-  }
-
-  /** `DELETE /v2/friends/requests/:userId`: cancel an outgoing request. */
-  async cancelFriendRequest(userId: string): Promise<void> {
-    await this.request(`/v2/friends/requests/${encodeURIComponent(userId)}`, { method: "DELETE" });
+  /** `POST /v2/friends`, with someone else's code. */
+  addFriend(code: string): Promise<AddFriendResponse> {
+    return this.request("/v2/friends", { method: "POST", body: { code } });
   }
 
   /** `DELETE /v2/friends/:userId`: unfriend. */
@@ -217,43 +226,101 @@ export class JamfulApiClient {
     await this.request(`/v2/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
-  // ---- Invites -----------------------------------------------------------
+  // ---- Following and profiles ---------------------------------------------
 
-  /** `GET /v2/invites/mine`: creates a link if none is live. */
-  getMyInvite(): Promise<InviteResponse> {
-    return this.request("/v2/invites/mine");
+  /** `GET /v2/following`. */
+  async getFollowing(): Promise<FollowsResponse> {
+    return checked(await this.request("/v2/following"), isFollows);
   }
 
-  /** `POST /v2/invites/reset`. */
-  resetInvite(): Promise<InviteResponse> {
-    return this.request("/v2/invites/reset", { method: "POST" });
+  /** `POST /v2/following`. Returns the person followed. */
+  follow(username: string): Promise<UserPreview> {
+    return this.request("/v2/following", { method: "POST", body: { username } });
   }
 
-  /** `GET /v2/invites/:code` (public). */
-  getInvitePreview(code: string): Promise<InvitePreviewResponse> {
-    return this.request(`/v2/invites/${encodeURIComponent(code)}`, { auth: "none" });
+  /** `DELETE /v2/following/:userId`. */
+  async unfollow(userId: string): Promise<void> {
+    await this.request(`/v2/following/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
-  /** `POST /v2/invites/:code/accept`. */
-  acceptInvite(code: string): Promise<AcceptInviteResponse> {
-    return this.request(`/v2/invites/${encodeURIComponent(code)}/accept`, { method: "POST" });
+  /** `GET /v2/people/:username` (public). */
+  async getProfile(username: string): Promise<ProfileResponse> {
+    return checked(await this.request(`/v2/people/${encodeURIComponent(username)}`, { auth: "none" }), isProfile);
   }
 
-  // ---- Presence, reports and feed ------------------------------------------
+  // ---- Saved games ---------------------------------------------------------
 
-  /** `POST /v2/presence`: start or renew a visit to a game. Works signed out. */
+  /** `GET /v2/saved`. Rejects unless every game in the answer is whole: what is missing from it gets removed. */
+  async getSaved(): Promise<SavedGamesResponse> {
+    return checked(await this.request("/v2/saved"), isSavedGames);
+  }
+
+  /** `POST /v2/saved`: at most `SAVED_MAX_BATCH`. */
+  async saveGames(games: SavedGame[]): Promise<void> {
+    await this.request("/v2/saved", { method: "POST", body: { games } });
+  }
+
+  /** `POST /v2/saved/remove`: at most `SAVED_MAX_BATCH`. */
+  async removeSavedGames(urls: string[]): Promise<void> {
+    await this.request("/v2/saved/remove", { method: "POST", body: { urls } });
+  }
+
+  /** `PUT /v2/saved/curated`. */
+  async setCurated(body: SetCuratedRequest): Promise<void> {
+    await this.request("/v2/saved/curated", { method: "PUT", body });
+  }
+
+  /** `GET /v2/random`. The same for everyone, so it doesn't say who is asking. */
+  async getRandomGames(): Promise<RandomGame[]> {
+    return checked(await this.request("/v2/random", { auth: "none" }), isRandomGames).games;
+  }
+
+  /** `GET /v2/discover`. */
+  async getDiscover(): Promise<DiscoverResponse> {
+    return checked(await this.request("/v2/discover"), isDiscover);
+  }
+
+  // ---- Squads --------------------------------------------------------------
+
+  private async squad(action: string, body: object): Promise<SquadState> {
+    return checked(await this.request(`/v2/squad/${action}`, { method: "POST", body }), isSquadState);
+  }
+
+  /** `present`: the squad's game is open in a tab, or there is none yet. */
+  syncSquad(present: boolean): Promise<SquadState> {
+    return this.squad("sync", { present });
+  }
+
+  inviteToSquad(body: SquadInviteRequest): Promise<SquadState> {
+    return this.squad("invite", body);
+  }
+
+  joinSquad(squadId: string): Promise<SquadState> {
+    return this.squad("join", { squad_id: squadId });
+  }
+
+  declineSquad(squadId: string): Promise<SquadState> {
+    return this.squad("decline", { squad_id: squadId });
+  }
+
+  leaveSquad(): Promise<SquadState> {
+    return this.squad("leave", {});
+  }
+
+  setSquadReady(body: SquadReadyRequest): Promise<SquadState> {
+    return this.squad("ready", body);
+  }
+
+  // ---- Presence and feed ---------------------------------------------------
+
+  /** `POST /v2/presence`: start or renew a visit to a game. */
   async arrive(body: PresenceRequest): Promise<void> {
-    await this.request("/v2/presence", { method: "POST", body, auth: "optional" });
+    await this.request("/v2/presence", { method: "POST", body });
   }
 
-  /** `POST /v2/presence/stop`: end a visit. Works signed out. */
+  /** `POST /v2/presence/stop`: end a visit. */
   async leave(body: PresenceStopRequest): Promise<void> {
-    await this.request("/v2/presence/stop", { method: "POST", body, auth: "optional" });
-  }
-
-  /** `POST /v2/reports`. */
-  async report(body: ReportRequest): Promise<void> {
-    await this.request("/v2/reports", { method: "POST", body });
+    await this.request("/v2/presence/stop", { method: "POST", body });
   }
 
   /** `GET /v2/feed`: friends playing now plus the pending request count. */

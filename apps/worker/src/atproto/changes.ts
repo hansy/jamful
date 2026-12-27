@@ -6,15 +6,14 @@
 /** People who haven't picked a username get their account later, so the name is only made once. */
 const UNNAMED_DELAY_MS = 60 * 60 * 1000;
 
-/** Marks a user's account as having work to do, making the row if they have signed up. */
+/** Marks a user's account as having work to do, making the row if there is none. */
 export function wake(db: D1Database, userId: string, now = Date.now()): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO atproto_accounts (user_id, next_sync_at)
       SELECT id, ? + CASE WHEN username_is_generated = 1 THEN ${UNNAMED_DELAY_MS} ELSE 0 END
       FROM users
-      WHERE id = ? AND (email_hash IS NOT NULL OR x_user_id IS NOT NULL OR google_user_id IS NOT NULL
-        OR atproto_did IS NOT NULL)
+      WHERE id = ?
       ON CONFLICT(user_id) DO UPDATE SET next_sync_at = CASE
         WHEN did IS NOT NULL THEN ?
         ELSE MIN(COALESCE(next_sync_at, excluded.next_sync_at), excluded.next_sync_at)

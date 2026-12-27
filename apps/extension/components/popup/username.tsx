@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from "react";
+import { validateCustomUsername } from "@jamful/extension-core";
+import { USERNAME_MAX_LENGTH, type Me } from "@jamful/shared";
+import { checkUsername, claimUsername } from "../../lib/client";
+import { errorCodeOf, messageForErrorCode, userFriendlyError } from "../../lib/user-facing-errors";
+import { Button, cn, ErrorLine, FIELD } from "../ui";
+import { useWork } from "./work";
+
+const CHECK_AFTER_MS = 300;
+const TAKEN = "Username taken.";
+const TAKEN_CODES = ["username_taken", "username_reserved"];
+
+/** The name someone has now, or for a new account the first part of their Bluesky handle. */
+function firstName(me: Me): string {
+  if (!me.username_is_generated) return me.username;
+  const handle = me.verified.bluesky;
+  if (!handle || handle.startsWith("did:")) return "";
+  return handle
+    .split(".")[0]!
+    .toLowerCase()
+    .replace(/-/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, USERNAME_MAX_LENGTH);
+}
+
+export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
+  const [name, setName] = useState(() => firstName(me));
+  const [checked, setChecked] = useState<{ name: string; available: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useWork();
+  const input = useRef<HTMLInputElement>(null);
+
+  const own = !me.username_is_generated && name.trim() === me.username.toLowerCase();
+  const valid = validateCustomUsername(name);
+  const free = valid.ok && !own ? valid.username : null;
+  const status = checked?.name === free ? checked : null;
+
+  useEffect(() => {
+    if (!free) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      // Without an answer it can still be saved: the server checks again then.
+      checkUsername(free).then(
+        ({ available }) => live && setChecked({ name: free, available }),
+        () => undefined,
+      );
+    }, CHECK_AFTER_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [free]);
+
+  // Too short is not wrong yet while typing; that is said on Save.
+  const problem = valid.ok || valid.reason === "empty" || valid.reason === "too_short" ? null : valid.reason;
+  const later = free ? me.username_change_available_at : null;
+  const message =
+    error ??
+    (later ? `You can change it on ${new Date(later).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : null) ??
+    (problem === "reserved" || status?.available === false
+      ? TAKEN
+      : problem
+        ? messageForErrorCode("username_invalid")
+        : null);
+
+  return (
+    <form
+      className="flex flex-col gap-2.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (message || own) return;
+        if (!free) {
+          if (name.trim()) setError(messageForErrorCode("username_invalid"));
+          return input.current?.focus();
+        }
+        void run(
+          "save",
+          () => claimUsername(free),
+          (failure) =>
+            setError(TAKEN_CODES.includes(errorCodeOf(failure)) ? TAKEN : userFriendlyError(failure, "Couldn't save. Try again.")),
+        ).then((saved) => saved && onDone());
+      }}
+    >
+      <input
+        ref={input}
+        autoFocus
+        aria-label="Username"
+        aria-invalid={!!message}
+        placeholder="Username"
+        value={name}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(e) => {
+          setName(e.target.value.toLowerCase());
+          setError(null);
+        }}
+        className={cn(FIELD, "shrink-0")}
+      />
+      {message ? (
+        <ErrorLine>{message}</ErrorLine>
+      ) : status?.available ? (
+        <p role="status" className="px-4 text-[13px] leading-4 text-live">
+          Username available.
+        </p>
+      ) : null}
+      <Button type="submit" size="lg" variant="amber" disabled={!!message || own || busy("save")}>
+        Save
+      </Button>
+    </form>
+  );
+}

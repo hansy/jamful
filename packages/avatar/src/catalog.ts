@@ -415,3 +415,4 @@ export function starter() {
 
 export { variant, choiceKey } from "./variants";
 export { details } from "./details";
+export { avatarOf, emptyHanded, packAvatar, unpackAvatar } from "./pack";

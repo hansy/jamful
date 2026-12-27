@@ -4,13 +4,14 @@ import { STORAGE_KEYS } from "../storage-keys";
 import {
   coerceFeedCache,
   coerceFriendsCache,
-  coerceMuted,
+  coerceSquad,
   coerceStoredAccount,
   emptyFeedCache,
   emptyFriendsCache,
+  emptySquad,
   type FeedCache,
   type FriendsCache,
-  type MutedPerson,
+  type SquadSnapshot,
   type StoredAccount,
 } from "../state";
 
@@ -40,31 +41,33 @@ export async function isInvisible(): Promise<boolean> {
   return (await getStored(STORAGE_KEYS.presenceInvisible)) === true;
 }
 
-export async function getMuted(): Promise<MutedPerson[]> {
-  return coerceMuted(await getStored(STORAGE_KEYS.muted));
+/** Whose session this is, or null when signed out. */
+export async function getAccountId(): Promise<string | null> {
+  return (await getToken()) ? ((await getAccount()).me?.id ?? null) : null;
 }
 
 export async function getFeedCache(): Promise<FeedCache> {
   return coerceFeedCache(await getStored(STORAGE_KEYS.feedCache));
 }
 
-export async function setFeedCache(next: FeedCache): Promise<void> {
-  await setStored({ [STORAGE_KEYS.feedCache]: next });
-}
-
 export async function getFriendsCache(): Promise<FriendsCache> {
   return coerceFriendsCache(await getStored(STORAGE_KEYS.friendsCache));
 }
 
-export async function setFriendsCache(next: FriendsCache): Promise<void> {
-  await setStored({ [STORAGE_KEYS.friendsCache]: next });
+export async function getSquad(): Promise<SquadSnapshot> {
+  return coerceSquad(await getStored(STORAGE_KEYS.squad));
 }
 
-/** Clear everything tied to the server account (not likes, not settings). */
+/** Clear friends and squad, which belong to the account. */
 export async function clearSocialState(): Promise<void> {
   await setStored({
     [STORAGE_KEYS.feedCache]: emptyFeedCache(),
     [STORAGE_KEYS.friendsCache]: emptyFriendsCache(),
+    [STORAGE_KEYS.squad]: emptySquad(),
+    [STORAGE_KEYS.followedMove]: null,
+    [STORAGE_KEYS.friendCode]: null,
+    // Only that account's token could deliver them.
+    [STORAGE_KEYS.unsentEnds]: [],
   });
 }
 

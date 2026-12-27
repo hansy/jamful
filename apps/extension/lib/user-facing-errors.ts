@@ -19,39 +19,51 @@ export class JamfulClientError extends Error {
   }
 }
 
-/** Friendly copy for known error codes. Unknown codes fall back to the caller's message. */
+/** Friendly copy for known error codes: what went wrong and what to do, never how Jamful works. Unknown codes fall back to the caller's message. */
 const CODE_MESSAGES: Record<string, string> = {
   // ApiErrorCode
-  unauthorized: "Your session ended. Sign in again.",
-  verification_required: "Confirm your email first.",
-  invalid_request: "Something about that request wasn't right. Try again.",
-  not_found: "That couldn't be found.",
-  rate_limited: "Too many attempts. Wait a moment and try again.",
-  misconfigured: "Jamful is having trouble on its end. Try again later.",
-  internal_error: "Jamful is having trouble on its end. Try again later.",
-  username_invalid: "Usernames are 3–20 characters: lowercase letters, numbers and underscores.",
-  username_reserved: "That username is reserved.",
-  username_taken: "That username is taken.",
-  username_change_too_soon: "You changed your username recently. Try again later.",
-  user_not_found: "No one has that username. Check the spelling.",
-  already_friends: "You're already friends.",
-  cannot_add_self: "That's you!",
-  too_many_pending_requests: "You have too many pending requests. Wait for some to be answered.",
-  invite_not_found: "This invite link is invalid or has expired.",
-  email_invalid: "That email address doesn't look right.",
-  code_invalid: "That code isn't right. Check it and try again.",
+  unauthorized: "You're signed out. Sign in again.",
+  invalid_request: "Something went wrong. Try again.",
+  not_found: "Not found.",
+  rate_limited: "Too many tries. Try again later.",
+  misconfigured: "Jamful isn't working. Try again later.",
+  internal_error: "Jamful isn't working. Try again later.",
+  username_invalid: "Use 3–20 letters, numbers or underscores.",
+  username_reserved: "Username taken.",
+  username_taken: "Username taken.",
+  username_change_too_soon: "Too soon to change your username.",
+  user_not_found: "No one by that name.",
+  cannot_add_self: "That's your own code.",
+  friend_code_not_found: "That code doesn't work.",
+  email_invalid: "Check the email address.",
+  email_in_use: "Email already in use. Sign in with a code.",
+  google_account_in_use: "Google account already in use.",
+  x_account_in_use: "X account already in use.",
+  bluesky_account_in_use: "Bluesky account already in use.",
+  handle_not_found: "No account with that handle.",
+  only_sign_in: "Can't disconnect your only sign-in.",
+  sign_in_failed: "Couldn't sign in. Try again.",
+  library_full: "Your private list is full.",
+  cannot_follow_self: "That's you.",
+  too_many_follows: "You can't follow more people.",
+  squad_full: "The squad is full.",
+  not_in_squad: "You're not in that squad.",
+  not_friends: "You're not friends.",
+  code_invalid: "Wrong code.",
   // code_expired: see codeExpiredMessage (the server uses it for two different reasons).
   // BackgroundErrorCode
   no_account: "Sign up first.",
-  like_not_found: "That game is no longer on your shelf.",
-  consent_required: "Allow Jamful to send data to its server to use friends.",
-  not_configured: "Jamful isn't configured correctly in this build.",
-  network_error: "Jamful couldn't reach the server. Check your connection and try again.",
-  timeout: "Jamful timed out. Try again.",
-  not_likeable: "This page can't be liked.",
-  import_invalid: "That file isn't a Jamful likes export.",
-  auth_failed: "Jamful couldn't finish signing you in. Try again.",
-  email_flow_missing: "Start again by entering your email.",
+  like_not_found: "Game no longer saved.",
+  consent_required: "Allow data sharing to sign up.",
+  not_configured: "Jamful isn't set up correctly.",
+  network_error: "Couldn't reach Jamful. Try again.",
+  timeout: "Couldn't reach Jamful. Try again.",
+  no_random_game: "No games right now. Try again later.",
+  not_likeable: "Can't save this page.",
+  squad_invite_gone: "That invite no longer works.",
+  not_curatable: "Can't curate this page.",
+  auth_failed: "Couldn't sign in. Try again.",
+  email_flow_missing: "Enter your email again.",
 };
 
 /**
@@ -60,9 +72,9 @@ const CODE_MESSAGES: Record<string, string> = {
  * server's message through, and this picks the matching copy, or neutral copy if it can't tell.
  */
 function codeExpiredMessage(serverMessage: string | null | undefined): string {
-  if (serverMessage && /too many/i.test(serverMessage)) return "Too many wrong tries. Send a new code.";
-  if (serverMessage && /expired/i.test(serverMessage)) return "That code has expired. Send a new one.";
-  return "That code is no longer valid. Send a new one.";
+  if (serverMessage && /too many/i.test(serverMessage)) return "Too many tries. Send a new code.";
+  if (serverMessage && /expired/i.test(serverMessage)) return "Code expired. Send a new one.";
+  return "That code no longer works. Send a new one.";
 }
 
 /** Friendly message for an error code, or null if the code is unknown. */
@@ -88,7 +100,7 @@ export function userFriendlyError(error: unknown, fallback: string): string {
     return messageForErrorCode(error.code) ?? sanitizeServerMessage(error.message, fallback) ?? fallback;
   }
   if (error instanceof JamfulApiError) {
-    return messageForErrorCode(error.code) ?? sanitizeServerMessage(error.message, fallback) ?? fallback;
+    return messageForErrorCode(errorCodeOf(error)) ?? sanitizeServerMessage(error.message, fallback) ?? fallback;
   }
   if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) {
     return CODE_MESSAGES.timeout!;
@@ -102,7 +114,10 @@ export function userFriendlyError(error: unknown, fallback: string): string {
 /** Error code for any thrown value (`ApiErrorCode`, `BackgroundErrorCode`, or `unknown_error`). */
 export function errorCodeOf(error: unknown): string {
   if (error instanceof JamfulClientError) return error.code;
-  if (error instanceof JamfulApiError) return error.code ?? (error.status === 401 ? "unauthorized" : "unknown_error");
+  if (error instanceof JamfulApiError) {
+    // Without a code the answer was not the server's own, but a page from whatever stands in front of it.
+    return error.code ?? (error.status === 401 ? "unauthorized" : error.status >= 500 ? "internal_error" : "unknown_error");
+  }
   if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) return "timeout";
   if (error instanceof TypeError) return "network_error";
   return "unknown_error";
@@ -110,5 +125,5 @@ export function errorCodeOf(error: unknown): string {
 
 export function userFriendlyConfigError(raw: string | null): string | null {
   if (!raw) return null;
-  return "Jamful isn't configured correctly in this build. Check the extension setup and try again.";
+  return "Jamful isn't set up correctly.";
 }

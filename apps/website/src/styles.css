@@ -1,63 +1,81 @@
-@import 'tailwindcss';
+@import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
 
-@theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-ink: #111;
-  --color-mid: #666;
-  --color-pale: #efefef;
-}
+/* The extension's tokens (apps/extension/assets/tailwind.css). */
+@theme static {
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Space Grotesk", system-ui, sans-serif;
 
-:root {
-  color-scheme: light;
-  /* Which way characters look. */
-  --ex: -2.4px;
-  --ey: 0px;
-}
+  --color-ground: #0c0c0e;
+  --color-surface: #17171a;
+  --color-raised: #1f1f23;
+  --color-field: #232327;
+  --color-line: #3f3f46;
 
-@media (max-width: 740px) {
-  :root {
-    --ex: 0px;
-    --ey: -2.4px;
-  }
+  --color-ink: #f4f4f5;
+  --color-ink-soft: #d4d4d8;
+  --color-muted: #a1a1aa;
+
+  --color-amber: #f5a524;
+  --color-amber-ink: #1a1205;
+  --color-amber-soft: #2a2210;
+
+  --color-live: #22c55e;
+  --color-danger: #f87171;
+
+  --radius-card: 18px;
+  --radius-menu: 16px;
+  --radius-item: 10px;
+
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.6);
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
   body {
-    background: #fff;
+    background: var(--color-ground);
     color: var(--color-ink);
-    line-height: 1.4;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
-  :focus-visible {
-    outline: 2px solid var(--color-ink);
-    outline-offset: 3px;
-  }
-  button:not(:disabled) {
+  button:not(:disabled),
+  [role="menuitem"] {
     cursor: pointer;
   }
+  button:disabled {
+    opacity: 0.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 2px;
+  }
 }
 
-/* The character (see lib/character-svg.ts). */
-.char { display: block; overflow: visible; }
-.char .body { fill: #fff; stroke: var(--color-ink); stroke-width: 2.2; stroke-linejoin: round; }
-.char .legs { stroke: var(--color-ink); stroke-width: 2.2; stroke-linecap: round; fill: none; }
-.char .eyes { transform: translate(var(--ex), var(--ey)); transition: transform .16s; }
-.char .eyes g { animation: blink 5s infinite; animation-delay: var(--b, 0s); transform-box: fill-box; transform-origin: center; }
-.char .eye { fill: var(--color-ink); }
-.char .mouth { fill: var(--color-ink); opacity: 0; transform-box: fill-box; transform-origin: center; }
-.talk .char .mouth { opacity: 1; animation: yap .22s infinite alternate; }
-.tone .char .body { fill: #d9d9d9; }
-.me .char .body { fill: var(--color-ink); }
-.me .char .eye, .me .char .mouth { fill: #fff; }
-
-@keyframes blink {
-  0%, 96%, 100% { transform: none; }
-  98% { transform: scaleY(.1); }
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
-@keyframes yap {
-  to { transform: translateY(1px) scaleY(.5); }
+@layer components {
+  .rise {
+    animation: rise-in 220ms ease-out;
+  }
+  /* A long list of games only lays out and paints what is near the screen. */
+  .tile {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 230px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .char .eyes { transition: none; }
-  .char .eyes g, .talk .char .mouth { animation: none; }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -16,7 +16,7 @@ export function registerUsageRoutes(router: Router): void {
     const report = parseUsageReport(await readJsonObject(request));
     await applyUsageReport(env.JAMFUL_D1, report);
 
-    // Opportunistic pruning of unpopular non-registry URLs, about 1 request in 50.
+    // Opportunistic pruning of unpopular URLs Jamful doesn't know, about 1 request in 50.
     if (Math.random() < 0.02) {
       ctx.waitUntil(pruneUsage(env.JAMFUL_D1).catch((error) => logWorkerError("usage prune failed", error)));
     }

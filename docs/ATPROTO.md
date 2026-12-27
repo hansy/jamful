@@ -6,10 +6,9 @@ there as well as in Jamful's own database. There are two kinds:
 - **Their own**, on Bluesky or any other host, if they sign in with it or connect it. Jamful is a guest there.
 - **One Jamful makes and runs for them** otherwise. They never see it and never need to know about it.
 
-**Status, 2026-12-24:** the server side is built and off. It turns on when the first four `ATPROTO_*` settings
-are set, and signing in with Bluesky when `ATPROTO_CLIENT_KEY` is set too. Without them everything else works
-the same. The extension and website don't use any of this yet. It was tested against the official server
-software on one machine, never against Bluesky's own servers.
+**Status:** built and off. It turns on when the first four `ATPROTO_*` settings are set, and signing in with
+Bluesky when `ATPROTO_CLIENT_KEY` is set too. Without them everything else works the same. It was tested
+against the official server software on one machine, never against Bluesky's own servers.
 
 ## What goes where
 
@@ -107,10 +106,7 @@ These steps need the owner. Do them in this order.
 5. **Ask the relays** (the services that pass public records around the network) about their limit on accounts
    from new servers before opening sign-ups widely. Going over it delays public follows showing up elsewhere. It
    doesn't affect Jamful.
-6. **Update the privacy page** before players' data starts going there. It says likes stay in the browser and
-   lists what an account stores. It has to mention Google and Bluesky, saved games, curated games being public,
-   follows, and the permanent public identifier.
-7. Publish the definitions in `lexicons/`, which needs a DNS record for `jamful.social`. Other apps need this to
+6. Publish the definitions in `lexicons/`, which needs a DNS record for `jamful.social`. Other apps need this to
    understand the records. Jamful doesn't.
 
 ### Never lose these
@@ -147,7 +143,7 @@ The steps, in `src/oauth.ts`:
 3. The extension reads the code from that page and sends it with its secret to `/v2/auth/oauth/claim`, which
    signs it in. The code alone is no use to anyone else, and it works once.
 
-No new browser permission is needed. The website still needs its `/signed-in` page.
+No new browser permission is needed.
 
 Only a hash of the Google address is kept, as with email sign-in. If that address already has an account, Google
 signs in to it when the address is Gmail or Google Workspace. For other addresses the person has to use

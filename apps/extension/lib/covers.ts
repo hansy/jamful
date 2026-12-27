@@ -12,6 +12,13 @@ export const COVER_MAX_WIDTH = 480;
 export const COVER_MAX_HEIGHT = 300;
 export const COVER_JPEG_QUALITY = 0.72;
 
+const HOSTED = (import.meta.env.WXT_COVERS_BASE_URL || "https://jamful.social/covers").replace(/\/+$/, "");
+
+/** A cover Jamful has itself. Loading it is a request to jamful.social (said on the privacy page). */
+export function hostedCoverUrl(file: string): string {
+  return `${HOSTED}/${file}`;
+}
+
 type CoverRow = { blob: Blob; createdAt: number };
 
 let dbPromise: Promise<IDBDatabase> | null = null;

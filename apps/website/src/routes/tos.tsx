@@ -6,16 +6,16 @@ export const Route = createFileRoute("/tos")({ component: TermsPage });
 
 function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="December 23, 2026">
+    <LegalPage title="Terms of Service" updated="December 26, 2026">
         <p className="leading-7">
           These terms describe the basic rules for using Jamful, a browser extension and API for playing web
-          games and seeing who else is on them.
+          games with friends.
         </p>
 
         <Section title="Using Jamful">
           <p>
-            You may use Jamful to like web games, see who else is on them, chat, add friends, and share the liked
-            games you are playing with those friends. Liking games works without an account.
+            You may use Jamful to play and save web games, curate some of them, follow people, add friends, and
+            play along with them in squads. Playing and saving games works without an account.
           </p>
           <p>
             You are responsible for your browser, your Jamful account, any email address you connect to it, and
@@ -25,8 +25,8 @@ function TermsPage() {
 
         <Section title="Accounts">
           <p>
-            You sign up, and sign back in, with a code sent to your email address. A new account has a
-            randomly generated username, which you can change.
+            You sign up, and sign back in, with Google, X, Bluesky or a code sent to your email address. You choose a
+            username, which you can change.
           </p>
           <p>
             You can delete your account at any time from the extension. See the{" "}
@@ -37,8 +37,7 @@ function TermsPage() {
         <Section title="Usernames">
           <p>
             Usernames are unique. Custom usernames are 3 to 20 characters of
-            lowercase letters, numbers and underscores, and require a confirmed
-            email address.
+            lowercase letters, numbers and underscores.
           </p>
           <p>
             Some names are reserved and cannot be claimed, including names like
@@ -53,23 +52,18 @@ function TermsPage() {
           </p>
         </Section>
 
-        <Section title="Friends and invites">
+        <Section title="Friends">
           <p>
-            Anyone who knows your exact username can send you a friend request, unless you limit requests to
-            invite links only. Requests become friendships only when you accept them.
+            Anyone who has your friend code, or its link, can become your friend at once. Share it only with
+            people you want as friends. It does not change.
           </p>
-          <p>
-            Your invite link works differently: anyone who opens it while it is valid can become your friend
-            without a request step. Share it only with people you want as friends. Links expire after 7 days, and
-            you can reset yours at any time to stop the old one working.
-          </p>
-          <p>You can remove friends and mute or report people at any time.</p>
+          <p>You can remove friends at any time.</p>
         </Section>
 
-        <Section title="Chat">
+        <Section title="What is public">
           <p>
-            Chat messages are public to anyone on the same game. Links are not allowed. You can report a message
-            that breaks these terms.
+            Your profile page shows your username, avatar, follower count and the games you curate. Anyone can
+            open it and follow you.
           </p>
         </Section>
 
@@ -88,7 +82,7 @@ function TermsPage() {
           <p>
             Do not misuse Jamful, interfere with the service, attempt to access
             another user's account, scrape or overload the API, or use Jamful to
-            harass others, including through chat, friend requests or usernames.
+            harass others, including through squad invites, curated games or usernames.
           </p>
         </Section>
 

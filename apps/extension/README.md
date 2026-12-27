@@ -9,7 +9,8 @@ bun run dev:worker
 ```
 
 This bootstraps local Worker dev (see `apps/worker`) and serves the API through Portless
-at **`https://api.jamful.localhost`**. 
+at **`https://api.jamful.localhost`**. To try friends and squads alone, use the
+seed and bot scripts in `apps/worker/README.md`.
 
 ## Load unpacked in Chrome (dev)
 
@@ -75,16 +76,10 @@ Apple packaging flow, not the final App Store upload.
 ## Chrome Web Store assets
 
 Store copy lives in `apps/extension/store/listing.json`, with product-level
-strings shared from `packages/shared/src/index.ts`. Brand and store images are
-generated from the same source artwork:
-
-```bash
-bun run assets:brand
-```
-
-That command refreshes the extension icons in `apps/extension/public/icon`, the
-website favicon and social image in `apps/website/public`, and Chrome Store
-draft assets in `apps/extension/store`.
+strings shared from `packages/shared/src/index.ts`. `bun run assets:brand`
+(repo root) writes the icons in `public/icon`, the website's favicon and social
+image, the promo tiles in `store/` and the shared strings in `listing.json`.
+Screenshots are made by hand.
 
 ## API base URL
 
@@ -96,7 +91,11 @@ WXT_API_BASE_URL=https://api.jamful.social
 
 Restart the WXT dev/build process after changing this value, then reload the unpacked extension in Chrome.
 
-If you later add a local website app outside this extension workspace, use the same hostname pattern there too, for example `portless website.jamful <site-dev-command>`.
+## Website URL
+
+`WXT_SITE_URL` is where profiles, friend links and the last page of a sign-in are, and the only site
+whose messages the extension answers. It defaults to `https://jamful.localhost` in development and
+`https://jamful.social` in production.
 
 ## Production builds
 
@@ -127,17 +126,17 @@ WXT_API_BASE_URL=https://api.jamful.social bun run build:extension
 
 | Key | Value | Why |
 |---|---|---|
-| `permissions` | `storage`, `alarms`, `activeTab`, `sidePanel` (Chrome only) | Likes and settings; starting, renewing and ending a visit; the page you clicked Jamful on; the optional panel. |
+| `permissions` | `storage`, `alarms`, `activeTab` | Saved games and settings; visits, the squad and unsent changes while the popup is closed; the page you clicked Jamful on. |
 | `host_permissions` | none | The API accepts extension origins (CORS). |
-| `optional_host_permissions` | `https://*/*` (+ localhost in dev builds) | Asked for one site at a time, when someone signed in likes a game, so friends can see them there when they return on their own. Refusing keeps the like. |
-| `externally_connectable.matches` | `https://jamful.social/*` (+ `https://jamful.localhost/*` in dev builds) | The website's `/add/$code` page. Not supported by Firefox. |
+| `optional_host_permissions` | none | Jamful never asks for a site. It knows the game in tabs it opened, and in a tab where its button was clicked. |
+| `externally_connectable.matches` | the origin in `WXT_SITE_URL` | Friend links, profiles and the end of a sign-in (`ExternalMessage` in `packages/shared/src/social.ts`). Not supported by Firefox. |
 | `commands._execute_action` | `Alt+Shift+J` | Opens the popup. |
 
 None of these shows a warning at install. Never requested: `tabs`, `<all_urls>`, `scripting`,
 `history`, `bookmarks`. WXT's dev server adds `tabs` and `scripting`; `wxt.config.ts` strips them.
 
-Firefox asks for data consent (`lib/permissions.ts`) the first time someone uses Next, and again
-when signing up if it was refused. Without `browsingActivity` no visit is ever sent.
+Firefox asks for data consent (`lib/permissions.ts`) when signing up. Without `browsingActivity` no
+visit is ever sent.
 
 ## E2E build mode
 
@@ -152,10 +151,10 @@ from `.env.local`), and `wxt.config.ts` refuses to combine `WXT_E2E=1` with a pr
 It differs from a dev build in two ways:
 
 1. `http://localhost/*` and `http://127.0.0.1/*` are **required** `host_permissions`, so automation
-   never sees a permission dialog.
-2. The popup accepts `?e2eTabId=<tabId>` and then treats that tab as the one it is beside. A test opens `chrome-extension://<id>/popup.html?e2eTabId=<id>` as a normal tab
+   can read the test tabs' addresses without a click on the button.
+2. The popup accepts `?e2eTabId=<tabId>` and then treats that tab as the one under it. A test opens `chrome-extension://<id>/popup.html?e2eTabId=<id>` as a normal tab
    (no `activeTab` grant), so the target tab must be on localhost/127.0.0.1. Covers are not captured
-   in this mode (`captureVisibleTab` needs an `activeTab` grant); likes fall back to the favicon.
+   in this mode (`captureVisibleTab` needs an `activeTab` grant); saved games fall back to the favicon.
 
 Every E2E path is behind `IS_E2E_BUILD` (`lib/build-flags.ts`, a build-time literal), so it is
 removed from normal builds (`grep -r e2eTabId .output/chrome-mv3` finds nothing).
@@ -169,31 +168,38 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
 - **The background (`entrypoints/background.ts`, `lib/background/*`) is the only writer of extension
   storage.** Pages read it through `lib/stores.ts` / `lib/hooks.ts` and change it through
   `lib/client.ts`.
-- **Which game a tab is on** (`tabs.ts`): a readable address that matches the registry or a like, or
+- **Which game a tab is on** (`tabs.ts`): a readable address that matches a saved game, or
   a tab Jamful itself sent to a game. Browsers hide the address of the latter, so leaving is
   inferred from what they do report. Measured: Safari's engine reports it exactly; Chrome sometimes
   reports a reload the same way, which ends the visit until Jamful is clicked again.
-- **Visits** (`visit.ts`): nothing is sent for the first half minute, then one request, a renewal
-  every 10 minutes, and one on leaving. A minute in another tab does not end it. No Jamful window
-  has to be open. Hidden mode sends nothing.
-- **Rooms** (`lib/room.ts`): an open popup or panel holds a WebSocket to the room of the game beside
-  it, using the same visit id as the background, so a person counts once. Contract:
-  `packages/shared/src/room.ts`.
-- **Next** (`go.ts`, `packages/extension-core/src/next.ts`): picked on the device. Everyone's Next
-  favours the same few games in the same half hour, so people meet. It replaces the page only if
-  that is already a game or an empty tab. Chrome hides its own pages, the new tab page included, so
-  from there a new tab opens and the popup is opened again beside it.
-- **Likes** (`likes.ts`): in `storage.local`; captured covers in IndexedDB. Registry games use the
-  covers hosted on the website.
-- **Accounts** (`account.ts`): an emailed code signs up or in. An invite accepted while signed out is
-  kept and accepted by signing up.
-- **Friends** (`social.ts`): fetched when the popup or shelf opens. Nothing polls.
-- **Muting** is kept on this browser and applies in every room.
-- **Safari** has no side panel, so the popup does everything there. The panel page is left out of
-  that build.
+- **Visits** (`visit.ts`): play time is counted on this browser, account or not. Only when signed up,
+  not Hidden and on a game they curated is the game also sent: nothing for the first half minute, then one request, a
+  renewal every 10 minutes, and one on leaving, which is sent again until it gets through. A minute in another
+  tab does not end it.
+- **Random game** (`go.ts`, `packages/extension-core/src/random.ts`): picked on the device from a
+  batch the server sends, leaving out the last ones seen. It replaces the page only if that is already a game or an empty tab.
+  Chrome hides its own pages, the new tab page included, so from there a new tab opens.
+- **Saved games** (`likes.ts`; "likes" in code): in `storage.local`, captured covers in IndexedDB.
+  Games Jamful knows use the covers hosted on the website.
+- **Saved games in the account** (`saved.ts`): saves and removals are written together with an outbox,
+  which is sent at once or, when that fails, by the next alarm. The account's list wins, except for
+  what is still in the outbox. Another account signing in on this browser gets only games no account
+  has had yet.
+- **Squads** (`squad.ts`): the server holds the squad, and every answer is the whole of it. The popup
+  asks every two seconds, an alarm every half minute. When `moves` goes up the squad's game opens,
+  once: `followedMove` is stored before going.
+- **The alarm** (`chores.ts`): every half minute in a squad, every minute on a game or with something
+  unsent, every five minutes otherwise to notice squad invites. None signed out, or with no friends and
+  nothing to send.
+- **Avatar** (`avatar.ts`): made on install. Signing in takes the account's, or sends this one if it
+  has none.
+- **Accounts** (`account.ts`, `oauth.ts`): an emailed code, Google, X or Bluesky. The website hands a
+  finished sign-in over by message; without that, opening the popup on its last page finishes it. A
+  friend link accepted while signed out is kept, and signing up adds the friend.
+- **Friends and following** (`social.ts`): fetched when a page that shows them opens.
 
-`permissions.request` only works synchronously inside a click, so call `goNext`, `likeHere`,
-`openPanel` and `startSignIn` first thing in the handler, with no `await` before them.
+`permissions.request` only works synchronously inside a click, so call `startSignIn` and
+`startOAuth` first thing in the handler, with no `await` before them.
 
 ## Checks
 
@@ -203,5 +209,5 @@ bunx tsc -p packages/extension-api/tsconfig.json
 bunx tsc --noEmit -p apps/extension/tsconfig.json
 ```
 
-This repo keeps no unit tests and no UI or copy tests. Behavior is covered by the backend API
-tests in `apps/worker/test` and the API-level specs in `e2e/`.
+This repo keeps no unit tests and no UI or copy tests. The server is covered by `apps/worker/test`, and what
+each store build asks for by `e2e/`.

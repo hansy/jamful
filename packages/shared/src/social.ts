@@ -1,8 +1,7 @@
 /**
  * Social v2 API contract (see docs/SOCIAL_V2_SPEC.md).
  *
- * Shared by the worker (`/v2/*` routes), the extension API client, and the
- * website invite page. Keep changes additive and mention them in your report.
+ * Shared by the worker (`/v2/*` routes), the extension API client, and the website.
  */
 
 /** A user as shown to other users. Never contains email or internal flags. */
@@ -10,12 +9,11 @@ export type UserPreview = {
   id: string;
   /** Display form of the unique username, e.g. `hansy` or `swift-otter-482`. */
   username: string;
-  avatar_url: string | null;
+  /** Packed avatar (`unpackAvatar` in @jamful/avatar), or null until they have sent one. */
+  avatar: string | null;
   /** Linked X handle (without @), shown as a verified mark. */
   x_username: string | null;
 };
-
-export type FriendRequestPolicy = "anyone" | "invite_only";
 
 /** The signed-in user's own account. */
 export type Me = {
@@ -23,7 +21,8 @@ export type Me = {
   username: string;
   /** True until the user claims a custom username. */
   username_is_generated: boolean;
-  avatar_url: string | null;
+  /** As in `UserPreview`. */
+  avatar: string | null;
   verified: {
     email: boolean;
     google: boolean;
@@ -31,13 +30,8 @@ export type Me = {
     bluesky: string | null;
     x_username: string | null;
   };
-  /** True once email, Google, X or Bluesky is connected; required to claim a custom username. */
-  can_customize_username: boolean;
   /** Epoch ms when the next rename is allowed, or null if allowed now. */
   username_change_available_at: number | null;
-  settings: {
-    friend_requests: FriendRequestPolicy;
-  };
 };
 
 export type SessionResponse = {
@@ -52,47 +46,42 @@ export type UsernameCheckResponse = {
   reason?: UsernameUnavailableReason;
 };
 
-export type FriendRequest = {
-  user: UserPreview;
-  created_at: number;
-};
-
-export type FriendsResponse = {
-  friends: UserPreview[];
-  incoming: FriendRequest[];
-  outgoing: FriendRequest[];
-};
-
-export type SendFriendRequestResponse = {
-  /** `accepted` when the other person had already sent a request (crossed requests). */
-  status: "sent" | "accepted";
-};
+export type FriendsResponse = { friends: UserPreview[] };
 
 export type BlocksResponse = {
   blocked: UserPreview[];
 };
 
-export type InviteResponse = {
-  code: string;
-  /** Full shareable URL, `${siteUrl}/add/${code}`. */
-  url: string;
-  expires_at: number;
-};
+/* ---- Friend codes ---- */
 
-/** Public preview of an invite, for the website landing page. */
-export type InvitePreviewResponse = {
-  inviter: Pick<UserPreview, "username" | "avatar_url">;
-};
+/** No 0, 1, I, L or O, which look alike. */
+export const FRIEND_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const FRIEND_CODE_LENGTH = 6;
+export const MAX_FRIEND_CODES_PER_HOUR = 30;
+const FRIEND_CODE_PATTERN = new RegExp(`^[${FRIEND_CODE_ALPHABET}]{${FRIEND_CODE_LENGTH}}$`);
 
-export type AcceptInviteResponse = {
-  status: "accepted";
-  friend: UserPreview;
-};
+/** The code in what someone typed or pasted: in any case, with spaces or dashes, or a whole link. */
+export function readFriendCode(typed: string): string | null {
+  const code = (typed.trim().split(/[?#]/)[0]!.split("/").filter(Boolean).at(-1) ?? "").replace(/[\s-]/g, "").toUpperCase();
+  return FRIEND_CODE_PATTERN.test(code) ? code : null;
+}
+
+/** `GET /v2/friend-code`: your own. It never changes. The link is `${siteUrl}/add/${code}`. */
+export type FriendCodeResponse = { code: string };
+
+/** `GET /v2/friend-code/:code`: whose it is. Public, for the website. */
+export type FriendCodeOwnerResponse = { owner: UserPreview };
+
+/** `POST /v2/friends`: makes both friends at once. */
+export type AddFriendRequest = { code: string };
+/** `added` is false when they were friends already. */
+export type AddFriendResponse = { friend: UserPreview; added: boolean };
 
 export type FeedGame = {
   url: string;
   name: string;
-  icon_url: string | null;
+  /** As in `GameFacts`. */
+  cover: string | null;
 };
 
 export type FeedEntryV2 = {
@@ -105,8 +94,6 @@ export type FeedEntryV2 = {
 
 export type FeedResponse = {
   entries: FeedEntryV2[];
-  /** Incoming friend requests awaiting the user, for the toolbar indicator. */
-  pending_requests: number;
 };
 
 /** Error body returned by every `/v2` route on failure. */
@@ -121,16 +108,13 @@ export type ApiErrorCode =
   | "not_found"
   | "rate_limited"
   | "misconfigured"
-  | "verification_required"
   | "username_invalid"
   | "username_reserved"
   | "username_taken"
   | "username_change_too_soon"
   | "user_not_found"
-  | "already_friends"
   | "cannot_add_self"
-  | "too_many_pending_requests"
-  | "invite_not_found"
+  | "friend_code_not_found"
   | "email_invalid"
   | "email_in_use"
   | "code_invalid"
@@ -145,6 +129,10 @@ export type ApiErrorCode =
   | "library_full"
   | "cannot_follow_self"
   | "too_many_follows"
+  | "squad_full"
+  | "not_in_squad"
+  /** Only friends can be invited to a squad. */
+  | "not_friends"
   /** Unexpected server failure (HTTP 500). Added by the worker agent. */
   | "internal_error";
 
@@ -157,28 +145,52 @@ export const CUSTOM_USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 export const GENERATED_USERNAME_PATTERN = /^[a-z]+-[a-z]+-\d{3,4}$/;
 export const USERNAME_RENAME_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 export const USERNAME_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
-export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const MAX_PENDING_OUTGOING_REQUESTS = 50;
-export const MAX_FRIEND_REQUESTS_PER_HOUR = 20;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 export const EMAIL_CODE_MAX_ATTEMPTS = 5;
 
-/** Messages the website sends to the extension via `externally_connectable`. */
+/** `PUT /v2/me/avatar`, with a string from `packAvatar`. Returns `Me`. */
+export type SetAvatarRequest = { avatar: string };
+export const AVATAR_MAX_LENGTH = 4_000;
+
+/* ---- Website to extension (`externally_connectable`) ---- */
+
+/** Only the website's own origin is answered. */
 export type ExternalMessage =
   | { type: "jamful:ping" }
-  | { type: "jamful:accept-invite"; code: string };
+  /** Signed out, the code is kept and used after signing up. */
+  | { type: "jamful:add-friend"; code: string }
+  /** From `OAUTH_DONE_PATH`, with what is in its address. */
+  | { type: "jamful:signed-in"; flow: string; code: string }
+  | { type: "jamful:relation"; username: string }
+  | { type: "jamful:follow"; username: string; follow: boolean }
+  /** Opens a game in a new tab, so Jamful knows which game that tab is on. */
+  | { type: "jamful:play"; url: string; title: string }
+  /** Opens your saved games. */
+  | { type: "jamful:open-games" }
+  /** Opens the popup on the sign-up screen, or a tab with it where a browser won't open the popup. */
+  | { type: "jamful:sign-up" };
 
 export type ExternalPingResponse = { ok: true; version: string };
+export type ExternalError = { ok: false; error: string };
+export type ExternalAddFriendResponse = { ok: true; friend: UserPreview } | ExternalError;
 
-export type ExternalAcceptInviteResponse =
-  | { ok: true; friend: UserPreview }
-  | { ok: false; error: string };
+/** What you are to the person whose profile is open. */
+export type Relation = {
+  /** False: nothing below means anything, and actions answer `no_account`. */
+  signed_up: boolean;
+  self: boolean;
+  friend: boolean;
+  following: boolean;
+  /** Friends only. */
+  playing: FeedGame | null;
+};
 
-/* ---- Additions by the worker agent (additive only) ---------------------- */
+/** Answer to `relation` and `follow`: how things are now. */
+export type ExternalRelationResponse = { ok: true; relation: Relation } | ExternalError;
+export type ExternalOkResponse = { ok: true } | ExternalError;
 
 /**
- * Body of `/v2` routes that return no data: accept/decline/cancel a request,
- * unfriend, block, unblock, presence heartbeat/stop, email start, account delete.
+ * Body of `/v2` routes that return no data: unfriend, block, unblock, presence heartbeat/stop, email start, account delete.
  */
 export type OkResponse = { ok: true };
 
@@ -207,37 +219,24 @@ export type XTokenRequest = {
 /** `GET /v2/dev/outbox?email=` (local dev only, 404 elsewhere). */
 export type DevOutboxResponse = { code: string };
 
-/* ---- Curated games (GET /v2/games) ---- */
+/* ---- Jamful's own games ---- */
 
-/** A game on the Curated tab. */
-export type CuratedGame = {
-  id: string;
-  name: string;
-  url: string;
-  /** Up to three genres from `CuratedGamesResponse.genres`. */
+/** What Jamful knows of a game, if it knows it. */
+export type GameFacts = {
   genres: string[];
-  multiplayer: boolean;
   /** Cover file name under the site's `/covers/`, or null. */
   cover: string | null;
 };
 
-/**
- * One page of curated games. Public: no account needed, and the extension sends
- * no session with it. Query: `genre`, `players` (`solo` | `multi`), `q` (name or
- * host contains), `cursor` (from `next_cursor`), `limit` (1 to `CURATED_MAX_PAGE_SIZE`).
- */
-export type CuratedGamesResponse = {
-  games: CuratedGame[];
-  /** Pass back as `cursor` for the next page; null on the last page. */
-  next_cursor: string | null;
-  /** Games matching the filters, across all pages. */
-  total: number;
-  /** Every genre that can be filtered by, most games first. */
-  genres: string[];
-};
+export type RandomGame = GameFacts & { url: string; title: string };
 
-export const CURATED_PAGE_SIZE = 30;
-export const CURATED_MAX_PAGE_SIZE = 60;
+/**
+ * `GET /v2/random`: up to `RANDOM_BATCH` games that Jamful approved, for Random game to go through.
+ * Fewer means that is all there are. Public: no account needed, and none is sent.
+ */
+export type RandomGamesResponse = { games: RandomGame[] };
+
+export const RANDOM_BATCH = 50;
 
 /* ---- Anonymous usage reports (POST /v2/usage) ---- */
 
@@ -265,8 +264,6 @@ export type UsageReportRequest = {
   first_this_month: boolean;
   /** How many games are liked, as a bucket. */
   library: UsageCountBucket;
-  /** How many of those have play tracking allowed (site permission granted), as a bucket. */
-  tracked: UsageCountBucket;
   browser: UsageBrowser;
   /** Extension version from the manifest, e.g. `1.4.0`. */
   version: string;
@@ -277,8 +274,7 @@ export type UsageReportRequest = {
 export type UsageReportGame = {
   /**
    * Normalized page URL of the liked game (origin + path, no query or hash).
-   * The server maps it to a registry game when it matches one. Private and
-   * local addresses are never sent, and the server drops them if they are.
+   * Private and local addresses are never sent, and the server drops them if they are.
    */
   url: string;
   /** Present when the game was played that day. */
@@ -391,7 +387,7 @@ export type SavedGame = {
 };
 
 /** `GET /v2/saved`, newest first. Only ever the caller's own. */
-export type SavedGamesResponse = { games: (SavedGame & { curated: boolean })[] };
+export type SavedGamesResponse = { games: (SavedGame & GameFacts & { curated_at: number | null })[] };
 
 /** `POST /v2/saved`. Adds or updates up to `SAVED_MAX_BATCH`. Returns `OkResponse`. */
 export type SaveGamesRequest = { games: SavedGame[] };
@@ -405,17 +401,10 @@ export const SAVED_MAX_GAMES = 2000;
 /* ---- Curated by players: the saved games someone chose to show everyone ---- */
 
 /** `PUT /v2/saved/curated`. The game has to be saved already. Returns `OkResponse`. */
-export type SetCuratedRequest = { url: string; curated: boolean };
+/** `curated_at`: when it was curated before, to put one back where it was. Never later than now. */
+export type SetCuratedRequest = { url: string; curated: boolean; curated_at?: number };
 
-export type SharedGame = {
-  url: string;
-  title: string;
-  /** From Jamful's own game list, when the game is on it. */
-  genres: string[];
-  /** Cover file name under the site's `/covers/`, or null. */
-  cover: string | null;
-  curated_at: number;
-};
+export type SharedGame = GameFacts & { url: string; title: string; curated_at: number };
 
 /** `GET /v2/people/:username`: a public profile, newest first. No account needed. */
 export type ProfileResponse = { user: UserPreview; followers: number; games: SharedGame[] };
@@ -430,11 +419,8 @@ export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })
 
 /* ---- Following ---- */
 
-/** `GET /v2/following`: people you follow, and people who follow you. */
-export type FollowsResponse = {
-  following: UserPreview[];
-  followers: UserPreview[];
-};
+/** `GET /v2/following`: people you follow, by username. Who follows you is never listed. */
+export type FollowsResponse = { following: UserPreview[] };
 
 /** `POST /v2/following`. Returns the person followed. */
 export type FollowRequest = { username: string };

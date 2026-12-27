@@ -7,6 +7,5 @@ export * from "./play";
 export * from "./username";
 export * from "./feed";
 export * from "./usage";
-
-export * from "./next";
+export * from "./random";
 export * from "./meta";

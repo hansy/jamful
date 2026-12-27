@@ -20,11 +20,13 @@
     "@tanstack/react-router-ssr-query": "1.166.12",
     "@tanstack/react-start": "1.167.50",
     "@tanstack/router-plugin": "1.167.28",
-    "lucide-react": "^1.12.0",
     "portless": "^0.10.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "tailwindcss": "^4.1.18"
+    "tailwindcss": "^4.1.18",
+    "@jamful/avatar": "workspace:*",
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",

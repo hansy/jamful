@@ -1,7 +1,6 @@
 import {
   MAX_FOLLOWS_PER_HOUR,
-  MAX_FRIEND_REQUESTS_PER_HOUR,
-  MAX_REPORTS_PER_HOUR,
+  MAX_FRIEND_CODES_PER_HOUR,
   MAX_USAGE_REPORTS_PER_HOUR,
 } from "@jamful/shared";
 import { ApiError, clientIp, devFlag, optionalVar } from "./http";
@@ -13,19 +12,19 @@ export type RateLimitRule = { limit: number; windowMs: number };
 
 /** Fixed-window limits, counted in the D1 `rate_limits` table. */
 export const RATE_LIMITS = {
-  anonymousPerIp: { limit: 30, windowMs: HOUR },
   usernameCheckPerUser: { limit: 120, windowMs: HOUR },
   usernameChangePerUser: { limit: 10, windowMs: HOUR },
-  friendRequestsPerUser: { limit: MAX_FRIEND_REQUESTS_PER_HOUR, windowMs: HOUR },
+  /** Keeps anyone from guessing codes. */
+  friendCodesPerUser: { limit: MAX_FRIEND_CODES_PER_HOUR, windowMs: HOUR },
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
   emailSendPerIp: { limit: 20, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
-  invitePreviewPerIp: { limit: 300, windowMs: HOUR },
+  friendCodePreviewPerIp: { limit: 300, windowMs: HOUR },
   oauthPerIp: { limit: 60, windowMs: HOUR },
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
-  reportsPerUser: { limit: MAX_REPORTS_PER_HOUR, windowMs: HOUR },
+  avatarPerUser: { limit: 120, windowMs: HOUR },
   usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
 
@@ -90,10 +89,10 @@ export async function enforceRateLimit(
  * a brake on abuse: without the binding, requests are served.
  */
 export async function limitIp(env: Env, request: Request): Promise<void> {
-  if (!env.ROOM_LIMIT || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
+  if (!env.IP_LIMIT || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
   let allowed = true;
   try {
-    allowed = (await env.ROOM_LIMIT.limit({ key: clientIp(request) })).success;
+    allowed = (await env.IP_LIMIT.limit({ key: clientIp(request) })).success;
   } catch (error) {
     logWorkerError("rate limiter unavailable", error);
   }

@@ -81,54 +81,6 @@ export function presenceUrl(raw: string | null | undefined): string | null {
 }
 
 /**
- * Host permission match pattern for a page, e.g. `https://example.com/*`.
- * The port is deliberately omitted (Firefox does not accept ports in match
- * patterns, and Chrome patterns without a port match all ports).
- */
-export function hostPermissionPattern(raw: string): string | null {
-  const n = normalizeGameUrl(raw);
-  if (!n) return null;
-  const host = n.hostname.includes(":") && !n.hostname.startsWith("[") ? `[${n.hostname}]` : n.hostname;
-  return `${n.protocol}//${host}/*`;
-}
-
-type ParsedPattern = { scheme: string; host: string; path: string };
-
-function parseMatchPattern(pattern: string): ParsedPattern | null {
-  if (pattern === "<all_urls>") return { scheme: "*", host: "*", path: "/*" };
-  const m = /^(\*|https?|wss?|file|ftp):\/\/([^/]*)(\/.*)$/.exec(pattern);
-  if (!m) return null;
-  return { scheme: m[1]!, host: m[2]!.replace(/:\d+$|:\*$/, "").toLowerCase(), path: m[3]! };
-}
-
-function hostMatches(patternHost: string, host: string): boolean {
-  if (patternHost === "*") return true;
-  if (patternHost.startsWith("*.")) {
-    const suffix = patternHost.slice(2);
-    return host === suffix || host.endsWith(`.${suffix}`);
-  }
-  return patternHost === host;
-}
-
-/**
- * True when `url`'s host permission pattern is covered by one of the declared
- * manifest patterns (e.g. `https://*\/*`). Used to know whether tracking can be
- * requested for a page at all (plain `http://` sites cannot in production builds).
- */
-export function isUrlCoveredByPatterns(raw: string, declared: readonly string[]): boolean {
-  const n = normalizeGameUrl(raw);
-  if (!n) return false;
-  const scheme = n.protocol.slice(0, -1);
-  return declared.some((p) => {
-    const parsed = parseMatchPattern(p);
-    if (!parsed) return false;
-    const schemeOk =
-      parsed.scheme === scheme || (parsed.scheme === "*" && (scheme === "http" || scheme === "https"));
-    return schemeOk && hostMatches(parsed.host, n.hostname) && parsed.path === "/*";
-  });
-}
-
-/**
  * True when `pageUrl` falls under `likeUrl`: same origin, and the page path
  * equals the like's path or is below it (segment-boundary safe).
  */
@@ -142,43 +94,15 @@ export function urlIsUnder(pageUrl: string, likeUrl: string): boolean {
 }
 
 /**
- * Find the entry whose URL best matches `pageUrl`: same origin and the page
- * path equal to or under the entry path. The longest path wins.
+ * The entry whose address best matches the page: the same, or above it. The
+ * longest wins. Entries must already be normalized: there can be thousands, so
+ * nothing is parsed per entry.
  */
-export function matchByLongestPath<T>(
-  pageUrl: string,
-  entries: readonly T[],
-  getUrl: (entry: T) => string,
-): T | null {
-  const page = normalizeGameUrl(pageUrl);
-  if (!page) return null;
+export function matchByLongestPath<T extends { url: string }>(page: NormalizedGameUrl, entries: readonly T[]): T | null {
   let best: T | null = null;
-  let bestLen = -1;
   for (const entry of entries) {
-    const n = normalizeGameUrl(getUrl(entry));
-    if (!n || n.origin !== page.origin) continue;
-    const ok = n.path === "" || page.path === n.path || page.path.startsWith(`${n.path}/`);
-    if (!ok) continue;
-    if (n.path.length > bestLen) {
-      bestLen = n.path.length;
-      best = entry;
-    }
+    if (best && entry.url.length <= best.url.length) continue;
+    if (page.url === entry.url || page.url.startsWith(`${entry.url}/`)) best = entry;
   }
   return best;
-}
-
-/** Registry rows store URLs that may lack a scheme; this makes them comparable. */
-export function normalizeRegistryUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  return normalizeGameUrl(withScheme)?.url ?? null;
-}
-
-/** Longest-prefix registry match (same rule as likes). */
-export function matchRegistryGame<G extends { url: string }>(
-  pageUrl: string,
-  games: readonly G[],
-): G | null {
-  return matchByLongestPath(pageUrl, games, (g) => normalizeRegistryUrl(g.url) ?? "");
 }

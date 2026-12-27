@@ -1,30 +1,20 @@
-/** The toolbar button (background only). */
+/** The number on the toolbar button (background only). */
 import { browser } from "wxt/browser";
+import type { SquadState } from "@jamful/shared";
 
-const SIZES = [16, 24, 32] as const;
-const paths = (prefix: string) => Object.fromEntries(SIZES.map((s) => [String(s), `/icon/${prefix}${s}.png`]));
-
-let shown: string | null = null;
-
-/** The button gets a dot, and says which game, while others can see you there. */
-export async function showLive(title: string | null): Promise<void> {
-  const key = title ?? "";
-  if (shown === key) return;
-  shown = key;
-  try {
-    await browser.action.setIcon({ path: paths(title ? "live-" : "") });
-    await browser.action.setTitle({ title: title ? `On ${title}` : browser.runtime.getManifest().name });
-  } catch {
-    shown = null;
-  }
+/** An invite to a squad; else, in one with someone, how many are ready. */
+function badgeText({ squad, invite }: SquadState): string {
+  if (invite) return "1";
+  if (!squad || squad.members.length < 2) return "";
+  const ready = squad.members.filter((m) => m.ready).length;
+  return ready > 0 ? String(ready) : "";
 }
 
-/** Friend requests waiting for an answer, on the browser's own badge. */
-export async function showRequests(count: number): Promise<void> {
+export async function showBadge(state: SquadState): Promise<void> {
   try {
-    await browser.action.setBadgeBackgroundColor({ color: "#000000" });
+    await browser.action.setBadgeBackgroundColor({ color: "#0c0c0e" });
     await browser.action.setBadgeTextColor?.({ color: "#ffffff" });
-    await browser.action.setBadgeText({ text: count > 0 ? (count > 9 ? "9+" : String(count)) : "" });
+    await browser.action.setBadgeText({ text: badgeText(state) });
   } catch {
     /* only decoration */
   }

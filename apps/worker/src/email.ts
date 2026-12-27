@@ -2,9 +2,7 @@ import { EMAIL_CODE_MAX_ATTEMPTS, EMAIL_CODE_TTL_MS } from "@jamful/shared";
 import { ApiError, devFlag, optionalVar, requireVar } from "./http";
 import { logWorkerError } from "./public-errors";
 
-export type EmailCodePurpose = "verify" | "recover";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 /** Trim + lowercase. Throws `email_invalid` for anything that is not an address. */
 export function normalizeEmail(input: unknown): string {
@@ -36,13 +34,11 @@ export async function hashEmail(env: Env, normalizedEmail: string): Promise<stri
   return hmacHex(requireVar(env, "EMAIL_HASH_KEY"), normalizedEmail);
 }
 
-async function hashCode(
-  env: Env,
-  purpose: EmailCodePurpose,
-  emailHash: string,
-  code: string,
-): Promise<string> {
-  return hmacHex(requireVar(env, "EMAIL_HASH_KEY"), `code:${purpose}:${emailHash}:${code}`);
+// Codes are for signing in. `recover` is what the table and earlier hashes call that.
+const PURPOSE = "recover";
+
+async function hashCode(env: Env, emailHash: string, code: string): Promise<string> {
+  return hmacHex(requireVar(env, "EMAIL_HASH_KEY"), `code:${PURPOSE}:${emailHash}:${code}`);
 }
 
 function generateCode(): string {
@@ -61,14 +57,11 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/**
- * Creates a fresh single-use code (replacing earlier ones for the same
- * purpose, email and user) and delivers it.
- */
+/** Creates a fresh single-use code (replacing earlier ones for the same email) and delivers it. */
 export async function issueEmailCode(
   env: Env,
   request: Request,
-  input: { purpose: EmailCodePurpose; email: string; emailHash: string; userId: string | null },
+  input: { email: string; emailHash: string },
 ): Promise<void> {
   const outbox = devFlag(env, request, "EMAIL_DEV_OUTBOX");
   if (!outbox && !env.EMAIL) {
@@ -76,50 +69,43 @@ export async function issueEmailCode(
   }
   const code = generateCode();
   const now = Date.now();
-  const codeHash = await hashCode(env, input.purpose, input.emailHash, code);
+  const codeHash = await hashCode(env, input.emailHash, code);
   const db = env.JAMFUL_D1;
   const statements = [
-    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email_hash = ? AND user_id IS ?`)
-      .bind(input.purpose, input.emailHash, input.userId),
+    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email_hash = ?`).bind(PURPOSE, input.emailHash),
     db.prepare(`DELETE FROM email_codes WHERE expires_at < ?`).bind(now - EMAIL_CODE_TTL_MS),
     db.prepare(
       `INSERT INTO email_codes (id, purpose, email_hash, user_id, code_hash, attempts, created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(crypto.randomUUID(), input.purpose, input.emailHash, input.userId, codeHash, now, now + EMAIL_CODE_TTL_MS),
+      VALUES (?, ?, ?, NULL, ?, 0, ?, ?)`,
+    ).bind(crypto.randomUUID(), PURPOSE, input.emailHash, codeHash, now, now + EMAIL_CODE_TTL_MS),
   ];
   if (outbox) {
     statements.push(
       db.prepare(
         `INSERT INTO dev_email_outbox (email_hash, purpose, code, created_at) VALUES (?, ?, ?, ?)
         ON CONFLICT(email_hash) DO UPDATE SET purpose = excluded.purpose, code = excluded.code, created_at = excluded.created_at`,
-      ).bind(input.emailHash, input.purpose, code, now),
+      ).bind(input.emailHash, PURPOSE, code, now),
     );
   }
   await db.batch(statements);
   if (outbox) return;
-  await sendCodeEmail(env, input.email, input.purpose, code);
+  await sendCodeEmail(env, input.email, code);
 }
 
-async function sendCodeEmail(
-  env: Env,
-  to: string,
-  purpose: EmailCodePurpose,
-  code: string,
-): Promise<void> {
+async function sendCodeEmail(env: Env, to: string, code: string): Promise<void> {
   const fromAddress = optionalVar(env, "EMAIL_FROM_ADDRESS") ?? "no-reply@jamful.social";
   const minutes = Math.round(EMAIL_CODE_TTL_MS / 60000);
-  const action = purpose === "verify" ? "verify your email" : "sign in to Jamful";
   const subject = `${code} is your Jamful code`;
   const text = [
     `Your Jamful code is ${code}.`,
     "",
-    `Enter it in the Jamful extension to ${action}. It expires in ${minutes} minutes.`,
+    `Enter it in the Jamful extension to sign in to Jamful. It expires in ${minutes} minutes.`,
     "",
     "If you didn't ask for this, you can ignore this email.",
   ].join("\n");
   const html = `<p>Your Jamful code is</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:monospace">${code}</p>
-<p>Enter it in the Jamful extension to ${action}. It expires in ${minutes} minutes.</p>
+<p>Enter it in the Jamful extension to sign in to Jamful. It expires in ${minutes} minutes.</p>
 <p style="color:#666">If you didn't ask for this, you can ignore this email.</p>`;
   try {
     await env.EMAIL.send({
@@ -131,34 +117,27 @@ async function sendCodeEmail(
     });
   } catch (error) {
     logWorkerError("email send failed", error, {
-      purpose,
       code: (error as { code?: string } | null)?.code ?? null,
     });
     throw new ApiError("misconfigured", "Jamful couldn't send the email right now. Try again later.");
   }
 }
 
-/**
- * Checks a code and consumes it. `recover` codes (sign-in) belong to no user.
- * Throws `code_invalid` / `code_expired` otherwise.
- */
-export async function consumeEmailCode(
-  env: Env,
-  input: { purpose: EmailCodePurpose; emailHash: string; userId?: string; code: unknown },
-): Promise<void> {
+/** Checks a code and consumes it. Throws `code_invalid` / `code_expired` otherwise. */
+export async function consumeEmailCode(env: Env, input: { emailHash: string; code: unknown }): Promise<void> {
   const code = typeof input.code === "string" ? input.code.trim() : "";
   const db = env.JAMFUL_D1;
   const row = await db
     .prepare(
       `SELECT id, code_hash, expires_at FROM email_codes
-      WHERE purpose = ? AND email_hash = ? ${input.userId ? "AND user_id = ?" : ""}
+      WHERE purpose = ? AND email_hash = ?
       ORDER BY created_at DESC LIMIT 1`,
     )
-    .bind(...(input.userId ? [input.purpose, input.emailHash, input.userId] : [input.purpose, input.emailHash]))
+    .bind(PURPOSE, input.emailHash)
     .first<{ id: string; code_hash: string; expires_at: number }>();
   if (!row) throw new ApiError("code_invalid", "That code isn't right. Request a new one.");
+  // A code that no longer works stays until the next one is sent, so that every try says why.
   if (row.expires_at <= Date.now()) {
-    await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_expired", "That code expired. Request a new one.");
   }
   // Counted before the check and in one statement, so guesses sent together can't share an attempt.
@@ -167,13 +146,12 @@ export async function consumeEmailCode(
     .bind(row.id, EMAIL_CODE_MAX_ATTEMPTS)
     .run();
   if (!attempt.meta.changes) {
-    await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
     throw new ApiError("code_expired", "Too many attempts. Request a new code.");
   }
   if (!/^\d{6}$/.test(code)) {
     throw new ApiError("code_invalid", "That code isn't right.");
   }
-  const candidate = await hashCode(env, input.purpose, input.emailHash, code);
+  const candidate = await hashCode(env, input.emailHash, code);
   if (!timingSafeEqualHex(candidate, row.code_hash)) {
     throw new ApiError("code_invalid", "That code isn't right.");
   }

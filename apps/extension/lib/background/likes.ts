@@ -1,6 +1,7 @@
 /**
- * Likes writer (background only). All mutations go through `withLikes` so the
- * play tracker, permission reconciliation and UI edits never overwrite each other.
+ * Saved games on this browser ("likes" in code; background only). All changes go
+ * through `withLikes`, so the play tracker, the account's copy (saved.ts) and
+ * the UI never overwrite each other.
  */
 import { browser, type Browser } from "wxt/browser";
 import {
@@ -8,50 +9,89 @@ import {
   applyPlayCredit,
   cleanIconUrl,
   cleanTitle,
-  hostPermissionPattern,
   isLikeableUrl,
-  LikesImportError,
-  matchLike,
-  mergeImportedLikes,
   normalizeGameUrl,
-  normalizeRegistryUrl,
-  parseLikesExport,
-  pickMetaImage,
   titleFromUrl,
   type LikePatch,
   type LikeRecord,
   type PlayCredit,
 } from "@jamful/extension-core";
-import { findRegistryGame } from "../bundled-games";
+import type { GameFacts } from "@jamful/shared";
 import { blobToDataUrl, dataUrlToBlob, deleteCover, downscaleToJpeg, getCoverBlob, putCover } from "../covers";
-import type { ImportLikesResult, RemovedLike } from "../messages";
-import { canTrackUrl, hasHostPermission, removeHostPatterns } from "../permissions";
+import type { RemovedLike } from "../messages";
+import { isSendable } from "../sendable";
 import { STORAGE_KEYS } from "../storage-keys";
-import { coerceStoredLikes, likesList, type StoredLikes } from "../state";
+import { coerceSavedSync, coerceStoredLikes, likesList, type PendingSave, type SavedSync } from "../state";
 import { BgError, createQueue, getStored, setStored } from "./storage";
 import { gameInTab } from "./tabs";
 import { recordUsageLike, recordUsageUnlike } from "./usage";
 
 const likesQueue = createQueue();
 
-type LikeTabResult = { like: LikeRecord; created: boolean };
-
-async function readStoredLikes(): Promise<StoredLikes> {
-  return coerceStoredLikes(await getStored(STORAGE_KEYS.likes));
-}
+export type Items = Record<string, LikeRecord>;
 
 export async function readLikes(): Promise<LikeRecord[]> {
-  return likesList(await readStoredLikes());
+  return likesList(coerceStoredLikes(await getStored(STORAGE_KEYS.likes)));
 }
 
-/** Run a read-modify-write on the likes map, serialized. Return null from `fn` to skip the write. */
-function withLikes<T>(fn: (stored: StoredLikes) => Promise<{ next: StoredLikes | null; result: T }>): Promise<T> {
+/**
+ * Run a read-modify-write on the saved games and what the account has yet to
+ * hear, serialized. Both are written at once, so stopping halfway loses
+ * neither. What `fn` leaves out of its answer is not written.
+ */
+export function withLikes<T>(
+  fn: (items: Items, sync: SavedSync) => Promise<{ items?: Items; sync?: SavedSync; result: T }>,
+): Promise<T> {
   return likesQueue(async () => {
-    const stored = await readStoredLikes();
-    const { next, result } = await fn(stored);
-    if (next) await setStored({ [STORAGE_KEYS.likes]: next });
-    return result;
+    const stored = await browser.storage.local.get([STORAGE_KEYS.likes, STORAGE_KEYS.savedSync]);
+    const next = await fn(
+      coerceStoredLikes(stored[STORAGE_KEYS.likes]).items,
+      coerceSavedSync(stored[STORAGE_KEYS.savedSync]),
+    );
+    const values: Record<string, unknown> = {};
+    if (next.items) values[STORAGE_KEYS.likes] = { version: 1, items: next.items };
+    if (next.sync) values[STORAGE_KEYS.savedSync] = next.sync;
+    if (Object.keys(values).length > 0) await setStored(values);
+    return next.result;
   });
+}
+
+/** Note that the account has to hear about this game. Signed out there is nobody to tell. */
+export function withPending(sync: SavedSync, url: string, op: PendingSave["op"], curated?: boolean): SavedSync {
+  const { [url]: _, ...others } = sync.outbox;
+  if (!sync.signedIn || !isSendable(url)) return { ...sync, outbox: others };
+  const pending: PendingSave = { op, id: crypto.randomUUID(), ...(curated === undefined ? {} : { curated }) };
+  return { ...sync, outbox: { ...others, [url]: pending } };
+}
+
+/** The same for a game just saved. Saved again before its removal got through, it may still have its star there. */
+function withPendingSave(sync: SavedSync, like: LikeRecord): SavedSync {
+  const before = sync.outbox[like.url];
+  const curated = like.curatedAt != null ? true : before?.op === "remove" ? false : before?.curated;
+  return withPending(sync, like.url, "save", curated);
+}
+
+/** A saved game with nothing known yet but its address, its name and what is in `fields`. */
+export function newLike(url: string, title: string, fields: Partial<LikeRecord> = {}): LikeRecord {
+  return {
+    id: crypto.randomUUID(),
+    url,
+    origin: new URL(url).origin,
+    title: cleanTitle(title, titleFromUrl(url)),
+    iconUrl: null,
+    coverId: null,
+    cover: null,
+    genres: [],
+    likedAt: Date.now(),
+    lastPlayedAt: null,
+    playCount: 0,
+    totalPlayMs: 0,
+    pinned: false,
+    tags: [],
+    curatedAt: null,
+    inAccount: false,
+    ...fields,
+  };
 }
 
 /** Needs `activeTab`, so it works only from the popup the user opened on the game. */
@@ -66,48 +106,7 @@ async function captureCover(tab: Browser.tabs.Tab, coverId: string): Promise<boo
   }
 }
 
-const PAGE_COVER_SUFFIX = "-page";
-const PAGE_FETCH_MS = 8000;
-
-/**
- * Swap a like's cover for the game's own share image (`og:image`, then
- * `twitter:image`). Only for origins Jamful has permission for. Two requests,
- * both without cookies and both to the game's side: its page, then the image.
- * Nothing goes to Jamful's servers. Any failure keeps the cover it had.
- */
-export async function pullCoverFromPage(id: string): Promise<boolean> {
-  try {
-    const like = (await readLikes()).find((l) => l.id === id);
-    if (!like || like.coverId?.endsWith(PAGE_COVER_SUFFIX) || findRegistryGame(like.url)?.cover) return false;
-    if (!(await hasHostPermission(like.url))) return false;
-
-    const page = await fetch(like.url, { credentials: "omit", signal: AbortSignal.timeout(PAGE_FETCH_MS) });
-    if (!page.ok || !(page.headers.get("content-type") ?? "").includes("html")) return false;
-    const src = pickMetaImage((await page.text()).slice(0, 300_000), page.url);
-    if (!src) return false;
-
-    const res = await fetch(src, { credentials: "omit", signal: AbortSignal.timeout(PAGE_FETCH_MS) });
-    if (!res.ok) return false;
-    const blob = await res.blob();
-    if (!blob.type.startsWith("image/") || blob.size > 8_000_000) return false;
-
-    const coverId = `${id}${PAGE_COVER_SUFFIX}`;
-    await putCover(coverId, await downscaleToJpeg(blob));
-    return await withLikes<boolean>(async (stored) => {
-      const record = stored.items[id];
-      if (!record) {
-        await deleteCover(coverId).catch(() => undefined);
-        return { next: null, result: false };
-      }
-      if (record.coverId && record.coverId !== coverId) await deleteCover(record.coverId).catch(() => undefined);
-      return { next: { ...stored, items: { ...stored.items, [id]: { ...record, coverId } } }, result: true };
-    });
-  } catch {
-    return false;
-  }
-}
-
-/** Like the game a tab is on, or its page when it is not a game Jamful knows. */
+/** Save the game a tab is on, or its page when it is not a game Jamful knows. */
 export async function likeTab(tabId: number): Promise<LikeRecord> {
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
   const game = await gameInTab(tab, await readLikes());
@@ -117,189 +116,94 @@ export async function likeTab(tabId: number): Promise<LikeRecord> {
 
   const id = crypto.randomUUID();
   // Capture before taking the lock so a slow capture does not block play tracking.
-  const hasCover = !game?.registry?.cover && tab.active && (await captureCover(tab, id));
-
-  const result = await withLikes<LikeTabResult>(async (stored) => {
-    const again = Object.values(stored.items).find((l) => l.url === page.url);
-    if (again) {
-      if (hasCover) await deleteCover(id).catch(() => undefined);
-      return { next: null, result: { like: again, created: false } };
-    }
-    const record: LikeRecord = {
-      id,
-      url: page.url,
-      origin: page.origin,
-      title: cleanTitle(game?.title ?? tab.title, titleFromUrl(page.url)),
-      iconUrl: cleanIconUrl(game?.registry?.icon_url) ?? cleanIconUrl(tab.favIconUrl),
-      coverId: hasCover ? id : null,
-      likedAt: Date.now(),
-      lastPlayedAt: null,
-      playCount: 0,
-      totalPlayMs: 0,
-      pinned: false,
-      tags: [],
-      registryGameId: game?.registry?.id ?? null,
-      trackingEnabled: await hasHostPermission(page.url),
-    };
-    return {
-      next: { ...stored, items: { ...stored.items, [id]: record } },
-      result: { like: record, created: true },
-    };
-  });
-  if (result.created) void recordUsageLike(result.like.url);
-  // Permission already there (another like on this origin): fetch the share image now.
-  if (result.created && result.like.trackingEnabled) void pullCoverFromPage(result.like.id);
-  return result.like;
+  const hasCover = !game?.facts?.cover && tab.active && (await captureCover(tab, id));
+  const like = newLike(page.url, game?.title ?? tab.title ?? "", { ...game?.facts, id, coverId: hasCover ? id : null });
+  like.iconUrl ??= cleanIconUrl(tab.favIconUrl);
+  const saved = await addLike(like);
+  if (hasCover && saved.id !== id) await deleteCover(id).catch(() => undefined);
+  return saved;
 }
 
-/** Remove a like and its cover; release the origin permission if no other like uses it. */
+/** Save a game you are not on. */
+export async function likeGame(url: string, title: string, facts: GameFacts): Promise<LikeRecord> {
+  const page = isLikeableUrl(url) ? normalizeGameUrl(url) : null;
+  if (!page) throw new BgError("not_likeable");
+  return addLike(newLike(page.url, title, facts));
+}
+
+/** Add it, or return the one already there for its address. */
+async function addLike(like: LikeRecord): Promise<LikeRecord> {
+  const { record, added } = await withLikes<{ record: LikeRecord; added: boolean }>(async (items, sync) => {
+    const existing = Object.values(items).find((l) => l.url === like.url);
+    if (existing) return { result: { record: existing, added: false } };
+    const record = { ...like, inAccount: false, curatedAt: sync.signedIn ? like.curatedAt : null };
+    return {
+      items: { ...items, [record.id]: record },
+      sync: withPendingSave(sync, record),
+      result: { record, added: true },
+    };
+  });
+  // After an undo this nets out the removal recorded the same day.
+  if (added) void recordUsageLike(record.url);
+  return record;
+}
+
+/** Remove a saved game and its cover. */
 export async function unlike(id: string): Promise<RemovedLike | null> {
-  const removed = await withLikes<RemovedLike | null>(async (stored) => {
-    const record = stored.items[id];
-    if (!record) return { next: null, result: null };
+  const removed = await withLikes<RemovedLike | null>(async (items, sync) => {
+    const { [id]: record, ...others } = items;
+    if (!record) return { result: null };
     let cover: string | null = null;
     if (record.coverId) {
       const blob = await getCoverBlob(record.coverId).catch(() => null);
       cover = blob ? await blobToDataUrl(blob) : null;
       await deleteCover(record.coverId).catch(() => undefined);
     }
-    const items = { ...stored.items };
-    delete items[id];
-    return { next: { ...stored, items }, result: { record, cover } };
+    return { items: others, sync: withPending(sync, record.url, "remove"), result: { record, cover } };
   });
-  if (removed) {
-    void recordUsageUnlike(removed.record.url);
-    await releaseUnusedPermission(removed.record.url);
-  }
+  if (removed) void recordUsageUnlike(removed.record.url);
   return removed;
 }
 
-async function releaseUnusedPermission(url: string): Promise<void> {
-  const pattern = hostPermissionPattern(url);
-  if (!pattern) return;
-  const stillUsed = (await readLikes()).some((l) => hostPermissionPattern(l.url) === pattern);
-  if (!stillUsed) await removeHostPatterns([pattern]);
-}
-
-/** Undo for `unlike`: put the record and cover back. Tracking is re-derived from the permission. */
+/** Undo for `unlike`: put the record, its cover and its star back. */
 export async function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
   const n = normalizeGameUrl(removed.record?.url);
-  if (!n) throw new BgError("invalid_request");
-  const { record, restored } = await withLikes<{ record: LikeRecord; restored: boolean }>(async (stored) => {
-    const existing = Object.values(stored.items).find((l) => l.url === n.url);
-    if (existing) return { next: null, result: { record: existing, restored: false } };
-    let coverId: string | null = null;
-    if (removed.cover) {
-      try {
-        coverId = removed.record.id;
-        await putCover(coverId, await dataUrlToBlob(removed.cover));
-      } catch {
-        coverId = null;
-      }
-    }
-    const record: LikeRecord = {
-      ...removed.record,
-      url: n.url,
-      origin: n.origin,
-      coverId,
-      trackingEnabled: await hasHostPermission(n.url),
-    };
-    return { next: { ...stored, items: { ...stored.items, [record.id]: record } }, result: { record, restored: true } };
-  });
-  // Nets out the unlike recorded the same day.
-  if (restored) void recordUsageLike(record.url);
-  return record;
+  if (!n || typeof removed.record.id !== "string") throw new BgError("invalid_request");
+  let coverId: string | null = null;
+  if (removed.cover) {
+    coverId = removed.record.id;
+    await dataUrlToBlob(removed.cover)
+      .then((blob) => putCover(removed.record.id, blob))
+      .catch(() => (coverId = null));
+  }
+  return addLike({ ...removed.record, url: n.url, origin: n.origin, coverId });
 }
 
 export async function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {
-  return withLikes(async (stored) => {
-    const record = stored.items[id];
+  return withLikes(async (items, sync) => {
+    const record = items[id];
     if (!record) throw new BgError("like_not_found");
     const next = applyLikePatch(record, patch ?? {});
-    return { next: { ...stored, items: { ...stored.items, [id]: next } }, result: next };
-  });
-}
-
-export async function importLikes(json: string): Promise<ImportLikesResult> {
-  let parsed;
-  try {
-    parsed = parseLikesExport(json);
-  } catch (e) {
-    throw new BgError("import_invalid", e instanceof LikesImportError ? e.message : undefined);
-  }
-  return withLikes(async (stored) => {
-    const merge = mergeImportedLikes(Object.values(stored.items), parsed.likes, () => crypto.randomUUID());
-    const items: Record<string, LikeRecord> = {};
-    for (const r of merge.records) items[r.id] = r;
-    const needing = new Set<string>();
-    for (const { record, cover } of merge.added) {
-      if (cover && record.coverId) {
-        try {
-          await putCover(record.coverId, await dataUrlToBlob(cover));
-        } catch {
-          items[record.id] = { ...record, coverId: null };
-        }
-      }
-      const granted = await hasHostPermission(record.url);
-      items[record.id] = { ...items[record.id]!, trackingEnabled: granted };
-      const pattern = hostPermissionPattern(record.url);
-      if (!granted && pattern && canTrackUrl(record.url)) needing.add(pattern);
-    }
     return {
-      next: { ...stored, items },
-      result: {
-        added: merge.added.length,
-        merged: merge.merged,
-        invalid: parsed.invalid,
-        originsNeedingPermission: [...needing],
-      },
+      items: { ...items, [id]: next },
+      // Of what can be edited, the account keeps only the title.
+      ...(next.title === record.title
+        ? {}
+        : { sync: withPending(sync, record.url, "save", sync.outbox[record.url]?.curated) }),
+      result: next,
     };
-  });
-}
-
-/** Re-derive `trackingEnabled` for every like from the granted host permissions. */
-export async function reconcilePermissions(): Promise<boolean> {
-  const granted: string[] = [];
-  const changed = await reconcileTracking(granted);
-  // Newly allowed origins: their games can now show their own share image.
-  for (const id of granted) void pullCoverFromPage(id);
-  return changed;
-}
-
-function reconcileTracking(newlyGranted: string[]): Promise<boolean> {
-  return withLikes(async (stored) => {
-    let changed = false;
-    const items = { ...stored.items };
-    const cache = new Map<string, boolean>();
-    for (const [id, record] of Object.entries(items)) {
-      const pattern = hostPermissionPattern(record.url) ?? record.url;
-      let granted = cache.get(pattern);
-      if (granted === undefined) {
-        granted = await hasHostPermission(record.url);
-        cache.set(pattern, granted);
-      }
-      if (granted !== record.trackingEnabled) {
-        items[id] = { ...record, trackingEnabled: granted };
-        changed = true;
-        if (granted) newlyGranted.push(id);
-      }
-    }
-    return { next: changed ? { ...stored, items } : null, result: changed };
   });
 }
 
 /** Apply play credits from the tracker. */
 export async function applyPlayCredits(credits: readonly PlayCredit[]): Promise<void> {
   if (credits.length === 0) return;
-  await withLikes(async (stored) => {
-    const items = { ...stored.items };
-    let changed = false;
+  await withLikes(async (items) => {
+    const changed: Items = {};
     for (const c of credits) {
-      const record = items[c.likeId];
-      if (!record) continue;
-      items[c.likeId] = applyPlayCredit(record, c);
-      changed = true;
+      const record = changed[c.likeId] ?? items[c.likeId];
+      if (record) changed[c.likeId] = applyPlayCredit(record, c);
     }
-    return { next: changed ? { ...stored, items } : null, result: undefined };
+    return { ...(Object.keys(changed).length > 0 ? { items: { ...items, ...changed } } : {}), result: undefined };
   });
 }

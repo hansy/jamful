@@ -26,8 +26,6 @@ const relevantPathPrefixes = [
   "packages/extension-api/",
   "packages/extension-core/",
   "packages/shared/",
-  "data/games.json",
-  "data/registry.v1.json",
 ];
 
 function git(args: string[]): string {
@@ -91,7 +89,6 @@ function bumpVersion(version: string, kind: BumpKind): string {
 }
 
 async function main(): Promise<void> {
-  execFileSync("bun", ["run", "registry"], { cwd: root, stdio: "inherit" });
 
   const changed = changedFiles();
   const args = process.argv.slice(2);

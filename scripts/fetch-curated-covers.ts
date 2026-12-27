@@ -6,8 +6,8 @@
  *   1. the game page's own share image (og:image, then twitter:image)
  *   2. the screenshot submitted with the game (Google Drive or a direct link)
  *
- * data/covers.json records which file belongs to which game URL;
- * scripts/build-registry.ts copies that into the bundled registry.
+ * data/covers.json records which file belongs to which game URL. The server keeps the file
+ * name with the game (`games.cover`).
  *
  * Run: bun scripts/fetch-curated-covers.ts          (only games without a cover yet)
  *      bun scripts/fetch-curated-covers.ts --force  (every game again)

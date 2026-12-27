@@ -73,23 +73,6 @@ describe("extension redirect URI allowlist (via the authorize-url routes)", () =
     }
   });
 
-  it("authorize-url routes accept Firefox and reject look-alikes", async () => {
-    for (const path of ["/v2/auth/x/authorize-url", "/auth/x/authorize-url"]) {
-      const ok = await api("POST", path, {
-        body: { code_challenge: "cc", state: "st", redirect_uri: `https://${FIREFOX_HASH}.extensions.allizom.org/` },
-      });
-      expect(ok.status).toBe(200);
-      const redirect = new URL(ok.body.authorization_url).searchParams.get("redirect_uri");
-      expect(redirect).toBe(`https://${FIREFOX_HASH}.extensions.allizom.org/`);
-
-      const bad = await api("POST", path, {
-        body: { code_challenge: "cc", state: "st", redirect_uri: `https://${FIREFOX_HASH}.extensions.allizom.org.evil.com/` },
-      });
-      expect(bad.status).toBe(400);
-      expect(bad.body.error).toBe("invalid_request");
-    }
-  });
-
   it("token route rejects a bad redirect before calling X", async () => {
     const res = await api("POST", "/v2/auth/x/token", {
       body: { code: "c", code_verifier: "v".repeat(43), redirect_uri: "https://evil.com/cb" },

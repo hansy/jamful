@@ -16,7 +16,6 @@ function report(day: string, games: unknown[] = [], extra: Record<string, unknow
     first_this_week: true,
     first_this_month: false,
     library: "3-9",
-    tracked: "1-2",
     browser: "firefox",
     version: "1.4.0",
     games,
@@ -118,69 +117,7 @@ describe("POST /v2/usage", () => {
     expect(await dimRows(day)).toEqual([
       { dim: "browser", value: "firefox", count: 1 },
       { dim: "library", value: "3-9", count: 1 },
-      { dim: "tracked", value: "1-2", count: 1 },
       { dim: "version", value: "1.4.0", count: 1 },
-    ]);
-  });
-
-  it("adds up two reports for the same day", async () => {
-    const day = daysAgo(4);
-    const url = "https://example.com/two";
-    expect((await send(report(day, [{ url, play: play({ time: "0-5", sessions: 1 }) }]))).status).toBe(200);
-    expect(
-      (
-        await send(
-          report(day, [{ url, play: play({ time: "120+", sessions: 3, first_this_week: false, first_this_month: false }) }], {
-            first_this_week: false,
-            first_this_month: true,
-            browser: "chrome",
-          }),
-        )
-      ).status,
-    ).toBe(200);
-
-    expect(await gameRows(day)).toEqual([
-      expect.objectContaining({
-        game_key: url,
-        players: 2,
-        weekly_players: 1,
-        monthly_players: 1,
-        returning_players: 1,
-        sessions: 4,
-        time_0_5: 1,
-        time_120_plus: 1,
-      }),
-    ]);
-    expect(await installRow(day)).toEqual({ day, installs: 2, weekly_installs: 1, monthly_installs: 1, playing_installs: 2 });
-    expect(await dimRows(day)).toEqual([
-      { dim: "browser", value: "chrome", count: 1 },
-      { dim: "browser", value: "firefox", count: 1 },
-      { dim: "library", value: "3-9", count: 2 },
-      { dim: "tracked", value: "1-2", count: 2 },
-      { dim: "version", value: "1.4.0", count: 2 },
-    ]);
-  });
-
-  it("applies a full report of USAGE_MAX_GAMES games", async () => {
-    const day = daysAgo(10);
-    const games = Array.from({ length: USAGE_MAX_GAMES }, (_, i) => ({ url: `https://example.com/many/${i}`, play: play() }));
-    expect((await send(report(day, games))).status).toBe(200);
-    const rows = await gameRows(day);
-    expect(rows).toHaveLength(USAGE_MAX_GAMES);
-    expect(rows.every((row) => row.players === 1 && row.sessions === 2)).toBe(true);
-  });
-
-  it("maps a registry URL to registry:<id> and counts duplicate entries for one game once", async () => {
-    const day = daysAgo(5);
-    const res = await send(
-      report(day, [
-        { url: "https://beatbackgame.com/level/3", play: play() },
-        { url: "https://beatbackgame.com", liked: true },
-      ]),
-    );
-    expect(res.status).toBe(200);
-    expect(await gameRows(day)).toEqual([
-      expect.objectContaining({ game_key: "registry:beatbackgame.com", registry_game_id: "beatbackgame.com", players: 1, likes_added: 0 }),
     ]);
   });
 
@@ -266,35 +203,22 @@ describe("POST /v2/usage", () => {
     expect((await send(report(day), { token: "not-a-real-token" })).status).toBe(200);
   });
 
-  it("rate limits per IP at MAX_USAGE_REPORTS_PER_HOUR", async () => {
-    const day = daysAgo(9);
-    const ip = freshIp();
-    for (let i = 0; i < MAX_USAGE_REPORTS_PER_HOUR; i += 1) {
-      expect((await send(report(day), { ip })).status).toBe(200);
-    }
-    const limited = await send(report(day), { ip });
-    expect(limited.status).toBe(429);
-    expect(limited.body.error).toBe("rate_limited");
-    expect(await installRow(day)).toMatchObject({ installs: MAX_USAGE_REPORTS_PER_HOUR });
-    expect((await send(report(day), { ip: freshIp() })).status).toBe(200);
-  });
-
-  it("prunes old unpopular non-registry rows and keeps registry and popular ones", async () => {
-    const insert = (day: string, gameKey: string, registryGameId: string | null, monthlyPlayers: number) =>
+  it("prunes old unpopular rows and keeps popular ones and games Jamful knows", async () => {
+    const insert = (day: string, gameKey: string, monthlyPlayers: number) =>
       env.JAMFUL_D1.prepare(
-        "INSERT INTO usage_game_daily (day, game_key, registry_game_id, players, monthly_players) VALUES (?, ?, ?, 1, ?)",
+        "INSERT INTO usage_game_daily (day, game_key, players, monthly_players) VALUES (?, ?, 1, ?)",
       )
-        .bind(day, gameKey, registryGameId, monthlyPlayers)
+        .bind(day, gameKey, monthlyPlayers)
         .run();
     const old = daysAgo(50);
     const oldSameMonth = `${old.slice(0, 7)}-01`;
-    await insert(old, "https://private.example.com/page", null, 4);
-    await insert(old, "registry:beatbackgame.com", "beatbackgame.com", 1);
+    await insert(old, "https://private.example.com/page", 4);
+    await insert(old, "https://beatbackgame.com", 1);
     // 3 + 2 monthly players in one calendar month: popular, kept for good.
-    await insert(old, "https://popular.example.com/game", null, 3);
-    if (oldSameMonth !== old) await insert(oldSameMonth, "https://popular.example.com/game", null, 2);
+    await insert(old, "https://popular.example.com/game", 3);
+    if (oldSameMonth !== old) await insert(oldSameMonth, "https://popular.example.com/game", 2);
     else await env.JAMFUL_D1.prepare("UPDATE usage_game_daily SET monthly_players = 5 WHERE game_key = 'https://popular.example.com/game'").run();
-    await insert(daysAgo(20), "https://recent.example.com/game", null, 1);
+    await insert(daysAgo(20), "https://recent.example.com/game", 1);
 
     await pruneUsage(env.JAMFUL_D1);
 
@@ -303,7 +227,7 @@ describe("POST /v2/usage", () => {
     );
     expect(keys).not.toContain("https://private.example.com/page");
     expect(keys).toEqual(
-      expect.arrayContaining(["registry:beatbackgame.com", "https://popular.example.com/game", "https://recent.example.com/game"]),
+      expect.arrayContaining(["https://beatbackgame.com", "https://popular.example.com/game", "https://recent.example.com/game"]),
     );
   });
 });

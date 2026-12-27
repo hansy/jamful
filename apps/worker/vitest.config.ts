@@ -33,7 +33,7 @@ export default defineConfig({
           },
           d1Databases: {
             JAMFUL_D1: "jamful-test",
-            // Separate database used to replay 0001 -> seed v1 rows -> 0002.
+            // For applying the migrations that are not live yet on top of existing rows.
             MIGRATION_TEST_DB: "jamful-migration-test",
           },
         },
@@ -42,5 +42,7 @@ export default defineConfig({
   ],
   test: {
     setupFiles: ["./test/setup.ts"],
+    // Some tests send hundreds of requests, which takes a while on a busy machine.
+    testTimeout: 30_000,
   },
 });

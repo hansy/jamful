@@ -1,10 +1,8 @@
-/** Message routing for extension pages and for the website (background only). */
+/** Messages from the extension's own pages (background only). */
 import { browser, type Browser } from "wxt/browser";
 import { JamfulApiError } from "@jamful/extension-api";
-import type { ExternalAcceptInviteResponse, ExternalMessage, ExternalPingResponse } from "@jamful/shared";
-import { isLikeableUrl, normalizeGameUrl, presenceUrl } from "@jamful/extension-core";
-import { EXTERNAL_ORIGINS } from "../build-flags";
-import { hasDataConsent } from "../permissions";
+import { cleanCover, cleanGenres, cleanIconUrl, isLikeableUrl, normalizeGameUrl } from "@jamful/extension-core";
+import { SITE_ORIGIN } from "../build-flags";
 import {
   isBackgroundMessage,
   type BackgroundMessage,
@@ -21,20 +19,23 @@ import {
   claimUsername,
   confirmSignIn,
   deleteAccount,
-  keepInvite,
+  disconnectBluesky,
   refreshMe,
-  setFriendPolicy,
   signOut,
   startSignIn,
 } from "./account";
 import { apiClient } from "./api";
-import { goNext, openGame } from "./go";
-import { importLikes, likeTab, readLikes, reconcilePermissions, restoreLike, unlike, updateLike } from "./likes";
-import { LOOKING_FRESH_MS, refreshSocial } from "./social";
-import { BgError, getMuted, getToken, isInvisible, setStored } from "./storage";
-import { gameInTab } from "./tabs";
+import { setAvatar } from "./avatar";
+import { goRandom, openGame } from "./go";
+import { likeGame, likeTab, readLikes, restoreLike, unlike, updateLike } from "./likes";
+import { claimOAuthFromTab, startOAuth } from "./oauth";
+import { curate, flushSaved, GAMES_PAGE_FRESH_MS, getDiscover, refreshSaved } from "./saved";
+import { changing, findPerson, getFriendCode, LOOKING_FRESH_MS, refreshSocial } from "./social";
+import { declineSquad, inviteToSquad, joinSquad, leaveSquad, setReady, syncSquad } from "./squad";
+import { BgError, setStored } from "./storage";
+import { gameInTab, noteTabSeen } from "./tabs";
 import { setUsageSharing } from "./usage";
-import { evaluate, getVisit } from "./visit";
+import { evaluate, scheduleEvaluate } from "./visit";
 
 type Handlers = {
   [K in BackgroundMessageType]: (
@@ -47,154 +48,103 @@ function requireString(v: unknown, max = 200): string {
   return v;
 }
 
-/** After a friendship change. */
-async function afterFriendsChange(): Promise<void> {
-  await refreshSocial(0);
-}
-
-/** The id used in a room while there is no visit to share one with, such as when hidden. */
-let looking: { url: string; sid: string } | null = null;
-
-function lookingSid(url: string): string {
-  if (looking?.url !== url) looking = { url, sid: crypto.randomUUID() };
-  return looking.sid;
-}
-
-async function here(tabId: number): Promise<Here> {
-  const tab = await browser.tabs.get(tabId).catch(() => undefined);
-  const game = await gameInTab(tab, await readLikes());
-  const url = tab?.url;
-  const page = game ?? (url && isLikeableUrl(url) ? { url: normalizeGameUrl(url)!.url, title: tab?.title ?? "" } : null);
-  let room: Here["room"] = null;
-  if (game && (await hasDataConsent("browsingActivity"))) {
-    // The popup and the background are one visit, so a person is counted once.
-    await evaluate();
-    const visit = await getVisit();
-    const same = visit?.url === game.url;
-    room = { url: game.url, sid: same ? visit.sid : lookingSid(game.url), hidden: await isInvisible() };
-  }
-  return {
-    tabId,
-    game: game && { url: game.url, title: game.title },
-    page: page && { url: page.url, title: page.title },
-    likeId: game?.like?.id ?? null,
-    room,
-  };
-}
-
 function requireTabId(v: unknown): number {
   if (typeof v !== "number" || !Number.isInteger(v)) throw new BgError("invalid_request");
   return v;
 }
 
+function requireBoolean(v: unknown): boolean {
+  if (typeof v !== "boolean") throw new BgError("invalid_request");
+  return v;
+}
+
+const tabIdOrNull = (v: unknown) => (v == null ? null : requireTabId(v));
+
+async function done(work: Promise<unknown>): Promise<null> {
+  await work;
+  return null;
+}
+
+/** After saving, removing or curating: it may be the game being played, and the account wants to know. */
+async function savedChanged<T>(change: Promise<T>): Promise<T> {
+  const result = await change;
+  void evaluate();
+  void flushSaved().catch(() => undefined);
+  return result;
+}
+
+async function here(tabId: number): Promise<Here> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  if (tab) await noteTabSeen(tab);
+  scheduleEvaluate();
+  const game = await gameInTab(tab, await readLikes());
+  const iconUrl = game?.like?.iconUrl ?? cleanIconUrl(tab?.favIconUrl);
+  const url = tab?.url;
+  const page = game ?? (url && isLikeableUrl(url) && new URL(url).origin !== SITE_ORIGIN ? { url: normalizeGameUrl(url)!.url, title: tab?.title ?? "" } : null);
+  return {
+    tabId,
+    page: page && { url: page.url, title: page.title, iconUrl, cover: game?.facts?.cover ?? null },
+    isGame: game != null,
+    likeId: game?.like?.id ?? null,
+  };
+}
+
 const handlers: Handlers = {
   "jamful:here": async (m) => here(requireTabId(m.tabId)),
-  "jamful:next": async (m) => goNext(m.tabId == null ? null : requireTabId(m.tabId), m.fromPopup === true),
-  "jamful:open": async (m) => openGame(requireString(m.url, 2048), m.fromPopup === true),
+  "jamful:random": async (m) => goRandom(tabIdOrNull(m.tabId), m.fromPopup === true),
+  "jamful:open": async (m) =>
+    done(openGame(requireString(m.url, 2048), m.title === undefined ? undefined : String(m.title), m.fromPopup === true)),
 
-  "jamful:like": async (m) => {
-    const like = await likeTab(requireTabId(m.tabId));
-    void evaluate();
-    return like;
-  },
-  "jamful:unlike": async (m) => {
-    const removed = await unlike(requireString(m.id));
-    void evaluate();
-    return removed;
-  },
-  "jamful:restore-like": async (m) => {
-    const record = await restoreLike(m.removed);
-    void evaluate();
-    return record;
-  },
-  "jamful:update-like": async (m) => {
-    const record = await updateLike(requireString(m.id), m.patch);
-    void evaluate();
-    return record;
-  },
-  "jamful:import-likes": async (m) => importLikes(requireString(m.json, 64 * 1024 * 1024)),
-  "jamful:reconcile-permissions": async () => {
-    await reconcilePermissions();
-    await evaluate();
-    return null;
-  },
+  "jamful:like": async (m) => savedChanged(likeTab(requireTabId(m.tabId))),
+  "jamful:like-game": async (m) => savedChanged(likeGame(requireString(m.url, 2048), String(m.title ?? ""), { genres: cleanGenres(m.genres), cover: cleanCover(m.cover) })),
+  "jamful:unlike": async (m) => savedChanged(unlike(requireString(m.id))),
+  "jamful:restore-like": async (m) => savedChanged(restoreLike(m.removed)),
+  "jamful:update-like": async (m) => savedChanged(updateLike(requireString(m.id), m.patch)),
+  "jamful:curate": async (m) =>
+    savedChanged(curate(requireString(m.id), requireBoolean(m.curated), typeof m.since === "number" ? m.since : undefined)),
+  "jamful:refresh-saved": async () => done(refreshSaved(GAMES_PAGE_FRESH_MS)),
+  "jamful:get-discover": async () => getDiscover(),
 
   "jamful:refresh-me": async () => refreshMe(),
   "jamful:sign-in": async (m) => startSignIn(m.email),
   "jamful:sign-in-code": async (m) => confirmSignIn(m.code),
-  "jamful:sign-in-cancel": async () => {
-    await cancelSignIn();
-    return null;
-  },
-  "jamful:sign-out": async () => {
-    await signOut();
-    return null;
-  },
-  "jamful:delete-account": async () => {
-    await deleteAccount();
-    return null;
-  },
-  "jamful:set-friend-policy": async (m) => setFriendPolicy(m.policy),
+  "jamful:sign-in-cancel": async () => done(cancelSignIn()),
+  "jamful:oauth-start": async (m) =>
+    done(startOAuth(m.provider, m.handle === undefined ? undefined : requireString(m.handle, 300))),
+  "jamful:oauth-claim": async (m) => claimOAuthFromTab(requireTabId(m.tabId)),
+  "jamful:disconnect-bluesky": async () => disconnectBluesky(),
+  "jamful:sign-out": async () => done(signOut()),
+  "jamful:delete-account": async () => done(deleteAccount()),
   "jamful:check-username": async (m) => checkUsername(m.name),
   "jamful:claim-username": async (m) => claimUsername(m.username),
+  "jamful:set-avatar": async (m) => done(setAvatar(requireString(m.avatar, 100_000), m.keepOnly === true)),
 
   "jamful:set-invisible": async (m) => {
-    await setStored({ [STORAGE_KEYS.presenceInvisible]: m.invisible === true });
+    await setStored({ [STORAGE_KEYS.presenceInvisible]: requireBoolean(m.invisible) });
     await evaluate();
     return null;
   },
-  "jamful:set-usage-sharing": async (m) => {
-    if (typeof m.enabled !== "boolean") throw new BgError("invalid_request");
-    await setUsageSharing(m.enabled);
-    return null;
-  },
+  "jamful:set-usage-sharing": async (m) => done(setUsageSharing(requireBoolean(m.enabled))),
 
-  "jamful:mute": async (m) => {
-    const person = { id: requireString(m.person?.id), username: requireString(m.person?.username) };
-    const others = (await getMuted()).filter((p) => p.id !== person.id);
-    await setStored({ [STORAGE_KEYS.muted]: [...others, person] });
-    return null;
-  },
-  "jamful:unmute": async (m) => {
-    await setStored({ [STORAGE_KEYS.muted]: (await getMuted()).filter((p) => p.id !== m.id) });
-    return null;
-  },
-  "jamful:report": async (m) => {
-    const text = typeof m.text === "string" ? m.text.slice(0, 1000) : undefined;
-    await apiClient().report({ user_id: requireString(m.userId), url: requireString(m.url, 2048), text });
-    return null;
-  },
   "jamful:refresh-social": async ({ looking }) => {
-    await refreshSocial(looking ? LOOKING_FRESH_MS : undefined);
-    return null;
+    void refreshSaved().catch(() => undefined);
+    return done(refreshSocial(looking ? LOOKING_FRESH_MS : undefined));
   },
-  "jamful:send-friend-request": async (m) => {
-    const res = await apiClient().sendFriendRequest(requireString(m.username, 64));
-    await afterFriendsChange();
-    return res;
-  },
-  "jamful:accept-friend-request": async (m) => {
-    await apiClient().acceptFriendRequest(requireString(m.userId));
-    await afterFriendsChange();
-    return null;
-  },
-  "jamful:decline-friend-request": async (m) => {
-    await apiClient().declineFriendRequest(requireString(m.userId));
-    await afterFriendsChange();
-    return null;
-  },
-  "jamful:cancel-friend-request": async (m) => {
-    await apiClient().cancelFriendRequest(requireString(m.userId));
-    await afterFriendsChange();
-    return null;
-  },
-  "jamful:remove-friend": async (m) => {
-    await apiClient().removeFriend(requireString(m.userId));
-    await afterFriendsChange();
-    return null;
-  },
-  "jamful:get-invite": async () => apiClient().getMyInvite(),
-  "jamful:reset-invite": async () => apiClient().resetInvite(),
+  "jamful:find-person": async (m) => findPerson(requireString(m.username, 64)),
+  "jamful:follow": async (m) => changing(apiClient().follow(requireString(m.username, 64))),
+  "jamful:unfollow": async (m) => done(changing(apiClient().unfollow(requireString(m.userId)))),
+  "jamful:add-friend": async (m) => changing(apiClient().addFriend(requireString(m.code, 256))),
+  "jamful:remove-friend": async (m) => done(changing(apiClient().removeFriend(requireString(m.userId)))),
+  "jamful:get-friend-code": async () => getFriendCode(),
+
+  "jamful:squad-sync": async (m) => syncSquad(m.fromPopup === true),
+  "jamful:squad-invite": async (m) => inviteToSquad(requireString(m.userId), tabIdOrNull(m.tabId)),
+  "jamful:squad-join": async (m) =>
+    joinSquad(requireString(m.squadId), { tabId: tabIdOrNull(m.tabId), fromPopup: m.fromPopup === true }),
+  "jamful:squad-decline": async (m) => declineSquad(requireString(m.squadId)),
+  "jamful:squad-leave": async () => leaveSquad(),
+  "jamful:squad-ready": async (m) =>
+    setReady(requireBoolean(m.ready), { tabId: tabIdOrNull(m.tabId), fromPopup: m.fromPopup === true }),
 };
 
 function errorReply(error: unknown): BackgroundReply<never> {
@@ -228,53 +178,4 @@ export function onInternalMessage(
   if (sender.id !== browser.runtime.id || !isBackgroundMessage(message)) return undefined;
   void dispatch(message).then(sendResponse);
   return true;
-}
-
-// ---- Website messages (externally_connectable) ----------------------------------
-
-const INVITE_CODE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-
-function isAllowedExternalSender(sender: Browser.runtime.MessageSender): boolean {
-  const origin = sender.origin ?? (sender.url ? new URL(sender.url).origin : null);
-  return !!origin && EXTERNAL_ORIGINS.includes(origin);
-}
-
-async function acceptInviteFromWebsite(code: string): Promise<ExternalAcceptInviteResponse> {
-  try {
-    if (!(await getToken())) {
-      await keepInvite(code);
-      return { ok: false, error: "no_account" };
-    }
-    const res = await apiClient().acceptInvite(code);
-    void afterFriendsChange();
-    return { ok: true, friend: res.friend };
-  } catch (error) {
-    // Error codes only (no spaces): the website maps them to copy.
-    const code = error instanceof BgError ? error.code : errorCodeOf(error);
-    return { ok: false, error: code };
-  }
-}
-
-/** `runtime.onMessageExternal` listener: `jamful:ping` and `jamful:accept-invite` from the website. */
-export function onExternalMessage(
-  message: unknown,
-  sender: Browser.runtime.MessageSender,
-  sendResponse: (reply: ExternalPingResponse | ExternalAcceptInviteResponse) => void,
-): boolean | undefined {
-  if (!isAllowedExternalSender(sender)) return undefined;
-  const msg = message as ExternalMessage | null;
-  if (!msg || typeof msg !== "object") return undefined;
-  if (msg.type === "jamful:ping") {
-    sendResponse({ ok: true, version: browser.runtime.getManifest().version });
-    return undefined;
-  }
-  if (msg.type === "jamful:accept-invite") {
-    if (typeof msg.code !== "string" || !INVITE_CODE_PATTERN.test(msg.code)) {
-      sendResponse({ ok: false, error: "invite_not_found" });
-      return undefined;
-    }
-    void acceptInviteFromWebsite(msg.code).then(sendResponse);
-    return true;
-  }
-  return undefined;
 }

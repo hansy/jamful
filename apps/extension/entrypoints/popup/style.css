@@ -1,5 +1,4 @@
 @import "../../assets/tailwind.css";
-@import "../../assets/jam.css";
 
 /* Toolbar popup: asks for 380 x 572, and fills what it gets, which is less in a short window. */
 body {
@@ -13,20 +12,26 @@ body {
   inset: 0;
 }
 
-/* Opened as a normal tab (automation): the same surface, centred. */
+.scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+html.by-pointer :focus-visible {
+  outline: none;
+}
+
+/* Opened as a normal tab: the same thing, centred. */
 html.as-tab body {
   width: auto;
   height: 100vh;
-  display: flex;
-  justify-content: center;
 }
 html.as-tab #root {
-  position: static;
-  flex: none;
+  inset: 0;
+  margin: auto;
   width: 380px;
-  height: 572px;
-  box-shadow: 0 0 0 2px var(--color-ink);
-}
-html.as-tab {
-  --sheet-width: 380px;
+  height: min(572px, 100%);
+  /* What is fixed inside, the short messages, stays inside. */
+  transform: translate(0);
+  box-shadow: 0 0 0 1px var(--color-line);
 }

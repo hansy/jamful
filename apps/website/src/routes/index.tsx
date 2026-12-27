@@ -1,22 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PRODUCT_METADATA } from "@jamful/shared";
 
-import { AddButton } from "#/components/add-button";
-import { Demo } from "#/components/demo/demo";
-import { Page } from "#/components/page";
+import { Page, StoreButton } from "#/components/layout";
+import { useListing } from "#/lib/device";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+  head: () => ({ links: [{ rel: "canonical", href: PRODUCT_METADATA.siteUrl }] }),
+  component: Home,
+});
 
 function Home() {
+  const listing = useListing();
   return (
-    <Page footerNote="Sample people and chat">
-      <div className="mx-auto w-[min(1160px,100%-40px)]">
-        <div className="flex flex-wrap items-center justify-between gap-x-[30px] gap-y-[18px] pt-[10px] pb-[30px]">
-          <h1 className="text-[clamp(34px,5vw,60px)] leading-[1.04] font-bold tracking-[-.03em] text-balance">
-            Hop into tiny web games
+    <Page footer>
+      <div className="flex flex-1 flex-col items-center justify-center gap-10 py-4 lg:flex-row lg:gap-24">
+        <div className="flex max-w-[480px] flex-col items-center gap-8 text-center lg:items-start lg:text-left">
+          <h1 className="font-display text-[clamp(32px,4.4vw,48px)] leading-[1.12] font-bold text-balance">
+            Play web games with friends
           </h1>
-          <AddButton />
+          <div className="min-h-11 max-sm:empty:hidden">
+            <StoreButton listing={listing} />
+          </div>
         </div>
-        <Demo />
+        <img
+          src="/popup.webp"
+          width={380}
+          height={572}
+          alt="Jamful open on a game: friends who are playing, and Random game"
+          className="h-auto w-full max-w-[380px] rounded-[14px] border border-line shadow-pop"
+        />
       </div>
     </Page>
   );

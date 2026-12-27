@@ -41,28 +41,13 @@ describe("X sign-in and linking", () => {
     expect(first.status).toBe(200);
     expect(first.body.user.username_is_generated).toBe(true);
     expect(first.body.user.verified.x_username).toBe("XOne_Handle");
-    expect(first.body.user.can_customize_username).toBe(true);
-    expect(first.body.user.avatar_url).toBe("https://pbs.twimg.com/a.jpg");
+    // Provider pictures are not collected.
+    expect(first.body.user.avatar).toBeNull();
     expect(tokenRequests).toHaveLength(1);
 
     const again = await xToken();
     expect(again.body.user.id).toBe(first.body.user.id);
 
-    // Recovery: an anonymous caller signing in with a linked X gets the linked account.
-    const anon = await newUser();
-    const recovered = await xToken(anon.token);
-    expect(recovered.body.user.id).toBe(first.body.user.id);
-  });
-
-  it("links X to the signed-in caller", async () => {
-    xProfile = { ...xProfile, id: `x-${crypto.randomUUID()}`, username: "linker" };
-    const user = await newUser();
-    const res = await xToken(user.token);
-    expect(res.status).toBe(200);
-    expect(res.body.user.id).toBe(user.id);
-    expect(res.body.user.verified.x_username).toBe("linker");
-    const me = await api<Me>("GET", "/v2/me", { token: user.token });
-    expect(me.body.can_customize_username).toBe(true);
   });
 
   it("never stores X tokens", async () => {
@@ -76,17 +61,6 @@ describe("X sign-in and linking", () => {
       expect(dump).not.toContain("x-access");
       expect(dump).not.toContain("should-be-ignored");
     }
-  });
-
-  it("v1 /auth/x/token keeps the old response shape", async () => {
-    xProfile = { ...xProfile, id: `x-${crypto.randomUUID()}`, username: "legacy_user" };
-    const res = await api("POST", "/auth/x/token", { body: { code: "c", code_verifier: "v".repeat(43), redirect_uri: REDIRECT } });
-    expect(res.status).toBe(200);
-    expect(res.body.token_type).toBe("Bearer");
-    expect(res.body.x_username).toBe("legacy_user");
-    expect(res.body.user.x_user_id).toBe(xProfile.id);
-    expect(res.body.graph_sync.status).toBe("never");
-    expect((await api("GET", "/v2/me", { token: res.body.access_token })).status).toBe(200);
   });
 
   it("maps X failures to x_auth_failed", async () => {

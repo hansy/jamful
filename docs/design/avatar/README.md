@@ -2,7 +2,7 @@
 
 [Open the procedural editor](chunky.html) in a WebGL 2 browser. Run `bun docs/design/avatar/build-chunky.mjs` from the repository root to rebuild this standalone copy from the extension source. Its saved configuration stays separate from the installed extension.
 
-The character engine lives in `packages/avatar`. The editor and popup use the same seeded configuration. Wardrobe previews share one compact renderer. Run `bun test packages/avatar` for the engine checks.
+The character engine lives in `packages/avatar`. The editor and popup use the same seeded configuration. Wardrobe previews share one compact renderer.
 
 ## Wardrobe and fitting
 
@@ -10,7 +10,7 @@ The character engine lives in `packages/avatar`. The editor and popup use the sa
 
 Each style in Body, Face, Outfit and Gear that supports item choices declares two rows of three alternatives. The catalog joins the four choice tables in `packages/avatar/src/details.ts`. Use `variant` in builders and `choiceKey` when storing a selection. Preserve the slot and item indices so saved outfits continue to work. The old numeric item sliders do not map to these new designs. The base style, colors, proportions and local save remain available.
 
-The tests compare mesh transforms and samples across the nine combinations at both levels of detail. They also check bounds during animated turns. Bounds help catch detached items but cannot detect every surface intersection. Check new styles in the rotating preview, especially dense neckwear, large brows under a brim, and gear in both hands.
+Check new styles in the rotating preview, especially dense neckwear, large brows under a brim, and gear in both hands.
 
 ## Body proportions
 
@@ -24,7 +24,7 @@ The percentages refer to the neutral character. A hand scales around its grip. F
 
 The engine fits hair and beards before binding springs. During animation, it measures mesh bounds relative to the torso after secondary motion. New named torso attachments participate in handheld clearance automatically. Beard bounds follow groups of triangles so a curved lock does not occupy the empty space below it. The solver adjusts facial hair, foot placement, and hand assemblies, then reconnects the limbs. Intended contact at mounts, garment seams and hair roots is allowed.
 
-The lab checks handheld clearance, grip contact, beard and boot separation, and headwear contact. It does not independently test all pairs of clothing surfaces. The tests in `packages/avatar/collision.test.ts` additionally check the pilot’s earcup links and fringe. Use `bun docs/design/avatar/build-chunky.mjs` to rebuild the studio and lab together.
+The lab checks handheld clearance, grip contact, beard and boot separation, and headwear contact. It does not independently test all pairs of clothing surfaces. Use `bun docs/design/avatar/build-chunky.mjs` to rebuild the studio and lab together.
 
 ## Secondary motion
 
@@ -34,7 +34,7 @@ Use `flex` in `packages/avatar/src/physics.ts` on a group that includes the movi
 
 The studio uses a second spring for delayed tip movement. The compact renderer updates at most about 30 times per second with one spring stage. Static item cards skip the simulation. Each active rig owns its deformed geometry and restores shared meshes on disposal. Reduced motion restores the original vertices and joint transforms.
 
-Run `bun test packages/avatar` after changing attachments. The physics tests exercise both grips through 28 frames for all nine designs of each handheld. The bounds checks cannot detect every visual overlap. Inspect intermediate frames on turns and landings, especially with a scarf, beard, and layered back equipment.
+After changing attachments, run the fit lab, whose bounds checks cannot detect every visual overlap, and inspect intermediate frames on turns and landings, especially with a scarf, beard, and layered back equipment.
 
 ## Earlier design study
 

@@ -284,7 +284,6 @@ export function removeUsageDay(log: UsageLog, day: string): UsageLog {
 
 export type UsageReportContext = {
   library: UsageCountBucket;
-  tracked: UsageCountBucket;
   browser: UsageBrowser;
   version: string;
 };
@@ -320,7 +319,6 @@ export function buildUsageReport(day: string, entry: UsageDay, ctx: UsageReportC
     first_this_week: entry.firstThisWeek,
     first_this_month: entry.firstThisMonth,
     library: ctx.library,
-    tracked: ctx.tracked,
     browser: ctx.browser,
     version: ctx.version,
     games,

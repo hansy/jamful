@@ -1,7 +1,11 @@
 import type { FeedEntryV2, FeedResponse, UserPreview } from "@jamful/shared";
+import { cleanCover } from "./likes";
+
+/** One collator for whole lists: `localeCompare` with options would make one per comparison. */
+const byName = new Intl.Collator(undefined, { sensitivity: "base" });
 
 export function emptyFeed(): FeedResponse {
-  return { entries: [], pending_requests: 0 };
+  return { entries: [] };
 }
 
 /** Defensive parse of a cached or fetched FeedResponse. Drops malformed entries. */
@@ -30,31 +34,25 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
       friend: {
         id: friend.id,
         username: friend.username,
-        avatar_url: typeof friend.avatar_url === "string" && friend.avatar_url ? friend.avatar_url : null,
+        avatar: typeof friend.avatar === "string" && friend.avatar ? friend.avatar : null,
         x_username: typeof friend.x_username === "string" && friend.x_username ? friend.x_username : null,
       },
       game: {
         url: game.url,
         name: game.name,
-        icon_url: typeof game.icon_url === "string" && game.icon_url ? game.icon_url : null,
+        cover: cleanCover(game.cover),
       },
       join_url: typeof x.join_url === "string" && x.join_url ? x.join_url : null,
       session_id: x.session_id,
       started_at: typeof x.started_at === "number" && Number.isFinite(x.started_at) ? x.started_at : 0,
     });
   }
-  const pending =
-    typeof v.pending_requests === "number" && Number.isFinite(v.pending_requests) && v.pending_requests > 0
-      ? Math.floor(v.pending_requests)
-      : 0;
-  return { entries: sortFeedEntries(entries), pending_requests: pending };
+  return { entries: sortFeedEntries(entries) };
 }
 
 /** Stable order for the popup: by username, case-insensitive. */
 export function sortFeedEntries(entries: readonly FeedEntryV2[]): FeedEntryV2[] {
-  return [...entries].sort((a, b) =>
-    a.friend.username.localeCompare(b.friend.username, undefined, { sensitivity: "base" }),
-  );
+  return [...entries].sort((a, b) => byName.compare(a.friend.username, b.friend.username));
 }
 
 /** URL the Play button opens: `join_url` when present, otherwise the game URL. */
@@ -94,10 +92,8 @@ export function mergeFriendsWithFeed(
   for (const [id, e] of byFriend) {
     if (!seen.has(id)) rows.push({ friend: e.friend, playing: e });
   }
-  const name = (r: FriendWithPresence) => r.friend.username;
   return rows.sort(
     (a, b) =>
-      Number(b.playing != null) - Number(a.playing != null) ||
-      name(a).localeCompare(name(b), undefined, { sensitivity: "base" }),
+      Number(b.playing != null) - Number(a.playing != null) || byName.compare(a.friend.username, b.friend.username),
   );
 }

@@ -1,28 +1,43 @@
 import { browser } from "wxt/browser";
 import { refreshMeIfStale } from "../lib/background/account";
-import { reconcilePermissions } from "../lib/background/likes";
-import { onExternalMessage, onInternalMessage } from "../lib/background/router";
-import { getFriendsCache, getMuted } from "../lib/background/storage";
+import { ensureAvatar } from "../lib/background/avatar";
+import { CHORES_ALARM, doChores, planChores, sendUnsent } from "../lib/background/chores";
+import { onExternalMessage } from "../lib/background/external";
+import { onInternalMessage } from "../lib/background/router";
+import { getSquad } from "../lib/background/storage";
 import { forgetOpenedTab, noteTabUpdate } from "../lib/background/tabs";
 import { ensureUsageAlarm, sendPendingUsage, USAGE_ALARM } from "../lib/background/usage";
 import { evaluate, scheduleEvaluate, TICK_ALARM } from "../lib/background/visit";
 import { STORAGE_KEYS } from "../lib/storage-keys";
-import { showRequests } from "../lib/toolbar-icon";
+import { showBadge } from "../lib/toolbar-icon";
+
+/** What decides how often chores are due (lib/background/chores.ts). */
+const CHORES_DEPEND_ON = [
+  STORAGE_KEYS.accessToken,
+  STORAGE_KEYS.squad,
+  STORAGE_KEYS.friendsCache,
+  STORAGE_KEYS.visit,
+  STORAGE_KEYS.savedSync,
+  STORAGE_KEYS.avatar,
+];
 
 /**
- * Background: the single writer of extension storage.
- * - Which game a tab is on: lib/background/tabs.ts
- * - Being on it (play time, telling the server): lib/background/visit.ts
- * - Next, and opening games: lib/background/go.ts
- * - Likes and site permissions: lib/background/likes.ts
- * - Account: lib/background/account.ts; friends: lib/background/social.ts
- * - Messages from pages and the website: lib/background/router.ts
- * - Anonymous daily usage reports: lib/background/usage.ts
+ * Background: the single writer of extension storage. In lib/background/:
+ * - tabs.ts: which game a tab is on; visit.ts: being on it (play time, telling friends)
+ * - go.ts: Random game, and opening games
+ * - likes.ts: saved games on this browser; saved.ts: the account's copy of them
+ * - account.ts, oauth.ts: signing in; avatar.ts: your avatar
+ * - social.ts, people.ts: friends and who you follow; squad.ts: squads
+ * - chores.ts: what happens by the clock
+ * - router.ts: messages from the extension's pages; external.ts: messages from the website
+ * - usage.ts: anonymous daily usage reports
  */
 export default defineBackground(() => {
   // Listeners must be registered synchronously so events that wake the worker are delivered.
   browser.runtime.onMessage.addListener(onInternalMessage);
   browser.runtime.onMessageExternal?.addListener(onExternalMessage);
+  // Whatever was going on when the browser closed is out of date.
+  browser.runtime.onStartup.addListener(() => void doChores());
 
   browser.tabs.onUpdated.addListener((tabId, info, tab) => {
     void noteTabUpdate(tabId, info, tab).then(scheduleEvaluate);
@@ -36,28 +51,27 @@ export default defineBackground(() => {
     if (windowId !== browser.windows.WINDOW_ID_NONE) scheduleEvaluate();
   });
 
-  // The popup can close while the browser asks for a permission, so changes are handled here.
-  const onPermissions = () => void reconcilePermissions().then(() => evaluate());
-  browser.permissions.onAdded.addListener(onPermissions);
-  browser.permissions.onRemoved.addListener(onPermissions);
+  // What could not be sent without a connection, above all that a visit is over.
+  self.addEventListener("online", () => void evaluate().then(() => doChores()));
 
   browser.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === TICK_ALARM) void evaluate();
+    if (alarm.name === TICK_ALARM) void evaluate().then(() => doChores());
+    else if (alarm.name === CHORES_ALARM) void doChores(true);
     else if (alarm.name === USAGE_ALARM) void sendPendingUsage();
   });
 
-  const paintRequests = async () => {
-    const muted = new Set((await getMuted()).map((m) => m.id));
-    const requests = (await getFriendsCache()).data?.incoming ?? [];
-    await showRequests(requests.filter((r) => !muted.has(r.user.id)).length);
-  };
+  const paintBadge = async () => showBadge(await getSquad());
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[STORAGE_KEYS.friendsCache] || changes[STORAGE_KEYS.muted])) void paintRequests();
+    if (area !== "local") return;
+    if (changes[STORAGE_KEYS.squad]) void paintBadge();
+    if (CHORES_DEPEND_ON.some((key) => changes[key])) void planChores();
   });
 
   void (async () => {
-    await paintRequests();
-    await reconcilePermissions().catch(() => undefined);
+    await ensureAvatar();
+    await paintBadge();
+    await planChores();
+    void sendUnsent();
     await evaluate();
     await refreshMeIfStale();
     await ensureUsageAlarm().catch(() => undefined);

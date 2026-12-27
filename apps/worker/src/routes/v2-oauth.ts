@@ -33,9 +33,13 @@ export function registerOAuthRoutes(router: Router): void {
       throw new ApiError("invalid_request", "claim_challenge must be a base64url SHA-256.");
     }
     const caller = await callerOf(request, env);
+    const provider = providerOf(body.provider);
+    if (caller && provider !== "bluesky") {
+      throw new ApiError("invalid_request", "Only Bluesky can be added to an account.");
+    }
     return json(
       await startOAuth(env, url.origin, {
-        provider: providerOf(body.provider),
+        provider,
         claimChallenge,
         linkUserId: caller?.id ?? null,
         handle: optionalString(body, "handle") ?? "",

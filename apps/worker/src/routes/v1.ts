@@ -4,7 +4,6 @@
  * doing anything. Error bodies keep the v1 `{ error, message? }` form.
  */
 import { signAccessToken } from "../auth-jwt";
-import { getRegistryGames } from "../games";
 import { ApiError, json, requireVar } from "../http";
 import type { RouteContext, Router } from "../router";
 import { verifyRequestToken } from "../session";
@@ -36,12 +35,10 @@ export function registerV1Routes(router: Router): void {
   router.post("/auth/x/token", async ({ request, env }) => {
     const secret = requireVar(env, "JWT_SECRET");
     const xUser = await exchangeXCode(request, env);
-    const user = await resolveXUser(env.JAMFUL_D1, xUser, null);
-    const avatarUrl = user.avatar_url ?? xUser.profile_image_url ?? "";
-    const access_token = await signAccessToken(
-      { sub: user.id, xid: xUser.id, name: xUser.name, av: avatarUrl },
-      secret,
-    );
+    const user = await resolveXUser(env.JAMFUL_D1, xUser);
+    // Provider pictures aren't collected any more. The old shape still names one.
+    const avatarUrl = "";
+    const access_token = await signAccessToken({ sub: user.id, xid: xUser.id, name: xUser.name }, secret);
     return json({
       access_token,
       token_type: "Bearer",
@@ -74,7 +71,7 @@ export function registerV1Routes(router: Router): void {
 
   router.get("/games", async (c) => {
     await requireV1Token(c);
-    return json(getRegistryGames());
+    return json([]);
   });
 
   router.get("/users/directory", async (c) => {

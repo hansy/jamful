@@ -1,17 +1,8 @@
 import { GENERATED_USERNAME_PATTERN, USERNAME_RENAME_COOLDOWN_MS, type Me } from "@jamful/shared";
 import { describe, expect, it } from "vitest";
-import { api, claimUsername, env, newUser, uniqueName, verifyEmail } from "./helpers";
+import { api, befriend, claimUsername, env, newUser, uniqueName } from "./helpers";
 
 describe("username rules", () => {
-  it("anonymous accounts get a generated, unverified identity", async () => {
-    const user = await newUser();
-    expect(user.me.username).toMatch(GENERATED_USERNAME_PATTERN);
-    expect(user.me.username_is_generated).toBe(true);
-    expect(user.me.can_customize_username).toBe(false);
-    expect(user.me.verified).toEqual({ email: false, google: false, bluesky: null, x_username: null });
-    expect(user.me.settings.friend_requests).toBe("anyone");
-  });
-
   it("check reports reserved names and close variants", async () => {
     const user = await newUser();
     const check = async (n: string) =>
@@ -24,43 +15,14 @@ describe("username rules", () => {
     for (const name of ["badminton", "meadow", "rooted_tree", "helpful_hans"]) {
       expect(await check(name), name).toEqual({ available: true });
     }
-    // A verified user can't claim a variant either.
-    await verifyEmail(user);
+    // Nor can a variant be claimed.
     const claim = await claimUsername(user, "4dm1n");
     expect(claim.status).toBe(409);
     expect(claim.body.error).toBe("username_reserved");
   });
 
-  it("check reports invalid, reserved, taken and available", async () => {
-    const owner = await newUser();
-    await verifyEmail(owner);
-    const name = uniqueName("taken");
-    expect((await claimUsername(owner, name)).status).toBe(200);
-
-    const user = await newUser();
-    const check = async (n: string) =>
-      (await api("GET", `/v2/usernames/check?name=${encodeURIComponent(n)}`, { token: user.token })).body;
-    expect(await check("ab")).toEqual({ available: false, reason: "invalid" });
-    expect(await check("has-hyphen")).toEqual({ available: false, reason: "invalid" });
-    expect(await check("swift-otter-123")).toEqual({ available: false, reason: "invalid" });
-    expect(await check("Admin")).toEqual({ available: false, reason: "reserved" });
-    expect(await check(name.toUpperCase())).toEqual({ available: false, reason: "taken" });
-    expect(await check(uniqueName("free"))).toEqual({ available: true });
-
-    expect((await api("GET", "/v2/usernames/check?name=abc")).status).toBe(401);
-  });
-
-  it("claiming requires a verified email or X", async () => {
-    const user = await newUser();
-    const res = await claimUsername(user, uniqueName("x"));
-    expect(res.status).toBe(403);
-    expect(res.body.error).toBe("verification_required");
-  });
-
   it("claims, lowercases, and enforces the rename cooldown", async () => {
     const user = await newUser();
-    const verified = await verifyEmail(user);
-    expect(verified.can_customize_username).toBe(true);
 
     const name = uniqueName("Hans");
     const res = await claimUsername(user, `  ${name}  `);
@@ -83,8 +45,6 @@ describe("username rules", () => {
   it("rejects taken names case-insensitively", async () => {
     const a = await newUser();
     const b = await newUser();
-    await verifyEmail(a);
-    await verifyEmail(b);
     const name = uniqueName("dup");
     expect((await claimUsername(a, name)).status).toBe(200);
     const res = await claimUsername(b, name.toUpperCase());
@@ -94,7 +54,6 @@ describe("username rules", () => {
 
   it("settles a claim race through the unique index", async () => {
     const users = await Promise.all([newUser(), newUser(), newUser(), newUser()]);
-    await Promise.all(users.map((u) => verifyEmail(u)));
     const name = uniqueName("race");
     const results = await Promise.all(users.map((u) => claimUsername(u, name)));
     const ok = results.filter((r) => r.status === 200);
@@ -110,8 +69,6 @@ describe("username rules", () => {
   it("holds an old custom name for its owner only", async () => {
     const owner = await newUser();
     const other = await newUser();
-    await verifyEmail(owner);
-    await verifyEmail(other);
     const first = uniqueName("first");
     const second = uniqueName("second");
     expect((await claimUsername(owner, first)).status).toBe(200);
@@ -140,17 +97,6 @@ describe("username rules", () => {
     expect((await claimUsername(other, second)).status).toBe(200);
   });
 
-  it("generated names are never held", async () => {
-    const user = await newUser();
-    await verifyEmail(user);
-    const generated = user.me.username;
-    expect((await claimUsername(user, uniqueName("g"))).status).toBe(200);
-    const hold = await env.JAMFUL_D1.prepare("SELECT 1 FROM username_holds WHERE username_norm = ?")
-      .bind(generated)
-      .first();
-    expect(hold).toBeNull();
-  });
-
   it("GET /v2/me returns Me and a refreshed token header", async () => {
     const user = await newUser();
     const res = await api<Me>("GET", "/v2/me", { token: user.token });
@@ -162,37 +108,13 @@ describe("username rules", () => {
     expect((await api("GET", "/v2/me", { token: "garbage" })).status).toBe(401);
   });
 
-  it("PATCH /v2/me/settings updates the request policy", async () => {
-    const user = await newUser();
-    const res = await api<Me>("PATCH", "/v2/me/settings", { token: user.token, body: { friend_requests: "invite_only" } });
-    expect(res.status).toBe(200);
-    expect(res.body.settings.friend_requests).toBe("invite_only");
-    const bad = await api("PATCH", "/v2/me/settings", { token: user.token, body: { friend_requests: "nobody" } });
-    expect(bad.body.error).toBe("invalid_request");
-  });
-
   it("DELETE /v2/me removes the account and its token stops working", async () => {
     const a = await newUser();
     const b = await newUser();
-    const sent = await api("POST", "/v2/friends/requests", { token: a.token, body: { username: b.me.username } });
-    expect(sent.status).toBe(200);
+    await befriend(a, b);
     expect((await api("DELETE", "/v2/me", { token: a.token })).body).toEqual({ ok: true });
     expect((await api("GET", "/v2/me", { token: a.token })).status).toBe(401);
     const friends = await api("GET", "/v2/friends", { token: b.token });
-    expect(friends.body.incoming).toEqual([]);
-  });
-
-  it("rate limits anonymous account creation per IP", async () => {
-    const ip = "203.0.113.77";
-    let limited = null;
-    for (let i = 0; i < 40; i += 1) {
-      const res = await api("POST", "/v2/auth/anonymous", { ip });
-      if (res.status === 429) {
-        limited = res;
-        break;
-      }
-    }
-    expect(limited?.body.error).toBe("rate_limited");
-    expect(limited?.headers.get("Retry-After")).toBeTruthy();
+    expect(friends.body.friends).toEqual([]);
   });
 });

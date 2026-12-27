@@ -127,7 +127,6 @@ export type XUser = {
   id: string;
   name: string;
   username: string;
-  profile_image_url?: string;
 };
 
 export async function fetchXMe(
@@ -136,7 +135,7 @@ export async function fetchXMe(
   let lastBody = "";
   for (const base of X_API_BASES) {
     const uFields = new URL(`${base}/users/me`);
-    uFields.searchParams.set("user.fields", "name,username,profile_image_url");
+    uFields.searchParams.set("user.fields", "name,username");
 
     const res = await fetch(uFields.href, {
       headers: {
@@ -152,7 +151,6 @@ export async function fetchXMe(
           id: string;
           name: string;
           username: string;
-          profile_image_url?: string;
         };
       };
       const d = json.data;
@@ -163,7 +161,6 @@ export async function fetchXMe(
           id: d.id,
           name: d.name,
           username: d.username,
-          profile_image_url: d.profile_image_url,
         },
       };
     }

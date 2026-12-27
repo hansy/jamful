@@ -2,7 +2,7 @@ import type { SessionResponse } from "@jamful/shared";
 import { signAccessToken, verifyAccessToken } from "./auth-jwt";
 import { ApiError, requireVar } from "./http";
 import type { JWTPayload } from "./types";
-import { getUserById, toMe, type UserRow } from "./users";
+import { getUserById, hasSignIn, toMe, type UserRow } from "./users";
 
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get("Authorization");
@@ -17,11 +17,15 @@ export async function verifyRequestToken(request: Request, env: Env): Promise<JW
   return verifyAccessToken(token, requireVar(env, "JWT_SECRET"));
 }
 
-/** Resolves the signed-in user, or null when there is no valid token for an existing user. */
+/**
+ * Resolves the signed-in user, or null when there is no valid token for an account that can be
+ * signed in to. Every account has signed up, so a token for one with no sign-in is refused.
+ */
 export async function optionalUser(request: Request, env: Env): Promise<UserRow | null> {
   const payload = await verifyRequestToken(request, env);
   if (!payload) return null;
-  return getUserById(env.JAMFUL_D1, payload.sub);
+  const user = await getUserById(env.JAMFUL_D1, payload.sub);
+  return user && hasSignIn(user) ? user : null;
 }
 
 /** Resolves the signed-in user or throws `unauthorized`. Deleted users are rejected. */

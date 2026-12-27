@@ -1,24 +1,23 @@
 # Jamful
 
-Jamful is a browser extension for hopping between small web games. Next takes you to
-another game on its own site, you see who else is on it, and you can chat with them.
-Liking, Next and reading chat need no account.
+Jamful is a browser extension for playing small web games. Random game opens one on its own site, you can
+save the ones you like, and with an account you can see what friends are playing, move from game to game
+with them in a squad, follow people and curate games on a public profile. Random game, saving and the avatar
+studio need no account.
 
-**The design is changing.** `docs/DESIGN.md` has the approved screens and decisions. Read it
-before working on Jamful: it drops chat, and adds squads, following, curated games, Discover and
-public profiles. The server has all of that except squads. The extension and website still work the
-old way described above.
-
-See `docs/SOCIAL_V2_SPEC.md` for how the current extension works and its privacy rules, and
-`docs/ATPROTO.md` for accounts and sign-in. Where they disagree with `docs/DESIGN.md`, the design wins.
+`docs/DESIGN.md` has the approved screens and decisions. Read it before working on Jamful; where other
+documents disagree with it, it wins. `docs/SOCIAL_V2_SPEC.md` has the privacy rules and the server, and
+`docs/ATPROTO.md` accounts and sign-in.
 
 ## Apps
 
-- `apps/website`: TanStack Start marketing/legal site and friend invite pages
-  (`/add/$code`) at `jamful.localhost`. See `apps/website/README.md` for its
+- `apps/website`: TanStack Start homepage, legal pages, public profiles and friend
+  links at `jamful.localhost`. See `apps/website/README.md` for its
   environment variables.
 - `apps/extension`: WXT extension for Chrome, Firefox and Safari.
-- `apps/worker`: Cloudflare Worker API.
+- `apps/worker`: Cloudflare Worker API. Its README has the seed and bot scripts
+  for trying friends and squads locally.
+- `packages/avatar`: the avatars and how they are drawn.
 
 ## Common Commands
 
@@ -37,26 +36,22 @@ The website dev script uses Portless, so the local site is available at
 
 - Product copy and metadata live in `packages/shared/src/index.ts`.
 - The v2 API contract (shared by the worker, extension and website) lives in
-  `packages/shared/src/social.ts`; rooms, chat and presence in `room.ts` beside it.
-- `data/games.json` is the bundled game registry. Jamful works on any web game;
-  the registry is what Next picks from. Rows with `is_up: 0` are skipped.
-- After editing `data/games.json`, run:
-
-```bash
-bun run registry
-```
-
-This regenerates `data/registry.v1.json`, which is bundled by the extension and
-used by the worker.
+  `packages/shared/src/social.ts`, with `squad.ts` and `presence.ts` beside it.
+- The games Jamful knows are in the `games` table of the server's database. Random game and squads
+  show only the ones with status `approved`, which only the owner sets. Migration 0009 adds the first
+  list, from `data/games.json`, with nothing approved. `seed:local` approves most of it on your computer.
 
 ## Brand and Store Assets
 
-Homepage graphics, favicons, extension icons, social images, and Chrome Store
-draft images are generated from:
+Extension icons, the website's favicon and social image, and the Chrome Store
+promo tiles are generated from:
 
 ```bash
 bun run assets:brand
 ```
+
+It draws the avatars in Playwright's Chromium, installed by `e2e/`
+(`cd e2e && bun install`).
 
 Chrome Store listing copy lives in `apps/extension/store/listing.json`. To build
 the upload zip:
@@ -71,8 +66,7 @@ Before uploading a new Chrome Store package, bump the extension version:
 bun run version:extension
 ```
 
-This regenerates `data/registry.v1.json`, checks for extension-shipped changes
-including bundled game list changes, and bumps `apps/extension/package.json`.
+This checks for extension-shipped changes and bumps `apps/extension/package.json`.
 The default bump is patch. Use `-- --minor`, `-- --major`, or `-- --force` when
 needed:
 

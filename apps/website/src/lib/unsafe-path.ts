@@ -33,8 +33,8 @@ export function hasInvalidPercentEncoding(pathname: string): boolean {
 
 /**
  * Escaped control characters. The router silently strips them from path
- * segments (`/add/x%0Ay` becomes code `xy`), so invite paths must reject them
- * before the router sees them.
+ * segments (`/add/x%0Ay` becomes code `xy`, `/gu%0As` a profile), so they are
+ * rejected before the router sees them.
  */
 const CONTROL_ESCAPE = /%(?:[01][0-9A-F]|7F)/i;
 
@@ -47,13 +47,14 @@ export function isMalformedPath(pathname: string): boolean {
   return (
     hasUnroundtrippableEscape(pathname) ||
     hasInvalidPercentEncoding(pathname) ||
-    (isInvitePath(pathname) && CONTROL_ESCAPE.test(pathname))
+    CONTROL_ESCAPE.test(pathname)
   );
 }
 
 /** Route to render instead: the invite not-found page or the site 404. */
 export function fallbackPathFor(pathname: string): string {
-  return isInvitePath(pathname) ? "/add" : "/404";
+  // Two segments: a single one would be someone's profile.
+  return isInvitePath(pathname) ? "/add" : "/_/404";
 }
 
 /**

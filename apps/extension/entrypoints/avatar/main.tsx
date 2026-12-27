@@ -1,15 +1,18 @@
-import { AvatarBoundary } from "../../components/avatar-boundary";
+/** The avatar studio. Changes save by themselves. */
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { Dices, Scan, Check } from "lucide-react";
-import { type Avatar } from "@jamful/avatar";
+import { Scan, Undo2 } from "lucide-react";
+import { starter, unpackAvatar, type Avatar } from "@jamful/avatar";
 import { shuffle } from "@jamful/avatar/collection";
-import { Wardrobe, type Tab } from "./wardrobe";
-import { readAvatar, saveAvatar } from "../../avatar/storage";
 import { renderer, rig, type Reaction } from "@jamful/avatar/engine";
-
-import "@fontsource-variable/nunito/index.css";
+import { Brand } from "../../components/games/brand";
+import { cn, Dice } from "../../components/ui";
+import { avatarStore } from "../../lib/stores";
+import { still, useSavedAvatar } from "./saving";
+import { Wardrobe, type Tab } from "./wardrobe";
+import noWebgl from "./no-webgl.webp";
 import "./style.css";
+
 const focus: Partial<Record<Tab, number[]>> = {
   eyes: [1.92, -0.23],
   brows: [1.88, -0.31],
@@ -25,13 +28,61 @@ const focus: Partial<Record<Tab, number[]>> = {
   feet: [1.82, 0.87],
   wear: [1.42, 0.15],
 };
-function App() {
-  const [a, set] = useState(readAvatar);
+/** A button on the picture. */
+const ON_STAGE =
+  "pointer-events-auto flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-ground text-sm font-semibold whitespace-nowrap";
+
+type Stage = ReturnType<typeof renderer>;
+
+function makeStage(): Stage | null {
+  try {
+    return renderer();
+  } catch {
+    return null;
+  }
+}
+
+/** Pauses, in ms, before each new try at a drawing surface once the browser has taken it away. */
+const RETRY_MS = [300, 1500, 5000];
+
+/** The drawing surface. A lost one is thrown away for a new one, as the browser may never give it back. */
+function useStage(first: Stage): Stage | null {
+  const [stage, setStage] = useState<Stage | null>(first);
+  useEffect(() => {
+    if (!stage) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lost = () => {
+      stage.canvas.remove();
+      const again = (tries: number) => {
+        timer = setTimeout(() => {
+          const next = makeStage();
+          if (next || tries + 1 === RETRY_MS.length) setStage(next);
+          else again(tries + 1);
+        }, RETRY_MS[tries]);
+      };
+      again(0);
+    };
+    stage.canvas.addEventListener("webglcontextlost", lost);
+    return () => {
+      clearTimeout(timer);
+      stage.canvas.removeEventListener("webglcontextlost", lost);
+      stage.canvas.remove();
+      stage.dispose();
+    };
+  }, [stage]);
+  return stage;
+}
+
+function App({ first, initial }: { first: Stage; initial: Avatar }) {
+  const stage = useStage(first);
+  return stage ? <Studio stage={stage} initial={initial} /> : <NoStudio />;
+}
+
+function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
+  const { avatar: a, change: keepChange, slide, endSlide, undo, canUndo, failed, retry } = useSavedAvatar(initial);
   const [preview, tryOn] = useState<Avatar | null>(null);
   const displayed = preview ?? a;
   const [tab, select] = useState<Tab>("body");
-
-  const [saved, status] = useState("");
 
   const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -41,7 +92,6 @@ function App() {
   const angle = useRef(0.26),
     drag = useRef<number | null>(null);
   const [wide, reset] = useState(false);
-  const [stage] = useState(() => renderer());
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const reaction = useRef<Reaction | undefined>(undefined);
 
@@ -63,7 +113,6 @@ function App() {
       model.dispose();
     };
   }, [model]);
-  useEffect(() => () => stage.dispose(), [stage]);
   const camera = useRef([0.87, -0.1]);
   useEffect(() => {
     const el = view.current!;
@@ -123,7 +172,7 @@ function App() {
     }
     id = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(id);
-  }, [model, tab, wide, paused]);
+  }, [stage, model, tab, wide, paused]);
   function change(next: Avatar) {
     tryOn(null);
     if (tab === "wear" && next.wear !== a.wear) angle.current = next.wear === 2 ? 2.76 : 0.26;
@@ -136,9 +185,23 @@ function App() {
             ? "feet"
             : "change";
 
-    set(next);
-    status("");
+    keepChange(next);
   }
+  function stepBack() {
+    tryOn(null);
+    if (undo()) reaction.current = "change";
+  }
+  const back = useRef(stepBack);
+  back.current = stepBack;
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      back.current();
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, []);
   function switchTab(id: Tab) {
     tryOn(null);
     select(id);
@@ -151,100 +214,109 @@ function App() {
         : 0.26;
     reset(false);
   }
-  function save() {
-    try {
-      saveAvatar(a);
-      reaction.current = "save";
-      status("Saved");
-    } catch {
-      status("Save failed");
-    }
-  }
-
   return (
-    <>
-      <header>
-        <strong>
-          <span>✦</span> Jamful
-        </strong>
-        <h1>Avatar studio</h1>
-        <button className="primary" aria-live="polite" data-saved={saved === "Saved"} onClick={save}>
-          <Check />
-          {saved || "Save avatar"}
-        </button>
-      </header>
-      <main>
-        <section>
-          <div className="preview">
-            <div className="stage">
-              <div className="floor" style={{ opacity: !wide && focus[tab] ? 0 : 1 }} />
-              <div
-                ref={view}
-                className="view"
-                tabIndex={0}
-                aria-label="Drag or use arrow keys to rotate. Press Home to reset."
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                    e.preventDefault();
-                    angle.current += e.key === "ArrowLeft" ? -Math.PI / 8 : Math.PI / 8;
-                  } else if (e.key === "Home") {
-                    e.preventDefault();
-                    angle.current = 0.26;
-                    reset(true);
-                  }
-                }}
-                onPointerDown={(e) => {
-                  distance.current = 0;
-                  turn.current = performance.now();
-                  drag.current = e.clientX;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                }}
-                onPointerUp={() => {
-                  if (distance.current < 5) reaction.current = "greet";
-                  else if (distance.current > 220 && performance.now() - turn.current < 780)
-                    reaction.current = "spin";
-                }}
-                onLostPointerCapture={() => (drag.current = null)}
-                onPointerLeave={() => (pointer.current = undefined)}
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  pointer.current = {
-                    x: ((e.clientX - rect.left) * 2) / rect.width - 1,
-                    y: 1 - ((e.clientY - rect.top) * 2) / rect.height,
-                  };
-                  if (drag.current !== null) {
-                    distance.current += Math.abs(e.clientX - drag.current);
-                    angle.current += (e.clientX - drag.current) * 0.015;
-                    drag.current = e.clientX;
-                  }
-                }}
-              />
-              <div className="actions">
-                <button
-                  onClick={() => {
-                    change({ ...shuffle(a, "", []), move: 0, idle: 0 });
-                    switchTab("body");
-                  }}
-                >
-                  <Dices /> Randomize
-                </button>
-                {tab === "eyes" && !!a.glasses && (
-                  <button className="eye-preview" onClick={() => setShowFrames(!showFrames)}>
-                    {peek ? "Show eyewear" : "Hide eyewear"}
-                  </button>
-                )}
-                {focus[tab] && (
-                  <button
-                    aria-label={wide ? "Close up" : "Full view"}
-                    title={wide ? "Close up" : "Full view"}
-                    onClick={() => reset(!wide)}
-                  >
-                    <Scan />
-                  </button>
-                )}
-              </div>
-            </div>
+    <main className="mx-auto flex max-w-[1384px] flex-col gap-5 px-4 pt-5 pb-7 min-[760px]:h-dvh min-[760px]:max-h-[960px] min-[760px]:min-h-[600px] min-[760px]:px-8">
+      <div className="flex h-11 shrink-0 items-center">
+        <Brand />
+        <h1 className="sr-only">Avatar studio</h1>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 min-[760px]:grid min-[760px]:grid-cols-[minmax(0,520fr)_minmax(0,584fr)] min-[760px]:grid-rows-[minmax(0,1fr)] min-[760px]:gap-8">
+        <div className="relative shrink-0 overflow-hidden rounded-card bg-[radial-gradient(circle_at_50%_52%,#55555f_0%,#33333a_45%,#1f1f23_85%)] max-[759px]:h-[42dvh] max-[759px]:min-h-64">
+          <div
+            aria-hidden
+            className="absolute left-[18%] h-[11%] w-[64%] rounded-[50%] bg-white/8 transition-opacity duration-200"
+            style={{ bottom: "calc(var(--ground, 16%) - 5.5%)", opacity: !wide && focus[tab] ? 0 : 1 }}
+          />
+          <div
+            ref={view}
+            className="absolute inset-0 cursor-grab touch-none rounded-card -outline-offset-4 active:cursor-grabbing [&_canvas]:absolute [&_canvas]:inset-0 [&_canvas]:size-full"
+            tabIndex={0}
+            aria-label="Drag or use arrow keys to rotate. Press Home to reset."
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                angle.current += e.key === "ArrowLeft" ? -Math.PI / 8 : Math.PI / 8;
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                angle.current = 0.26;
+                reset(true);
+              }
+            }}
+            onPointerDown={(e) => {
+              distance.current = 0;
+              turn.current = performance.now();
+              drag.current = e.clientX;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerUp={() => {
+              if (distance.current < 5) reaction.current = "greet";
+              else if (distance.current > 220 && performance.now() - turn.current < 780) reaction.current = "spin";
+            }}
+            onLostPointerCapture={() => (drag.current = null)}
+            onPointerLeave={() => (pointer.current = undefined)}
+            onPointerMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              pointer.current = {
+                x: ((e.clientX - rect.left) * 2) / rect.width - 1,
+                y: 1 - ((e.clientY - rect.top) * 2) / rect.height,
+              };
+              if (drag.current !== null) {
+                distance.current += Math.abs(e.clientX - drag.current);
+                angle.current += (e.clientX - drag.current) * 0.015;
+                drag.current = e.clientX;
+              }
+            }}
+          />
+          <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={cn(ON_STAGE, "pr-[18px] pl-3.5")}
+              onClick={() => {
+                change(still(shuffle(a, "", [])));
+                switchTab("body");
+              }}
+            >
+              <Dice size={18} /> Randomize
+            </button>
+            <button
+              type="button"
+              // Not `disabled`, so focus stays when the last step is undone.
+              aria-disabled={!canUndo}
+              className={cn(ON_STAGE, "pr-[18px] pl-3.5 aria-disabled:cursor-default aria-disabled:text-away")}
+              onClick={stepBack}
+            >
+              <Undo2 size={18} /> Undo
+            </button>
+            {tab === "eyes" && !!a.glasses && (
+              <button type="button" className={cn(ON_STAGE, "px-4")} onClick={() => setShowFrames(!showFrames)}>
+                {peek ? "Show eyewear" : "Hide eyewear"}
+              </button>
+            )}
+            {focus[tab] && (
+              <button
+                type="button"
+                className={cn(ON_STAGE, "ml-auto w-11")}
+                aria-label={wide ? "Close up" : "Full view"}
+                title={wide ? "Close up" : "Full view"}
+                onClick={() => reset(!wide)}
+              >
+                <Scan size={18} />
+              </button>
+            )}
           </div>
+          {failed ? (
+            <div
+              role="alert"
+              className="toast absolute bottom-4 left-1/2 flex h-11 w-[250px] -translate-x-1/2 items-center rounded-full border border-line bg-raised pr-2 pl-4 text-sm font-semibold"
+            >
+              <span className="flex-1">Couldn't save.</span>
+              <button type="button" className="h-10 rounded-full px-2 text-amber" onClick={retry}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-col max-[759px]:h-[max(640px,72dvh)] [&>*]:flex-1">
           <Wardrobe
             a={a}
             tab={tab}
@@ -253,25 +325,36 @@ function App() {
             tryOn={tryOn}
             slide={(v) => {
               tryOn(null);
-              set(v);
-              status("");
+              slide(v);
             }}
+            endSlide={endSlide}
           />
-        </section>
-      </main>
-    </>
+        </div>
+      </div>
+    </main>
   );
 }
-const mount = createRoot(document.getElementById("root")!);
-mount.render(
-  <AvatarBoundary
-    fallback={
-      <main>
-        <h1>Avatar studio</h1>
-        <p>Enable WebGL 2 in your browser to edit your avatar.</p>
-      </main>
-    }
-  >
-    <App />
-  </AvatarBoundary>,
-);
+
+function NoStudio() {
+  return (
+    <main className="flex min-h-dvh flex-col px-4 pt-5 pb-7 sm:px-8">
+      <div className="flex h-11 items-center">
+        <Brand />
+      </div>
+      <div className="flex flex-1 flex-col items-center justify-center pb-20 text-center">
+        <img src={noWebgl} alt="" width={120} height={120} />
+        <h1 className="mt-5 font-display text-[22px] leading-7 font-bold">The studio can’t open here</h1>
+        <p className="mt-1.5 text-[15px] leading-[22px] text-ink-soft">Turn on WebGL 2 in your browser</p>
+      </div>
+    </main>
+  );
+}
+
+const root = createRoot(document.getElementById("root")!);
+const first = makeStage();
+if (!first) root.render(<NoStudio />);
+else {
+  void avatarStore.load().then((packed) => {
+    root.render(<App first={first} initial={still(unpackAvatar(packed) ?? starter())} />);
+  });
+}

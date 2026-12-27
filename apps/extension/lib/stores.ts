@@ -3,32 +3,32 @@
  *
  * Each store has `subscribe(listener)` and `getSnapshot()` for
  * `useSyncExternalStore`, plus `load()` which resolves once storage has been
- * read. Snapshots are referentially stable until the underlying keys change.
+ * read. Snapshots, and every row in them, stay the same objects until what they say changes.
  * Stores start listening lazily (first subscribe/getSnapshot/load), so importing
  * this module has no side effects.
  */
 import { browser } from "wxt/browser";
-import type { LikeRecord, PlayState } from "@jamful/extension-core";
+import type { LikeRecord } from "@jamful/extension-core";
+import { keepSame } from "./share";
 import { STORAGE_KEYS } from "./storage-keys";
 import {
   accountSnapshot,
   coerceEmailFlow,
   coerceFeedCache,
   coerceFriendsCache,
-  coercePlayState,
-  coerceMuted,
-  coerceVisit,
+  coerceSquad,
   coerceStoredAccount,
+  coerceStoredAvatar,
   coerceStoredLikes,
   emptyFeedCache,
   emptyFriendsCache,
+  emptySquad,
   likesList,
   type AccountSnapshot,
   type EmailFlow,
   type FeedCache,
   type FriendsCache,
-  type MutedPerson,
-  type Visit,
+  type SquadSnapshot,
 } from "./state";
 
 export type ReadableStore<T> = {
@@ -67,7 +67,9 @@ export function createStorageStore<T>(
         }
       }
       if (!touched || !loaded) return;
-      snapshot = derive(raw);
+      const next = keepSame(snapshot, derive(raw));
+      if (next === snapshot) return;
+      snapshot = next;
       emit();
     });
     started = browser.storage.local.get([...keys]).then((values) => {
@@ -101,7 +103,7 @@ export function createStorageStore<T>(
   };
 }
 
-/** All likes, most recently liked first. */
+/** Saved games, newest first. `curatedAt` is set on those with a star. */
 export const likesStore: ReadableStore<LikeRecord[]> = createStorageStore(
   [STORAGE_KEYS.likes],
   (r) => likesList(coerceStoredLikes(r[STORAGE_KEYS.likes])),
@@ -115,42 +117,36 @@ export const accountStore: ReadableStore<AccountSnapshot> = createStorageStore(
   { status: "none", me: null, sessionExpired: false },
 );
 
-/** Friends playing now + pending request count, refreshed by the background. */
+/** Friends playing now, refreshed by the background. */
 export const feedStore: ReadableStore<FeedCache> = createStorageStore(
   [STORAGE_KEYS.feedCache],
   (r) => coerceFeedCache(r[STORAGE_KEYS.feedCache]),
   emptyFeedCache(),
 );
 
-/** Friends, incoming and outgoing requests. Refresh with `refreshFriends()`. */
+/** Friends, and who you follow. Refresh with `refreshSocial()`. */
 export const friendsStore: ReadableStore<FriendsCache> = createStorageStore(
   [STORAGE_KEYS.friendsCache],
   (r) => coerceFriendsCache(r[STORAGE_KEYS.friendsCache]),
   emptyFriendsCache(),
 );
 
-/** The game being visited, or null. Others can see you there once `sentAt` is set. */
-export const visitStore: ReadableStore<Visit | null> = createStorageStore(
-  [STORAGE_KEYS.visit],
-  (r) => coerceVisit(r[STORAGE_KEYS.visit]),
+/** The squad you are in and any invite, as last heard. `useSquad` keeps it up to date. */
+export const squadStore: ReadableStore<SquadSnapshot> = createStorageStore(
+  [STORAGE_KEYS.squad],
+  (r) => coerceSquad(r[STORAGE_KEYS.squad]),
+  emptySquad(),
+);
+
+/** Your own avatar, packed, account or not. Null only until storage is read. Change with `setAvatar`. */
+export const avatarStore: ReadableStore<string | null> = createStorageStore(
+  [STORAGE_KEYS.avatar],
+  (r) => coerceStoredAvatar(r[STORAGE_KEYS.avatar])?.packed ?? null,
   null,
 );
 
-export const mutedStore: ReadableStore<MutedPerson[]> = createStorageStore(
-  [STORAGE_KEYS.muted],
-  (r) => coerceMuted(r[STORAGE_KEYS.muted]),
-  [],
-);
-
-/** Local play session (works without an account). `current.likeId` is the game being played. */
-export const playStateStore: ReadableStore<PlayState> = createStorageStore(
-  [STORAGE_KEYS.playState],
-  (r) => coercePlayState(r[STORAGE_KEYS.playState]),
-  { current: null, lastEnded: null },
-);
-
 export type Settings = {
-  /** Invisible mode: presence is never sent. */
+  /** Hidden: friends never see what you are playing. */
   invisible: boolean;
   /** Anonymous daily usage reports (on unless switched off). Change with `setUsageSharing`. */
   usageSharing: boolean;

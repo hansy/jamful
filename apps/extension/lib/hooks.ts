@@ -2,23 +2,23 @@
  * React hooks over the stores in `lib/stores.ts`. Each re-renders when the
  * underlying storage changes (from any extension context).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { browser } from "wxt/browser";
+import { SQUAD_POPUP_MS } from "@jamful/shared";
 import { mergeFriendsWithFeed, type FriendWithPresence } from "@jamful/extension-core";
-import { getHere, refreshSocial } from "./client";
+import { getHere, refreshSocial, syncSquad } from "./client";
 import { getCoverObjectUrl } from "./covers";
 import type { Here } from "./messages";
-import { CLOSED_ROOM, connectRoom, type RoomConnection, type RoomState } from "./room";
+import type { SquadSnapshot } from "./state";
 import {
   accountStore,
+  avatarStore,
   emailFlowStore,
   feedStore,
   friendsStore,
   likesStore,
-  playStateStore,
-  mutedStore,
-  visitStore,
   settingsStore,
+  squadStore,
   type ReadableStore,
 } from "./stores";
 
@@ -35,23 +35,50 @@ export const useLikes = () => useStore(likesStore);
 export const useAccount = () => useStore(accountStore);
 export const useFeed = () => useStore(feedStore);
 export const useFriends = () => useStore(friendsStore);
-export const useVisit = () => useStore(visitStore);
-export const useMuted = () => useStore(mutedStore);
-export const usePlayState = () => useStore(playStateStore);
+/** Your own avatar, packed (`unpackAvatar` in @jamful/avatar). */
+export const useOwnAvatar = () => useStore(avatarStore);
 export const useSettings = () => useStore(settingsStore);
 export const useEmailFlow = () => useStore(emailFlowStore);
 
+/** How often to try again while Jamful can't be reached. */
+const RETRY_MS = 5_000;
+/** How often to look for an invite while not in a squad. */
+const INVITE_LOOK_MS = 10_000;
+
 /**
- * What the tab beside the popup or panel is on; follows the tab as it moves.
+ * Your squad and any invite, kept up to date while mounted: every two seconds
+ * in a squad, every ten outside one. Does nothing signed out. Use it once per page.
+ */
+export function useSquad(): SquadSnapshot {
+  const state = useStore(squadStore);
+  const active = useAccount().status === "active";
+  const every = state.squad ? SQUAD_POPUP_MS : INVITE_LOOK_MS;
+  useEffect(() => {
+    if (!active) return;
+    let timer: number | undefined;
+    let live = true;
+    const sync = async () => {
+      await syncSquad().catch(() => undefined); // the store has the error
+      if (live) timer = window.setTimeout(() => void sync(), every);
+    };
+    void sync();
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [active, every]);
+  return state;
+}
+
+/**
+ * What the tab under the popup is on; follows the tab as it moves.
  * Null while loading, or when there is no tab.
  */
 export function useHere(): Here | null {
   const [here, setHere] = useState<Here | null>(null);
-  // Which games are liked, not their play time: reading `here` updates that, and would set off the next read.
-  const likes = useLikes()
-    .map((l) => `${l.id} ${l.url}`)
-    .join();
-  const { invisible } = useSettings();
+  const likes = useLikes();
+  // Which games are saved, not how long they were played.
+  const saved = useMemo(() => likes.map((l) => l.id).join(), [likes]);
   useEffect(() => {
     let live = true;
     let latest = 0;
@@ -77,30 +104,11 @@ export function useHere(): Here | null {
       browser.tabs.onUpdated.removeListener(soon);
       browser.tabs.onActivated.removeListener(soon);
     };
-  }, [likes, invisible]);
+  }, [saved]);
   return here;
 }
 
-/** The room of the game beside you: who is there, and its chat. Closed while there is none. */
-export function useRoom(room: Here["room"], signedInAs: string | null): RoomState & { say: (text: string) => boolean } {
-  const [state, setState] = useState<RoomState>(CLOSED_ROOM);
-  const connection = useRef<RoomConnection | null>(null);
-  const { url, sid, hidden } = room ?? {};
-  useEffect(() => {
-    setState(CLOSED_ROOM);
-    if (!url || !sid) return;
-    const c = connectRoom({ url, sid, hidden: hidden === true }, setState);
-    connection.current = c;
-    return () => {
-      connection.current = null;
-      c.close();
-    };
-  }, [url, sid, hidden, signedInAs]);
-  const say = useCallback((text: string) => connection.current?.say(text) ?? false, []);
-  return { ...state, say };
-}
-
-/** Object URL for a like's cover, or null (no cover / loading). */
+/** Object URL for a saved game's cover, or null (no cover / loading). */
 export function useCoverUrl(coverId: string | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -127,21 +135,40 @@ export type FriendsWithPresence = {
 /**
  * The popup's single friends list, built from `friendsStore` + `feedStore` and
  * refreshed when it appears. `looking` is for the screen that lists them: it
- * asks again even if the popup itself just did. Nothing polls.
+ * asks again even if the popup itself just did. It polls only while that fails,
+ * and then nobody is shown as playing.
  */
 export function useFriendsWithPresence(looking = false): FriendsWithPresence {
   const active = useAccount().status === "active";
   const friends = useFriends();
   const feed = useFeed();
+  // An error from the last time the popup was open says nothing about now.
+  const [asked, setAsked] = useState(false);
+  const failed = friends.error ?? feed.error;
+  const error = active && asked ? failed : null;
   useEffect(() => {
-    if (active) void refreshSocial(looking).catch(() => undefined);
+    if (!active) return setAsked(false);
+    let live = true;
+    void refreshSocial(looking)
+      .catch(() => undefined)
+      .then(() => live && setAsked(true));
+    return () => {
+      live = false;
+    };
   }, [active, looking]);
+  useEffect(() => {
+    if (!error) return;
+    const again = () => void refreshSocial(looking).catch(() => undefined);
+    const timer = window.setInterval(again, RETRY_MS);
+    window.addEventListener("online", again);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", again);
+    };
+  }, [error, looking]);
   const rows = useMemo(
-    () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], feed.feed?.entries ?? []) : []),
-    [active, friends.data, feed.feed],
+    () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], error ? [] : (feed.feed?.entries ?? [])) : []),
+    [active, friends.data, feed.feed, error],
   );
-  return {
-    rows,
-    error: friends.error ?? feed.error,
-  };
+  return { rows, error };
 }

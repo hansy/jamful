@@ -24,6 +24,7 @@ export const RESERVED_USERNAMES = new Set([
   "about", "add", "app", "assets", "blog", "contact", "covers", "download", "games", "install",
   "legal", "login", "logout", "pds", "press", "privacy", "settings", "signin", "signup", "status",
   "terms", "tos",
+  "avatar", "curated", "discover", "friends", "library", "profile", "saved", "signed_in", "squad",
 ]);
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" };

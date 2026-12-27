@@ -5,6 +5,7 @@ import { defineConfig } from "wxt";
 import { loadEnv } from "vite";
 import { PRODUCT_METADATA } from "@jamful/shared";
 import { normalizeApiBase } from "./lib/api-base";
+import { resolveSiteUrl } from "./lib/site-url";
 
 const extensionRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(extensionRoot, "..", "..");
@@ -25,6 +26,13 @@ function loadApiBase(mode: string): string {
   });
 }
 
+/** Every page of the website. Match patterns leave the port out, which means any port. */
+function sitePattern(mode: string): string {
+  const env = loadEnv(mode, extensionRoot, ["WXT_"]);
+  const url = new URL(resolveSiteUrl(process.env.WXT_SITE_URL ?? env.WXT_SITE_URL, mode !== "production"));
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
 const LOCAL_GAME_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
 
 /**
@@ -37,8 +45,8 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   /**
    * MV3 everywhere, Firefox included (WXT defaults Firefox to MV2). Social v2
-   * needs `optional_host_permissions` and `_execute_action`, which are MV3 keys;
-   * Firefox supports both from 128, below our `strict_min_version` of 140.
+   * needs `_execute_action`, which is an MV3 key;
+   * Firefox supports it from 128, below our `strict_min_version` of 140.
    */
   manifestVersion: 3,
   react: {
@@ -66,13 +74,10 @@ export default defineConfig({
   },
   manifest: (env) => {
     loadApiBase(env.mode); // fails the build on a bad address
-    const dev = env.mode !== "production";
     const e2e = isE2E(env.mode);
     if (e2e && env.mode === "production") {
       throw new Error("WXT_E2E=1 must not be combined with a production build. Use `bun run build:e2e`.");
     }
-
-    const optionalHostPermissions = ["https://*/*", ...(dev && !e2e ? LOCAL_GAME_HOSTS : [])];
 
     const manifest = {
       name: PRODUCT_METADATA.name,
@@ -90,11 +95,10 @@ export default defineConfig({
         "96": "icon/96.png",
         "128": "icon/128.png",
       },
-      // Nothing here makes the browser show a warning. No site access at install, not even to
+      // Nothing here makes the browser show a warning. No access to any site, now or later, not even to
       // Jamful's own server, which accepts requests from the extension (CORS).
       permissions: ["storage", "alarms", "activeTab"],
       ...(e2e ? { host_permissions: LOCAL_GAME_HOSTS } : {}),
-      optional_host_permissions: optionalHostPermissions,
       commands: {
         _execute_action: {
           suggested_key: { default: "Alt+Shift+J", mac: "Alt+Shift+J" },
@@ -104,21 +108,20 @@ export default defineConfig({
     };
 
     if (env.browser === "firefox") {
-      // Firefox does not support `externally_connectable` (website invite
-      // acceptance falls back to the install/open-extension path there).
+      // Firefox does not support `externally_connectable`, so the website cannot reach the extension there.
       return {
         ...manifest,
         browser_specific_settings: {
           gecko: {
             id: "extension@jamful.social",
             strict_min_version: "140.0",
-            // Nothing is collected until the user uses friends features; then the
-            // extension asks for these at runtime (lib/permissions.ts requestSocialConsent).
+            // Nothing is collected until someone signs up; then the extension asks
+            // for these at runtime (lib/permissions.ts requestSocialConsent).
             // Anonymous daily usage reports are sent only once "browsingActivity" is
             // granted that way (lib/background/usage.ts); they are never asked for on their own.
             data_collection_permissions: {
               required: ["none"],
-              optional: ["authenticationInfo", "personallyIdentifyingInfo", "browsingActivity", "personalCommunications"],
+              optional: ["authenticationInfo", "personallyIdentifyingInfo", "browsingActivity"],
             },
           },
           gecko_android: {
@@ -130,11 +133,7 @@ export default defineConfig({
 
     return {
       ...manifest,
-      externally_connectable: {
-        matches: dev
-          ? [`${PRODUCT_METADATA.siteUrl}/*`, "https://jamful.localhost/*"]
-          : [`${PRODUCT_METADATA.siteUrl}/*`],
-      },
+      externally_connectable: { matches: [sitePattern(env.mode)] },
     };
   },
   vite: () => ({

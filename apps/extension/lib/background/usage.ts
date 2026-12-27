@@ -136,7 +136,6 @@ export function sendPendingUsage(): Promise<void> {
     const likes = likesList(coerceStoredLikes(await getStored(STORAGE_KEYS.likes)));
     const ctx = {
       library: usageCountBucket(likes.length),
-      tracked: usageCountBucket(likes.filter((l) => l.trackingEnabled).length),
       browser: usageBrowser(),
       version: browser.runtime.getManifest().version,
     };
