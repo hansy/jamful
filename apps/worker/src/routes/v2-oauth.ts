@@ -1,7 +1,7 @@
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@jamful/shared";
 import { wake } from "../atproto/changes";
 import { CLIENT_METADATA_PATH, clientMetadata } from "../atproto/client";
-import { atprotoConfig } from "../atproto/config";
+import { atprotoConfig, loopbackApiUrl } from "../atproto/config";
 import { disconnectOwnAccount } from "../atproto/own";
 import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
 import { ApiError, clientIp, json, optionalString, readJsonObject, requireString } from "../http";
@@ -37,8 +37,9 @@ export function registerOAuthRoutes(router: Router): void {
     if (caller && provider !== "bluesky") {
       throw new ApiError("invalid_request", "Only Bluesky can be added to an account.");
     }
+    const origin = (provider === "google" && loopbackApiUrl(env)) || url.origin;
     return json(
-      await startOAuth(env, url.origin, {
+      await startOAuth(env, origin, {
         provider,
         claimChallenge,
         linkUserId: caller?.id ?? null,

@@ -46,6 +46,8 @@ alone. `--closes` makes them close the game after a while.
 | `ALLOW_INSECURE_GAME_URLS` | `1` | accept `http://localhost` / `http://127.0.0.1` presence URLs |
 | `DEV_RELAX_RATE_LIMITS` | `1` | rate limits x100 for automated testing |
 | `SITE_URL` | `https://jamful.localhost` | the website: its pages may call the API, and sign-ins end there |
+| `API_URL` | `http://127.0.0.1:8787` | where Google and Bluesky send the browser back: they refuse `*.localhost`, so signing in with them needs port 8787 |
+| `ATPROTO_ACCOUNT_KEY` | generated | encrypts Bluesky sessions |
 
 `X_CLIENT_ID` / `X_CLIENT_SECRET` are only needed for X sign-in, and `GOOGLE_CLIENT_ID` /
 `GOOGLE_CLIENT_SECRET` for Google. The `ATPROTO_*` ones are in `docs/ATPROTO.md`. Existing values are

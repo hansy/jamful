@@ -46,6 +46,7 @@ const original = envText;
 // Secrets generated once and kept.
 for (const [key, generate, label] of [
   ["JWT_SECRET", () => `dev-only-${randomBytes(32).toString("hex")}`, "a local JWT secret"],
+  ["ATPROTO_ACCOUNT_KEY", () => randomBytes(32).toString("hex"), "a local key for Bluesky sessions"],
 ] as const) {
   const existing = readEnvValue(envText, key);
   if (!existing) {
@@ -61,6 +62,7 @@ for (const [key, value] of [
   ["ALLOW_INSECURE_GAME_URLS", "1"],
   ["DEV_RELAX_RATE_LIMITS", "1"],
   ["SITE_URL", "https://jamful.localhost"],
+  ["API_URL", "http://127.0.0.1:8787"],
 ] as const) {
   if (readEnvValue(envText, key) === null) {
     envText = writeEnvValue(envText, key, value);

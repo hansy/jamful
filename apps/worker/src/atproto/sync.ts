@@ -12,14 +12,16 @@ import {
   PRIVATE_SPACE_TYPE,
   SAVED_COLLECTION,
   type AtprotoConfig,
+  type PdsConfig,
 } from "./config";
 import { open, seal } from "./crypto";
 import { handleFor } from "./handles";
 import { adminAuth, isHandleRefused, jamfulPds, PdsError, xrpc, type Send } from "./pds";
 
 /**
- * Gives each signed-up user an AT Protocol account, unless they brought their
- * own, and keeps its records in line with D1. One sync per user runs at a time. Anything that fails stays
+ * Keeps the records in people's AT Protocol accounts in line with D1: their own,
+ * or one Jamful makes for them if it runs a server. Without a server, people who
+ * didn't bring an account are left as due, so that adding one later finds them. One sync per user runs at a time. Anything that fails stays
  * marked and is tried again by the cron trigger, so a request never waits on,
  * or fails because of, the AT Protocol server.
  */
@@ -60,9 +62,11 @@ export async function syncAccount(env: Env, userId: string): Promise<void> {
   const leased = await db
     .prepare(
       `UPDATE atproto_accounts SET lease_until = ?
-      WHERE user_id = ? AND lease_until < ? AND next_sync_at <= ? RETURNING user_id`,
+      WHERE user_id = ? AND lease_until < ? AND next_sync_at <= ?
+        AND (? OR EXISTS (SELECT 1 FROM users u WHERE u.id = atproto_accounts.user_id AND u.atproto_did IS NOT NULL))
+      RETURNING user_id`,
     )
-    .bind(now + LEASE_MS, userId, now, now)
+    .bind(now + LEASE_MS, userId, now, now, config.pds ? 1 : 0)
     .first();
   if (!leased) return;
   try {
@@ -153,7 +157,7 @@ class Sync {
 
   /** False when the user was deleted, or connected an account of their own, meanwhile. */
   private async createAccount(): Promise<boolean> {
-    const { config, account } = this;
+    const { config, account, pds } = this;
     let password: string;
     let session: Session | null = null;
     if (account.password_enc && account.handle) {
@@ -169,12 +173,12 @@ class Sync {
     }
 
     for (let attempt = 1; !session; attempt += 1) {
-      const { code } = await xrpc<{ code: string }>(jamfulPds(config), "com.atproto.server.createInviteCode", {
-        auth: adminAuth(config),
+      const { code } = await xrpc<{ code: string }>(jamfulPds(pds), "com.atproto.server.createInviteCode", {
+        auth: adminAuth(pds),
         body: { useCount: 1 },
       });
       try {
-        session = await xrpc<Session>(jamfulPds(config), "com.atproto.server.createAccount", {
+        session = await xrpc<Session>(jamfulPds(pds), "com.atproto.server.createAccount", {
           body: {
             handle: account.handle,
             password,
@@ -196,7 +200,7 @@ class Sync {
       ...accountCreated(this.db, account.user_id),
     ]);
     if (!saved?.meta.changes) {
-      await deleteFromPds(config, session.did);
+      await deleteFromPds(pds, session.did);
       return false;
     }
     account.did = session.did;
@@ -204,8 +208,14 @@ class Sync {
     return true;
   }
 
+  /** Only for accounts Jamful runs. */
+  private get pds(): PdsConfig {
+    if (!this.config.pds) throw new Error("no server for accounts");
+    return this.config.pds;
+  }
+
   private async takeHandle(attempt: number, extra: Record<string, string> = {}): Promise<void> {
-    const handle = handleFor(this.account.username, this.config.handleDomain, attempt);
+    const handle = handleFor(this.account.username, this.pds.handleDomain, attempt);
     try {
       await this.update({ handle, handle_username: this.account.username, ...extra });
     } catch (error) {
@@ -218,9 +228,9 @@ class Sync {
   }
 
   private async rename(): Promise<void> {
-    const { account, config } = this;
+    const { account, pds } = this;
     for (let attempt = 0; ; attempt += 1) {
-      const handle = handleFor(account.username, config.handleDomain, attempt);
+      const handle = handleFor(account.username, pds.handleDomain, attempt);
       try {
         if (handle !== account.handle) await this.call("com.atproto.identity.updateHandle", { body: { handle } });
         await this.update({ handle, handle_username: account.username });
@@ -259,7 +269,7 @@ class Sync {
   // ---- Session ---------------------------------------------------------------
 
   private signIn(identifier: string, password: string): Promise<Session> {
-    return xrpc<Session>(jamfulPds(this.config), "com.atproto.server.createSession", { body: { identifier, password } });
+    return xrpc<Session>(jamfulPds(this.pds), "com.atproto.server.createSession", { body: { identifier, password } });
   }
 
   private async keepSession(session: Session): Promise<string> {
@@ -301,7 +311,7 @@ class Sync {
     call: { params?: Record<string, string>; body?: unknown },
   ): Promise<T> {
     if (this.account.own) return xrpc<T>((await this.openOwn()).fetch, method, call);
-    const send = jamfulPds(this.config);
+    const send = jamfulPds(this.pds);
     try {
       return await xrpc<T>(send, method, { ...call, auth: `Bearer ${await this.token()}` });
     } catch (error) {
@@ -441,8 +451,8 @@ class Sync {
 
 type Dirty = { kind: "saved" | "friend" | "follow" | "curated"; key: string; version: number; at: number | null };
 
-async function deleteFromPds(config: AtprotoConfig, did: string): Promise<void> {
-  await xrpc(jamfulPds(config), "com.atproto.admin.deleteAccount", { auth: adminAuth(config), body: { did } });
+async function deleteFromPds(pds: PdsConfig, did: string): Promise<void> {
+  await xrpc(jamfulPds(pds), "com.atproto.admin.deleteAccount", { auth: adminAuth(pds), body: { did } });
 }
 
 type Leaving = { did: string; user_id: string; session_enc: string | null; curated_keys: string };
@@ -514,7 +524,8 @@ async function deleteAccounts(env: Env, config: AtprotoConfig): Promise<void> {
     const { did } = row;
     try {
       if (row.session_enc) await clearOwnAccount(config, db, row);
-      else await deleteFromPds(config, did);
+      else if (config.pds) await deleteFromPds(config.pds, did);
+      else throw new Error("no server for accounts");
       await db.prepare(`DELETE FROM atproto_deletions WHERE did = ?`).bind(did).run();
     } catch (error) {
       logWorkerError("atproto account deletion failed", error, { did });
@@ -536,8 +547,9 @@ export async function syncDue(env: Env): Promise<void> {
   await deleteAccounts(env, config);
   const now = Date.now();
   const due = await env.JAMFUL_D1.prepare(
+    // Without a server only existing accounts count, and the index in 0013 skips everyone else.
     `SELECT user_id FROM atproto_accounts WHERE next_sync_at <= ? AND lease_until < ?
-    ORDER BY next_sync_at LIMIT ${CRON_ACCOUNTS}`,
+    ${config.pds ? "" : "AND did IS NOT NULL"} ORDER BY next_sync_at LIMIT ${CRON_ACCOUNTS}`,
   )
     .bind(now, now)
     .all<{ user_id: string }>();
@@ -558,7 +570,7 @@ export function deleteAccountsSoon(c: { env: Env; ctx: ExecutionContext }): void
 
 /** `GET https://<name>.<handleDomain>/.well-known/atproto-did`, how other servers check a handle. */
 export async function resolveHandle(env: Env, url: URL): Promise<Response | null> {
-  const domain = atprotoConfig(env)?.handleDomain;
+  const domain = atprotoConfig(env)?.pds?.handleDomain;
   if (!domain || url.pathname !== "/.well-known/atproto-did" || !url.hostname.endsWith(`.${domain}`)) return null;
   const row = await env.JAMFUL_D1.prepare(`SELECT did FROM atproto_accounts WHERE handle = ? AND did IS NOT NULL`)
     .bind(url.hostname.toLowerCase())

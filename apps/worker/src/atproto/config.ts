@@ -11,41 +11,57 @@ export const PRIVATE_SPACE_TYPE = "social.jamful.private";
 export const PRIVATE_SPACE_KEY = "self";
 
 export type AtprotoConfig = {
-  pdsUrl: string;
-  adminPassword: string;
-  /** Handles are `<name>.<handleDomain>`. */
-  handleDomain: string;
   /** 32 bytes as hex. Encrypts the account passwords and sessions Jamful holds. */
   accountKey: string;
   /** For people who bring their own account. Null keeps that off. */
   client: ClientConfig | null;
+  /** The server where Jamful makes accounts for everyone else. Null: they have none. */
+  pds: PdsConfig | null;
+};
+
+export type PdsConfig = {
+  url: string;
+  adminPassword: string;
+  /** Handles are `<name>.<handleDomain>`. */
+  handleDomain: string;
 };
 
 export type ClientConfig = {
   /** This API's own address, without a slash at the end. */
   apiUrl: string;
   siteUrl: string;
-  /** Private key as a JWK. Proves to other hosts that a request is Jamful's. */
-  signingKey: string;
+  /** Private key as a JWK. Proves to other hosts that a request is Jamful's. Null in local dev, which needs none. */
+  signingKey: string | null;
 };
 
-/** Null until the first four are set. Everything else then works without AT Protocol. */
+/** In local dev, the plain address that Google and AT Protocol hosts accept: they refuse `*.localhost`. */
+export function loopbackApiUrl(env: Env): string | null {
+  const url = optionalVar(env, "API_URL")?.replace(/\/+$/, "");
+  return url && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(url) ? url : null;
+}
+
+/** Null until there is a key, and people's own accounts or a server to use it for. Everything else works without. */
 export function atprotoConfig(env: Env): AtprotoConfig | null {
-  const pdsUrl = optionalVar(env, "ATPROTO_PDS_URL");
-  const adminPassword = optionalVar(env, "ATPROTO_PDS_ADMIN_PASSWORD");
-  const handleDomain = optionalVar(env, "ATPROTO_HANDLE_DOMAIN");
   const accountKey = optionalVar(env, "ATPROTO_ACCOUNT_KEY");
-  if (!pdsUrl || !adminPassword || !handleDomain || !accountKey) return null;
+  if (!accountKey) return null;
+  const client = clientConfig(env);
+  const pds = pdsConfig(env);
+  return client || pds ? { accountKey, client, pds } : null;
+}
+
+function clientConfig(env: Env): ClientConfig | null {
+  const siteUrl = optionalVar(env, "SITE_URL") ?? "https://jamful.social";
+  const loopback = loopbackApiUrl(env);
+  if (loopback) return { apiUrl: loopback, siteUrl, signingKey: null };
   const signingKey = optionalVar(env, "ATPROTO_CLIENT_KEY");
   const apiUrl = optionalVar(env, "API_URL")?.replace(/\/+$/, "");
-  return {
-    pdsUrl: pdsUrl.replace(/\/+$/, ""),
-    adminPassword,
-    handleDomain: handleDomain.toLowerCase(),
-    accountKey,
-    client:
-      signingKey && apiUrl
-        ? { apiUrl, siteUrl: optionalVar(env, "SITE_URL") ?? "https://jamful.social", signingKey }
-        : null,
-  };
+  return signingKey && apiUrl ? { apiUrl, siteUrl, signingKey } : null;
+}
+
+function pdsConfig(env: Env): PdsConfig | null {
+  const url = optionalVar(env, "ATPROTO_PDS_URL");
+  const adminPassword = optionalVar(env, "ATPROTO_PDS_ADMIN_PASSWORD");
+  const handleDomain = optionalVar(env, "ATPROTO_HANDLE_DOMAIN");
+  if (!url || !adminPassword || !handleDomain) return null;
+  return { url: url.replace(/\/+$/, ""), adminPassword, handleDomain: handleDomain.toLowerCase() };
 }

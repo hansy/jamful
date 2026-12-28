@@ -19,6 +19,7 @@ export default defineConfig({
             EMAIL_DEV_OUTBOX: "1",
             ALLOW_INSECURE_GAME_URLS: "1",
             SITE_URL: "https://jamful.test",
+            API_URL: "https://api.jamful.test",
             X_CLIENT_ID: "test-x-client",
             X_CLIENT_SECRET: "",
             GOOGLE_CLIENT_ID: "test-google-client",

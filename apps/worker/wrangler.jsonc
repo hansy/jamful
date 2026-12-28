@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
-  // Production values. Local dev overrides SITE_URL (and sets the dev-only
+  // Production values. Local dev overrides SITE_URL and API_URL (and sets the dev-only
   // EMAIL_DEV_OUTBOX / ALLOW_INSECURE_GAME_URLS / DEV_RELAX_RATE_LIMITS flags)
   // in .env.local, written by scripts/dev-setup.ts. Never add dev flags here.
   "vars": {
@@ -14,9 +14,8 @@
     "EMAIL_FROM_ADDRESS": "no-reply@jamful.social",
   },
   // Secrets (wrangler secret put): JWT_SECRET, X_CLIENT_ID, X_CLIENT_SECRET,
-  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and for AT Protocol (docs/ATPROTO.md)
-  // ATPROTO_PDS_URL, ATPROTO_PDS_ADMIN_PASSWORD, ATPROTO_HANDLE_DOMAIN, ATPROTO_ACCOUNT_KEY,
-  // and ATPROTO_CLIENT_KEY for signing in with Bluesky.
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and for signing in with Bluesky (docs/ATPROTO.md)
+  // ATPROTO_ACCOUNT_KEY and ATPROTO_CLIENT_KEY.
   "d1_databases": [
     {
       "binding": "JAMFUL_D1",

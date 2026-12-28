@@ -33,21 +33,36 @@ const PRIVATE_SCOPE =
 
 const TIMEOUT_MS = 15_000;
 
-async function signingKeyOf(client: ClientConfig): Promise<JoseKey> {
-  return JoseKey.fromImportable(client.signingKey, "jamful");
+async function signingKeyOf(client: ClientConfig): Promise<JoseKey | null> {
+  return client.signingKey ? JoseKey.fromImportable(client.signingKey, "jamful") : null;
 }
 
 /** Served at `CLIENT_METADATA_PATH`, whose address is also Jamful's client id. */
 export async function clientMetadata(client: ClientConfig): Promise<OAuthClientMetadataInput> {
   const key = await signingKeyOf(client);
   const { apiUrl, siteUrl } = client;
+  const scope = `${PUBLIC_SCOPE} ${PRIVATE_SCOPE}`;
+  const redirectUri = `${apiUrl}/v2/auth/oauth/bluesky/callback`;
+  // Hosts can't read the file on a local server. For those, the id itself says it all.
+  if (!key) {
+    return {
+      client_id: `http://localhost?${new URLSearchParams({ scope, redirect_uri: redirectUri })}`,
+      redirect_uris: [redirectUri],
+      scope,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      application_type: "native",
+      token_endpoint_auth_method: "none",
+      dpop_bound_access_tokens: true,
+    } as OAuthClientMetadataInput;
+  }
   return {
     client_id: `${apiUrl}${CLIENT_METADATA_PATH}`,
     client_name: "Jamful",
     tos_uri: `${siteUrl}/tos`,
     policy_uri: `${siteUrl}/privacy`,
-    redirect_uris: [`${apiUrl}/v2/auth/oauth/bluesky/callback`],
-    scope: `${PUBLIC_SCOPE} ${PRIVATE_SCOPE}`,
+    redirect_uris: [redirectUri],
+    scope,
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     application_type: "web",
@@ -73,10 +88,11 @@ type Stores = {
 
 async function buildClient(client: ClientConfig, stores: Stores): Promise<OAuthClient> {
   const { state, session } = stores;
+  const key = await signingKeyOf(client);
   return new OAuthClient({
     responseMode: "query",
     clientMetadata: await clientMetadata(client),
-    keyset: [await signingKeyOf(client)],
+    keyset: key ? [key] : undefined,
     // Workers have no DNS lookups of their own, so this one goes over HTTPS.
     handleResolver: new AtprotoDohHandleResolver({
       dohEndpoint: "https://cloudflare-dns.com/dns-query",
@@ -130,7 +146,8 @@ export async function beginOwnAccount(
   const unknown = () => new ApiError("handle_not_found", "No account has that handle. Check the spelling.");
   const wellFormed = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
   // Accounts Jamful runs aren't anyone's own: nobody has their password.
-  if (!wellFormed.test(handle) || handle.endsWith(`.${config.handleDomain}`)) throw unknown();
+  const ours = config.pds && handle.endsWith(`.${config.pds.handleDomain}`);
+  if (!wellFormed.test(handle) || ours) throw unknown();
   let kept: { key: string; data: InternalStateData } | undefined;
   const client = await buildClient(config.client, {
     state: { get: () => undefined, set: (key, data) => void (kept = { key, data }) },

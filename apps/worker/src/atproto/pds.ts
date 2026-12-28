@@ -1,4 +1,4 @@
-import type { AtprotoConfig } from "./config";
+import type { PdsConfig } from "./config";
 
 /** The few calls Jamful makes to AT Protocol servers (PDSs). */
 
@@ -20,9 +20,9 @@ const TIMEOUT_MS = 15_000;
 export type Send = (path: string, init: RequestInit) => Promise<Response>;
 
 export const jamfulPds =
-  (config: AtprotoConfig): Send =>
+  (config: PdsConfig): Send =>
   (path, init) =>
-    fetch(`${config.pdsUrl}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    fetch(`${config.url}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
 type Call = { params?: Record<string, string>; body?: unknown; auth?: string };
 
@@ -49,7 +49,7 @@ export async function xrpc<T = unknown>(send: Send, method: string, call: Call =
   return json as T;
 }
 
-export function adminAuth(config: AtprotoConfig): string {
+export function adminAuth(config: PdsConfig): string {
   return `Basic ${btoa(`admin:${config.adminPassword}`)}`;
 }
 

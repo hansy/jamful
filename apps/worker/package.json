@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun run dev:setup && bun run migrate:local && portless api.jamful sh -c 'wrangler dev --ip \"${HOST:-127.0.0.1}\" --port \"${PORT:-8787}\"'",
+    "dev": "bun run dev:setup && bun run migrate:local && portless api.jamful --app-port 8787 sh -c 'wrangler dev --ip \"${HOST:-127.0.0.1}\" --port \"${PORT:-8787}\"'",
     "dev:local": "bun run dev:setup && bun run migrate:local && wrangler dev --ip 127.0.0.1 --port ${PORT:-8787}",
     "dev:setup": "bun ./scripts/dev-setup.ts",
     "seed:local": "bun run dev:setup && bun ./scripts/seed-local.ts",
