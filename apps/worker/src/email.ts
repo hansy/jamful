@@ -29,16 +29,12 @@ async function hmacHex(key: string, message: string): Promise<string> {
   return toHex(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(message)));
 }
 
-/** `HMAC-SHA256(EMAIL_HASH_KEY, normalized_email)`. The address itself is never stored. */
-export async function hashEmail(env: Env, normalizedEmail: string): Promise<string> {
-  return hmacHex(requireVar(env, "EMAIL_HASH_KEY"), normalizedEmail);
-}
-
-// Codes are for signing in. `recover` is what the table and earlier hashes call that.
+// Codes are for signing in. `recover` is what the table calls that.
 const PURPOSE = "recover";
 
-async function hashCode(env: Env, emailHash: string, code: string): Promise<string> {
-  return hmacHex(requireVar(env, "EMAIL_HASH_KEY"), `code:${PURPOSE}:${emailHash}:${code}`);
+/** Keyed, because six digits alone are quick to guess from a plain hash. */
+async function hashCode(env: Env, email: string, code: string): Promise<string> {
+  return hmacHex(requireVar(env, "JWT_SECRET"), `email-code:${email}:${code}`);
 }
 
 function generateCode(): string {
@@ -58,38 +54,34 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 }
 
 /** Creates a fresh single-use code (replacing earlier ones for the same email) and delivers it. */
-export async function issueEmailCode(
-  env: Env,
-  request: Request,
-  input: { email: string; emailHash: string },
-): Promise<void> {
+export async function issueEmailCode(env: Env, request: Request, email: string): Promise<void> {
   const outbox = devFlag(env, request, "EMAIL_DEV_OUTBOX");
   if (!outbox && !env.EMAIL) {
     throw new ApiError("misconfigured");
   }
   const code = generateCode();
   const now = Date.now();
-  const codeHash = await hashCode(env, input.emailHash, code);
+  const codeHash = await hashCode(env, email, code);
   const db = env.JAMFUL_D1;
   const statements = [
-    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email_hash = ?`).bind(PURPOSE, input.emailHash),
+    db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email = ?`).bind(PURPOSE, email),
     db.prepare(`DELETE FROM email_codes WHERE expires_at < ?`).bind(now - EMAIL_CODE_TTL_MS),
     db.prepare(
-      `INSERT INTO email_codes (id, purpose, email_hash, user_id, code_hash, attempts, created_at, expires_at)
+      `INSERT INTO email_codes (id, purpose, email, user_id, code_hash, attempts, created_at, expires_at)
       VALUES (?, ?, ?, NULL, ?, 0, ?, ?)`,
-    ).bind(crypto.randomUUID(), PURPOSE, input.emailHash, codeHash, now, now + EMAIL_CODE_TTL_MS),
+    ).bind(crypto.randomUUID(), PURPOSE, email, codeHash, now, now + EMAIL_CODE_TTL_MS),
   ];
   if (outbox) {
     statements.push(
       db.prepare(
-        `INSERT INTO dev_email_outbox (email_hash, purpose, code, created_at) VALUES (?, ?, ?, ?)
-        ON CONFLICT(email_hash) DO UPDATE SET purpose = excluded.purpose, code = excluded.code, created_at = excluded.created_at`,
-      ).bind(input.emailHash, PURPOSE, code, now),
+        `INSERT INTO dev_email_outbox (email, purpose, code, created_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET purpose = excluded.purpose, code = excluded.code, created_at = excluded.created_at`,
+      ).bind(email, PURPOSE, code, now),
     );
   }
   await db.batch(statements);
   if (outbox) return;
-  await sendCodeEmail(env, input.email, code);
+  await sendCodeEmail(env, email, code);
 }
 
 async function sendCodeEmail(env: Env, to: string, code: string): Promise<void> {
@@ -124,16 +116,16 @@ async function sendCodeEmail(env: Env, to: string, code: string): Promise<void> 
 }
 
 /** Checks a code and consumes it. Throws `code_invalid` / `code_expired` otherwise. */
-export async function consumeEmailCode(env: Env, input: { emailHash: string; code: unknown }): Promise<void> {
+export async function consumeEmailCode(env: Env, input: { email: string; code: unknown }): Promise<void> {
   const code = typeof input.code === "string" ? input.code.trim() : "";
   const db = env.JAMFUL_D1;
   const row = await db
     .prepare(
       `SELECT id, code_hash, expires_at FROM email_codes
-      WHERE purpose = ? AND email_hash = ?
+      WHERE purpose = ? AND email = ?
       ORDER BY created_at DESC LIMIT 1`,
     )
-    .bind(PURPOSE, input.emailHash)
+    .bind(PURPOSE, input.email)
     .first<{ id: string; code_hash: string; expires_at: number }>();
   if (!row) throw new ApiError("code_invalid", "That code isn't right. Request a new one.");
   // A code that no longer works stays until the next one is sent, so that every try says why.
@@ -151,12 +143,12 @@ export async function consumeEmailCode(env: Env, input: { emailHash: string; cod
   if (!/^\d{6}$/.test(code)) {
     throw new ApiError("code_invalid", "That code isn't right.");
   }
-  const candidate = await hashCode(env, input.emailHash, code);
+  const candidate = await hashCode(env, input.email, code);
   if (!timingSafeEqualHex(candidate, row.code_hash)) {
     throw new ApiError("code_invalid", "That code isn't right.");
   }
   // Single use: delete it. `changes` guards against two concurrent verifications.
   const deleted = await db.prepare(`DELETE FROM email_codes WHERE id = ?`).bind(row.id).run();
   if (!deleted.meta.changes) throw new ApiError("code_invalid", "That code was already used.");
-  await db.prepare(`DELETE FROM dev_email_outbox WHERE email_hash = ?`).bind(input.emailHash).run();
+  await db.prepare(`DELETE FROM dev_email_outbox WHERE email = ?`).bind(input.email).run();
 }

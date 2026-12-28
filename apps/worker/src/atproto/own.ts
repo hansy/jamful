@@ -76,7 +76,7 @@ export async function resolveOwnAccount(
 /** Goes back to an account that Jamful runs. */
 export async function disconnectOwnAccount(db: D1Database, user: UserRow): Promise<UserRow> {
   if (!user.atproto_did) return user;
-  if (!user.email_hash && !user.google_user_id && !user.x_user_id) {
+  if (!user.email && !user.google_user_id && !user.x_user_id) {
     throw new ApiError("only_sign_in", "Add another way to sign in first.");
   }
   await db.batch([

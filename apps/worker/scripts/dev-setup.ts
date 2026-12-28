@@ -46,7 +46,6 @@ const original = envText;
 // Secrets generated once and kept.
 for (const [key, generate, label] of [
   ["JWT_SECRET", () => `dev-only-${randomBytes(32).toString("hex")}`, "a local JWT secret"],
-  ["EMAIL_HASH_KEY", () => `dev-only-${randomBytes(32).toString("hex")}`, "a local email hash key"],
 ] as const) {
   const existing = readEnvValue(envText, key);
   if (!existing) {

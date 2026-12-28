@@ -151,14 +151,13 @@ describe("signing in with Google or X", () => {
     expect(separate.body.user.verified.email).toBe(false);
   });
 
-  it("stores no token and no address", async () => {
-    claims = { ...claims, email: "find.me@gmail.com", email_verified: true };
+  it("stores no token", async () => {
     const { flow } = await start("google");
     await callback("google", { state: flow, code: "c" });
     const rows = [
       ...(await env.JAMFUL_D1.prepare("SELECT * FROM oauth_flows").all()).results,
       ...(await env.JAMFUL_D1.prepare("SELECT * FROM users").all()).results,
     ];
-    expect(JSON.stringify(rows)).not.toMatch(/google-access|find\.me/);
+    expect(JSON.stringify(rows)).not.toMatch(/google-access/);
   });
 });

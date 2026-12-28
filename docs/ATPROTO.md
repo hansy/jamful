@@ -54,7 +54,7 @@ For the accounts Jamful runs:
 - **Handles:** `alice` becomes `alice.<handle domain>`. Usernames follow the rules for handles
   (`USERNAME_PATTERN`), so the two are the same, unless the server has that one taken or reserved. Then it gets
   four digits.
-- **Email:** the server insists on an address, and Jamful doesn't store real ones. Each account gets a
+- **Email:** the server insists on an address, and it never gets the player's real one. Each account gets a
   made-up one at `users.jamful.social`, which must never receive mail.
 - **Deleting an account** deletes it on the AT Protocol server too, along with other people's follow and
   friend records that name it.
@@ -146,6 +146,6 @@ The steps, in `src/oauth.ts`:
 
 No new browser permission is needed.
 
-Only a hash of the Google address is kept, as with email sign-in. If that address already has an account, Google
-signs in to it when the address is Gmail or Google Workspace. For other addresses the person has to use
-email, because Google doesn't guarantee they still own the address.
+A Gmail or Google Workspace address is stored, as with email sign-in, and if it already has an account, Google
+signs in to that one. Google doesn't guarantee who owns any other address, so those aren't stored, and if one
+already has an account the person has to use email.

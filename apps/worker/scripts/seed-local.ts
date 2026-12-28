@@ -12,7 +12,7 @@
  */
 import { packAvatar, outfits, normalize } from "@jamful/avatar";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -35,10 +35,6 @@ const sizes = (positionals.length ? positionals : ["small"]) as Size[];
 if (sizes.some((size) => !SIZES.includes(size))) throw new Error(`Sizes are ${SIZES.join(", ")}.`);
 const persistTo = values["persist-to"] ? ["--persist-to", resolve(values["persist-to"])] : [];
 
-/** Bun reads .env.local into the environment. The value is never printed. */
-const emailKey = process.env.EMAIL_HASH_KEY;
-if (!emailKey) throw new Error("No EMAIL_HASH_KEY. Run this from apps/worker, after `bun run dev:setup`.");
-
 const NOW = Date.now();
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -54,7 +50,7 @@ const quote = (value: Value) =>
 /** Rows gathered per table, written in the order the tables are first used here. */
 const tables = new Map<string, { columns: string[]; rows: string[] }>();
 for (const [table, columns] of Object.entries({
-  users: "id username username_norm username_is_generated email_hash avatar friend_code created_at updated_at last_login_at",
+  users: "id username username_norm username_is_generated email avatar friend_code created_at updated_at last_login_at",
   friendships: "user_id friend_user_id created_at",
   follows: "follower_user_id followed_user_id created_at",
   saved_games: "user_id key url title saved_at curated_key curated_at",
@@ -100,8 +96,7 @@ function avatar(outfit: string, color: number): string {
 /** The id says which size made it, so a second run can take exactly those away. */
 function person(size: Size, name: string, look: string | null, code: string | null = null): string {
   const id = `usr_seed_${size}_${name}`;
-  const email = createHmac("sha256", emailKey!).update(`${name}@example.test`).digest("hex");
-  insert("users", id, name, name, 0, email, look, code, NOW - 30 * DAY, NOW, NOW);
+  insert("users", id, name, name, 0, `${name}@example.test`, look, code, NOW - 30 * DAY, NOW, NOW);
   return id;
 }
 

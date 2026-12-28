@@ -42,7 +42,6 @@ alone. `--closes` makes them close the game after a while.
 | Var | Value | Purpose |
 |---|---|---|
 | `JWT_SECRET` | generated | session signing |
-| `EMAIL_HASH_KEY` | generated | HMAC of emails and email codes |
 | `EMAIL_DEV_OUTBOX` | `1` | don't send email, store codes for `GET /v2/dev/outbox` |
 | `ALLOW_INSECURE_GAME_URLS` | `1` | accept `http://localhost` / `http://127.0.0.1` presence URLs |
 | `DEV_RELAX_RATE_LIMITS` | `1` | rate limits x100 for automated testing |
@@ -267,7 +266,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved and curated games, profiles, Discover, following |
 | `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
 | `src/friends.ts`, `src/friend-codes.ts` | social graph logic |
-| `src/email.ts` | email normalization/HMAC, 6-digit codes, Email Service / dev outbox |
+| `src/email.ts` | email normalization, 6-digit codes, Email Service / dev outbox |
 | `src/rate-limit.ts` | fixed-window limits in D1 (`rate_limits`, subjects stored as HMACs) |
 | `src/presence.ts`, `src/game-url.ts`, `src/feed.ts`, `src/games.ts` | URL validation, feed assembly, the games Jamful knows and random picks |
 | `src/x-account.ts`, `src/auth-x.ts`, `src/auth-jwt.ts`, `src/session.ts` | X OAuth (users.read tweet.read, no stored tokens), JWT |
@@ -276,9 +275,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 
 ## Production setup (owner)
 
-1. Secrets: `wrangler secret put EMAIL_HASH_KEY` (long random string, e.g. `openssl rand -hex 32`;
-   never change it, or every stored email hash stops matching). `JWT_SECRET`, `X_CLIENT_ID`,
-   `X_CLIENT_SECRET` stay as they are. Delete the old ones:
+1. Secrets: `JWT_SECRET`, `X_CLIENT_ID`, `X_CLIENT_SECRET` stay as they are. Delete the old ones:
    `wrangler secret delete X_REFRESH_TOKEN_ENC_KEY` and `X_REFRESH_TOKEN_ENC_KID`.
 2. Email Service: onboard the sender domain (`wrangler email sending enable jamful.social`, or
    the dashboard) and wait for its DNS records (SPF/DKIM) to verify. The binding only allows

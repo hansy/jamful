@@ -20,7 +20,7 @@ export type UserRow = {
   username_changed_at: number | null;
   x_user_id: string | null;
   x_username: string | null;
-  email_hash: string | null;
+  email: string | null;
   google_user_id: string | null;
   /** Their own AT Protocol account, if they signed in with it. */
   atproto_did: string | null;
@@ -35,7 +35,7 @@ export type UserRow = {
 };
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
-  x_user_id, x_username, email_hash, google_user_id, atproto_did, atproto_handle,
+  x_user_id, x_username, email, google_user_id, atproto_did, atproto_handle,
   avatar, hidden, follower_count, created_at, updated_at, last_login_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
@@ -71,7 +71,7 @@ export async function setHidden(db: D1Database, user: UserRow, hidden: boolean):
 
 /** There is some way back into this account. */
 export function hasSignIn(user: UserRow): boolean {
-  return Boolean(user.email_hash || user.google_user_id || user.x_user_id || user.atproto_did);
+  return Boolean(user.email || user.google_user_id || user.x_user_id || user.atproto_did);
 }
 
 export function usernameChangeAvailableAt(user: UserRow, now = Date.now()): number | null {
@@ -88,7 +88,7 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     avatar: user.avatar,
     hidden: Boolean(user.hidden),
     verified: {
-      email: Boolean(user.email_hash),
+      email: Boolean(user.email),
       google: Boolean(user.google_user_id),
       bluesky: user.atproto_did && (user.atproto_handle ?? user.atproto_did),
       x_username: user.x_user_id ? (user.x_username ?? null) : null,
@@ -117,10 +117,10 @@ export async function getUserByXId(db: D1Database, xUserId: string): Promise<Use
     .first<UserRow>();
 }
 
-export async function getUserByEmailHash(db: D1Database, emailHash: string): Promise<UserRow | null> {
+export async function getUserByEmail(db: D1Database, email: string): Promise<UserRow | null> {
   return db
-    .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email_hash = ?`)
-    .bind(emailHash)
+    .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`)
+    .bind(email)
     .first<UserRow>();
 }
 
@@ -140,8 +140,8 @@ const CREATE_USER_ATTEMPTS = 12;
 /** How a new account is signed in to. It has at least one. */
 type SignIn =
   | { xUserId: string; xUsername?: string }
-  | { emailHash: string }
-  | { googleUserId: string; emailHash?: string }
+  | { email: string }
+  | { googleUserId: string; email?: string }
   | { atprotoDid: string };
 
 /**
@@ -150,7 +150,7 @@ type SignIn =
  * the number grows to 4 digits.
  */
 export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRow> {
-  const options: { xUserId?: string; xUsername?: string; emailHash?: string; googleUserId?: string; atprotoDid?: string } =
+  const options: { xUserId?: string; xUsername?: string; email?: string; googleUserId?: string; atprotoDid?: string } =
     signIn;
   const now = Date.now();
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
@@ -161,7 +161,7 @@ export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRo
         .prepare(
           `INSERT INTO users (
             id, username, username_norm, username_is_generated, username_changed_at,
-            x_user_id, x_username, email_hash, google_user_id, atproto_did,
+            x_user_id, x_username, email, google_user_id, atproto_did,
             created_at, updated_at, last_login_at
           ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
@@ -171,7 +171,7 @@ export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRo
           username,
           options.xUserId ?? null,
           options.xUserId ? (options.xUsername ?? null) : null,
-          options.emailHash ?? null,
+          options.email ?? null,
           options.googleUserId ?? null,
           options.atprotoDid ?? null,
           now,
@@ -196,15 +196,15 @@ export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRo
 }
 
 /** The account that owns a proven email address, made now if there is none. */
-export async function findOrCreateByEmail(db: D1Database, emailHash: string): Promise<UserRow> {
-  const owner = await getUserByEmailHash(db, emailHash);
+export async function findOrCreateByEmail(db: D1Database, email: string): Promise<UserRow> {
+  const owner = await getUserByEmail(db, email);
   if (owner) return owner;
   try {
-    return await createUser(db, { emailHash });
+    return await createUser(db, { email });
   } catch (error) {
     // Someone else claimed the address between the lookup and the insert.
     if (!isUniqueViolation(error)) throw error;
-    const winner = await getUserByEmailHash(db, emailHash);
+    const winner = await getUserByEmail(db, email);
     if (!winner) throw error;
     return winner;
   }
@@ -322,8 +322,11 @@ export async function deleteUser(db: D1Database, user: UserRow): Promise<void> {
     ...accountRemoved(db, user.id),
     db.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id),
   ];
-  if (user.email_hash) {
-    statements.push(db.prepare(`DELETE FROM dev_email_outbox WHERE email_hash = ?`).bind(user.email_hash));
+  if (user.email) {
+    statements.push(
+      db.prepare(`DELETE FROM email_codes WHERE email = ?`).bind(user.email),
+      db.prepare(`DELETE FROM dev_email_outbox WHERE email = ?`).bind(user.email),
+    );
   }
   await db.batch(statements);
 }

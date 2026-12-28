@@ -30,5 +30,5 @@ it("no answer holds an email address, a visit id or anything private about someo
   const all = JSON.stringify([others, await get("/v2/me", player.token)]);
   expect(JSON.stringify(others)).not.toContain("RealXHandle");
   for (const secret of [email.split("@")[0]!, sid, "y=secret", "private.example.com"]) expect(all).not.toContain(secret);
-  expect(all).not.toMatch(/email_hash|x_user_id|google_user_id|username_norm|code_hash|refresh/);
+  expect(all).not.toMatch(/x_user_id|google_user_id|username_norm|code_hash|refresh/);
 });

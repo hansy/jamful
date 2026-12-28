@@ -37,7 +37,7 @@ Decisions already made by the product owner (do not relitigate):
   addresses are never sent. The server does not store the report or the IP address with the totals.
 - Game URLs are stored as origin + path only. Query strings and hashes are dropped server side
   and client side before sending.
-- Email addresses are never stored. Only `HMAC-SHA256(EMAIL_HASH_KEY, normalized_email)` is stored.
+- Email addresses are stored as they are (trimmed, lowercase), only to sign in with. No answer from the API holds one.
 - No X refresh tokens are stored. X scopes are `users.read tweet.read` only.
 - There is no user directory, search, or browse. Lookup is by exact username only. Who follows someone is never
   listed, only how many.
@@ -87,7 +87,7 @@ X sign-in rules:
 | `POST /v2/auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
-  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email hash and per IP.
+  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email address and per IP.
 - Production sending uses Cloudflare Email Service (load the `cloudflare-email-service` skill and
   follow current docs). Sender domain is `jamful.social`.
 - Dev mode: when the var `EMAIL_DEV_OUTBOX=1` is set (only ever in `.env.local`, written by

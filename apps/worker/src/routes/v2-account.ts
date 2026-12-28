@@ -5,7 +5,7 @@ import {
 } from "@jamful/shared";
 import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
 import { wake } from "../atproto/changes";
-import { consumeEmailCode, hashEmail, issueEmailCode, normalizeEmail } from "../email";
+import { consumeEmailCode, issueEmailCode, normalizeEmail } from "../email";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
 import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { Router } from "../router";
@@ -71,21 +71,19 @@ export function registerAccountRoutes(router: Router): void {
   router.post("/v2/auth/email/start", async ({ request, env }) => {
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
-    const emailHash = await hashEmail(env, email);
     await enforceRateLimit(env, request, "emailSendPerIp", clientIp(request));
-    await enforceRateLimit(env, request, "emailSendPerEmail", emailHash);
-    await issueEmailCode(env, request, { email, emailHash });
+    await enforceRateLimit(env, request, "emailSendPerEmail", email);
+    await issueEmailCode(env, request, email);
     return json(OK);
   });
 
   router.post("/v2/auth/email/verify", async ({ request, env }) => {
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
-    const emailHash = await hashEmail(env, email);
     await enforceRateLimit(env, request, "emailVerifyPerIp", clientIp(request));
-    await enforceRateLimit(env, request, "emailVerifyPerEmail", emailHash);
-    await consumeEmailCode(env, { emailHash, code: body.code });
-    const user = await findOrCreateByEmail(env.JAMFUL_D1, emailHash);
+    await enforceRateLimit(env, request, "emailVerifyPerEmail", email);
+    await consumeEmailCode(env, { email, code: body.code });
+    const user = await findOrCreateByEmail(env.JAMFUL_D1, email);
     await touchLogin(env.JAMFUL_D1, user.id);
     await wake(env.JAMFUL_D1, user.id).run();
     return json(await sessionResponse(env, user));

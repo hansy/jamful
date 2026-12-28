@@ -6,10 +6,10 @@ import { resolveOwnAccount } from "./atproto/own";
 import { buildXAuthorizationUrl, exchangeXAuthorizationCode, fetchXMe, type XUser } from "./auth-x";
 import { fromBase64url, toBase64url } from "./bytes";
 import { isUniqueViolation } from "./db";
-import { hashEmail, normalizeEmail } from "./email";
+import { normalizeEmail } from "./email";
 import { ApiError, optionalVar, requireVar } from "./http";
 import { logWorkerError } from "./public-errors";
-import { createUser, getUserByEmailHash, getUserByGoogleId, getUserById, type UserRow } from "./users";
+import { createUser, getUserByEmail, getUserByGoogleId, getUserById, type UserRow } from "./users";
 import { resolveXUser } from "./x-account";
 
 /** Signing in with Google, X or Bluesky in an ordinary tab. The steps are in packages/shared/src/social.ts. */
@@ -24,10 +24,10 @@ type Identity =
   | {
       provider: "google";
       id: string;
-      /** Keyed hash of the address, only when Google itself vouches for who owns it. */
-      email_hash: string | null;
-      /** Keyed hash of any other address, only to notice that an account already uses it. */
-      unproven_email_hash: string | null;
+      /** The address, only when Google itself vouches for who owns it. */
+      email: string | null;
+      /** Any other address, only to notice that an account already uses it. */
+      unproven_email: string | null;
     };
 
 type Flow = {
@@ -81,7 +81,7 @@ export async function startOAuth(
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    // The address is hashed, then dropped, so that Google and email codes lead to the same account.
+    // The address, so that Google and email codes lead to the same account.
     scope: "openid email",
     state: flow,
     nonce: flow,
@@ -213,13 +213,13 @@ async function googleIdentity(env: Env, flow: Flow, code: string): Promise<Ident
   ) {
     throw new Error("google id token rejected");
   }
-  const identity: Identity = { provider: "google", id: claims.sub, email_hash: null, unproven_email_hash: null };
+  const identity: Identity = { provider: "google", id: claims.sub, email: null, unproven_email: null };
   if (typeof claims.email === "string" && claims.email_verified === true) {
     const email = normalizeEmail(claims.email);
     // Google runs these mailboxes. For any other address it only checked once,
     // maybe years ago, so the address may belong to someone else by now.
     const google = email.endsWith("@gmail.com") || typeof claims.hd === "string";
-    identity[google ? "email_hash" : "unproven_email_hash"] = await hashEmail(env, email);
+    identity[google ? "email" : "unproven_email"] = email;
   }
   return identity;
 }
@@ -257,7 +257,7 @@ export async function claimOAuth(
 async function resolveGoogleUser(db: D1Database, identity: Extract<Identity, { provider: "google" }>): Promise<UserRow> {
   const linked = await getUserByGoogleId(db, identity.id);
   if (linked) return linked;
-  const owner = identity.email_hash ? await getUserByEmailHash(db, identity.email_hash) : null;
+  const owner = identity.email ? await getUserByEmail(db, identity.email) : null;
   if (owner) {
     // An account keeps the Google account it has.
     if (owner.google_user_id) {
@@ -276,11 +276,11 @@ async function resolveGoogleUser(db: D1Database, identity: Extract<Identity, { p
     if (!updated) throw new ApiError("unauthorized");
     return updated;
   }
-  if (identity.unproven_email_hash && (await getUserByEmailHash(db, identity.unproven_email_hash))) {
+  if (identity.unproven_email && (await getUserByEmail(db, identity.unproven_email))) {
     throw new ApiError("email_in_use", "An account already uses that email. Sign in with an email code.");
   }
   try {
-    return await createUser(db, { googleUserId: identity.id, emailHash: identity.email_hash ?? undefined });
+    return await createUser(db, { googleUserId: identity.id, email: identity.email ?? undefined });
   } catch (error) {
     // Lost a race with the same person signing in twice at once.
     const winner = await getUserByGoogleId(db, identity.id);

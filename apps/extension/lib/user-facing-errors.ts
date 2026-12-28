@@ -1,7 +1,7 @@
 import { JamfulApiError } from "@jamful/extension-api";
 
 const INTERNAL_MESSAGE_PATTERN =
-  /\b(JWT_SECRET|X_CLIENT_ID|X_CLIENT_SECRET|EMAIL_HASH_KEY|code_challenge|code_verifier|redirect_uri|chromiumapp\.org|AES-GCM|base64|stack|TypeError|undefined)\b|^API \d+:|^\{.*\}$/i;
+  /\b(JWT_SECRET|X_CLIENT_ID|X_CLIENT_SECRET|code_challenge|code_verifier|redirect_uri|chromiumapp\.org|AES-GCM|base64|stack|TypeError|undefined)\b|^API \d+:|^\{.*\}$/i;
 
 /**
  * Error raised by `lib/client.ts` when a background call fails. `code` is an

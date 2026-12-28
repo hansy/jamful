@@ -16,7 +16,6 @@ export default defineConfig({
           bindings: {
             TEST_MIGRATIONS: migrations,
             JWT_SECRET: "test-jwt-secret-not-for-production",
-            EMAIL_HASH_KEY: "test-email-hash-key",
             EMAIL_DEV_OUTBOX: "1",
             ALLOW_INSECURE_GAME_URLS: "1",
             SITE_URL: "https://jamful.test",

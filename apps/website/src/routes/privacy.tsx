@@ -28,7 +28,7 @@ function PrivacyPage() {
           <li>your username and avatar;</li>
           <li>your saved games, and which of them you curated;</li>
           <li>your friends, your friend code and the people you follow;</li>
-          <li>a keyed hash of your email address. The address itself is not stored;</li>
+          <li>your email address, if you sign in with an email code or a Google account;</li>
           <li>
             if you sign in with Google, X or Bluesky, the id that service gives your account, and your X or
             Bluesky handle.

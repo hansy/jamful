@@ -13,7 +13,6 @@ declare namespace Cloudflare {
 		API_URL: "https://api.jamful.social";
 		EMAIL_FROM_ADDRESS: "no-reply@jamful.social";
 		JWT_SECRET: string;
-		EMAIL_HASH_KEY: string;
 		X_CLIENT_ID: string;
 		X_CLIENT_SECRET: string;
 		GOOGLE_CLIENT_ID: string;
@@ -30,7 +29,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "SITE_URL" | "API_URL" | "EMAIL_FROM_ADDRESS" | "JWT_SECRET" | "EMAIL_HASH_KEY" | "X_CLIENT_ID" | "X_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "ATPROTO_PDS_URL" | "ATPROTO_PDS_ADMIN_PASSWORD" | "ATPROTO_HANDLE_DOMAIN" | "ATPROTO_ACCOUNT_KEY" | "ATPROTO_CLIENT_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "SITE_URL" | "API_URL" | "EMAIL_FROM_ADDRESS" | "JWT_SECRET" | "X_CLIENT_ID" | "X_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "ATPROTO_PDS_URL" | "ATPROTO_PDS_ADMIN_PASSWORD" | "ATPROTO_HANDLE_DOMAIN" | "ATPROTO_ACCOUNT_KEY" | "ATPROTO_CLIENT_KEY">> {}
 }
 
 // Begin runtime types

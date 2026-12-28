@@ -12,23 +12,22 @@ const start = (email: unknown, ip?: string) => api("POST", "/v2/auth/email/start
 const verify = (email: string, code: string) => api<SessionResponse>("POST", "/v2/auth/email/verify", { body: { email, code } });
 
 describe("email codes (dev outbox)", () => {
-  it("sends a 6-digit code and stores only a hash", async () => {
+  it("sends a 6-digit code and stores only a hash of it", async () => {
     const email = freshEmail();
     expect((await start(`  ${email.toUpperCase()} `)).body).toEqual({ ok: true });
     const code = await outboxCode(email);
     expect(code).toMatch(/^\d{6}$/);
+    const codes = JSON.stringify(await env.JAMFUL_D1.prepare("SELECT code_hash FROM email_codes WHERE email = ?").bind(email).all());
+    expect(codes).toMatch(/"[0-9a-f]{64}"/);
+    expect(codes).not.toContain(`"${code}"`);
     const res = await verify(email, code);
     expect(res.status).toBe(200);
     expect(res.body.user.verified.email).toBe(true);
 
-    const row = await env.JAMFUL_D1.prepare("SELECT email_hash FROM users WHERE id = ?")
+    const row = await env.JAMFUL_D1.prepare("SELECT email FROM users WHERE id = ?")
       .bind(res.body.user.id)
-      .first<{ email_hash: string }>();
-    expect(row?.email_hash).toMatch(/^[0-9a-f]{64}$/);
-    const dump = JSON.stringify(
-      await env.JAMFUL_D1.prepare("SELECT * FROM users").all(),
-    ) + JSON.stringify(await env.JAMFUL_D1.prepare("SELECT * FROM email_codes").all());
-    expect(dump).not.toContain(email);
+      .first<{ email: string }>();
+    expect(row?.email).toBe(email);
 
     // Single use.
     expect((await verify(email, code)).body.error).toBe("code_invalid");

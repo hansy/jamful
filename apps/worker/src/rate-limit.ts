@@ -33,8 +33,8 @@ export const RATE_LIMITS = {
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
 /**
- * Subjects (IP addresses, user ids, email hashes) are stored only as a keyed
- * HMAC, so the table never holds a raw IP. Rows are pruned after two days.
+ * Subjects (IP addresses, user ids, email addresses) are stored only as a keyed
+ * HMAC, so the table never holds a raw IP or address. Rows are pruned after two days.
  */
 async function subjectKey(env: Env, subject: string): Promise<string> {
   const secret = optionalVar(env, "JWT_SECRET") ?? "jamful-rate-limit";
