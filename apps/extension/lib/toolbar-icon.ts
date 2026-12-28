@@ -1,4 +1,4 @@
-/** The number on the toolbar button (background only). */
+/** The toolbar button (background only). Grey unless a tab is told otherwise. */
 import { browser } from "wxt/browser";
 import type { SquadState } from "@jamful/shared";
 
@@ -18,4 +18,13 @@ export async function showBadge(state: SquadState): Promise<void> {
   } catch {
     /* only decoration */
   }
+}
+
+const SIZES = [16, 24, 32];
+const paths = (prefix: string) => Object.fromEntries(SIZES.map((size) => [String(size), `/icon/${prefix}${size}.png`]));
+
+/** Amber on a tab where friends can see you playing `game`, grey for null. Rejects when the tab is gone. */
+export async function showPlaying(tabId: number, game: string | null): Promise<void> {
+  await browser.action.setIcon({ tabId, path: paths(game ? "" : "idle-") });
+  await browser.action.setTitle({ tabId, title: game ? `Playing ${game}` : browser.runtime.getManifest().name });
 }

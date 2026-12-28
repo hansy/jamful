@@ -2,7 +2,7 @@
  * Shapes of everything stored in `browser.storage.local`, with defensive
  * coercers. Pure (no browser calls) so both the background and UI can use it.
  */
-import type { FeedResponse, FriendsResponse, Me, SquadState, UserPreview } from "@jamful/shared";
+import type { FeedResponse, Me, SquadState, UserPreview } from "@jamful/shared";
 import {
   coerceFeedResponse,
   coerceLikeRecord,
@@ -188,8 +188,15 @@ export function coerceFeedCache(raw: unknown): FeedCache {
 
 // ---- Friends cache -----------------------------------------------------------
 
-/** Friends, and the people you follow. */
-export type People = FriendsResponse & { following: UserPreview[] };
+/** Friends, and the people you follow: as many as were loaded, and where the rest starts (null: that is all). */
+export type People = {
+  friends: UserPreview[];
+  following: UserPreview[];
+  next: Record<PeopleList, string | null>;
+};
+export type PeopleList = "friends" | "following";
+/** `next` is what asking for the page after it takes, null at the end. */
+export type PeoplePage = { people: UserPreview[]; next: string | null };
 
 export type FriendsCache = {
   data: People | null;
@@ -208,7 +215,8 @@ export function coerceFriendsCache(raw: unknown): FriendsCache {
   const valid =
     !!data &&
     Array.isArray(data.friends) &&
-    Array.isArray(data.following);
+    Array.isArray(data.following) &&
+    !!data.next;
   return {
     data: valid ? data! : null,
     fetchedAt: typeof v.fetchedAt === "number" ? v.fetchedAt : null,
@@ -262,19 +270,8 @@ export function coerceOAuthFlow(raw: unknown, now = Date.now()): OAuthFlow | nul
   return v && typeof v === "object" && typeof v.flow === "string" && v.expiresAt > now ? v : null;
 }
 
-/** What the popup opens on because of something on the website: signing up, or why a sign-in there failed. */
-export type PopupStart = "sign-up" | { signInError: string };
-
-/** Someone's friend link accepted signed out, for signing up to use. */
-export type KeptFriendCode = { code: string; at: number };
-
-/** Signing up long after is no longer about that link. */
-const KEEP_FRIEND_CODE_MS = 24 * 60 * 60 * 1000;
-
-export function coerceKeptFriendCode(raw: unknown, now = Date.now()): KeptFriendCode | null {
-  const v = raw as KeptFriendCode | null | undefined;
-  return v && typeof v.code === "string" && now - v.at < KEEP_FRIEND_CODE_MS ? v : null;
-}
+/** What the popup opens on because of a full page or the website: a screen, or why a sign-in there failed. */
+export type PopupStart = "sign-up" | "friends" | { signInError: string };
 
 // ---- Email flow --------------------------------------------------------------
 

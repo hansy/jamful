@@ -31,7 +31,7 @@ import type {
 } from "./messages";
 import { openExtensionPage } from "./pages";
 import { requestSocialConsent } from "./permissions";
-import type { EmailFlow, PopupStart } from "./state";
+import type { EmailFlow, PeopleList, PeoplePage, PopupStart } from "./state";
 import { SESSION_KEYS } from "./storage-keys";
 import { JamfulClientError } from "./user-facing-errors";
 
@@ -108,7 +108,7 @@ export function openGame(url: string, title?: string): Promise<null> {
 
 /** Someone's public profile page. */
 export function profileUrl(username: string): string {
-  return `${SITE_ORIGIN}/${encodeURIComponent(username)}`;
+  return `${SITE_ORIGIN}/u/${encodeURIComponent(username)}`;
 }
 
 /** These go to the tab the page is already in, if there is one. */
@@ -116,7 +116,7 @@ export async function openProfile(username: string): Promise<void> {
   await callBackground("jamful:open", { url: profileUrl(username), fromPopup: false });
 }
 
-/** The games page. It reads which tab to show from `location.hash`, also on `hashchange`. */
+/** The Games and People page. It reads which tab to show from `location.hash`, also on `hashchange`. */
 export function openGames(tab?: "saved" | "discover"): Promise<void> {
   return openExtensionPage("library.html", tab);
 }
@@ -132,11 +132,13 @@ export async function takePopupStart(): Promise<PopupStart | null> {
   return (start as PopupStart | undefined) ?? null;
 }
 
-/** The popup on its sign-up screen, for pages that have no sign-up of their own. */
-export async function openSignUp(): Promise<void> {
-  await browser.storage.session.set({ [SESSION_KEYS.popupStart]: "sign-up" satisfies PopupStart });
+/** The popup on one of its screens, for pages that have none of their own for it. */
+async function openPopupOn(screen: "sign-up" | "friends"): Promise<void> {
+  await browser.storage.session.set({ [SESSION_KEYS.popupStart]: screen satisfies PopupStart });
   await openExtensionPage("popup.html");
 }
+export const openSignUp = () => openPopupOn("sign-up");
+export const openAddFriends = () => openPopupOn("friends");
 
 // ---- Saved games ("likes" in code) -----------------------------------------------------
 
@@ -242,11 +244,6 @@ export function setAvatar(avatar: string): Promise<null> {
   return callBackground("jamful:set-avatar", { avatar });
 }
 
-/** Keep it on this browser without sending it yet, so the popup is right while it is still being changed. */
-export function keepAvatar(avatar: string): Promise<null> {
-  return callBackground("jamful:set-avatar", { avatar, keepOnly: true });
-}
-
 /** Delete the server account. Saved games stay on this browser. */
 export function deleteAccount(): Promise<null> {
   return callBackground("jamful:delete-account", {});
@@ -272,8 +269,18 @@ export function setUsageSharing(enabled: boolean): Promise<null> {
 // ---- People --------------------------------------------------------------------------
 
 /** Load friends and what they are playing. No-op without an account, or if just done. */
-export function refreshSocial(looking = false): Promise<null> {
-  return callBackground("jamful:refresh-social", { looking });
+export function refreshSocial(): Promise<null> {
+  return callBackground("jamful:refresh-social", {});
+}
+
+/** The next page of friends, or of people you follow, if there is one. */
+export function loadMorePeople(list: PeopleList): Promise<null> {
+  return callBackground("jamful:more-people", { list });
+}
+
+/** Those on a list with `words` in their username, a page at a time. */
+export function searchPeople(list: PeopleList, words: string, after?: string): Promise<PeoplePage> {
+  return callBackground("jamful:search-people", { list, words, after });
 }
 
 /** Someone by exact username, and what you are to them. Rejects with `user_not_found`. */
@@ -298,10 +305,9 @@ export function removeFriend(userId: string): Promise<null> {
   return callBackground("jamful:remove-friend", { userId });
 }
 
-/** Your own, and the link that does the same. */
-export async function getFriendCode(): Promise<{ code: string; url: string }> {
-  const code = await callBackground("jamful:get-friend-code", {});
-  return { code, url: `${SITE_ORIGIN}/add/${code}` };
+/** Your own. */
+export function getFriendCode(): Promise<string> {
+  return callBackground("jamful:get-friend-code", {});
 }
 
 // ---- Squad -----------------------------------------------------------------------------

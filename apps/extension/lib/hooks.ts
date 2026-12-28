@@ -108,20 +108,17 @@ export function useHere(): Here | null {
 }
 
 export type FriendsWithPresence = {
-  /** Every friend, those playing now first (with `playing` set), then the rest; each group by username. */
+  /** The friends loaded so far, those playing now first (with `playing` set), then the rest; each group by username. */
   rows: FriendWithPresence[];
   /** User-facing error from the last friends or feed refresh, or null. */
   error: string | null;
 };
 
 /**
- * The popup's single friends list, built from `friendsStore` + `feedStore` and
- * refreshed when it appears. `looking` is for the screen that lists them: it
- * asks again even if the popup itself just did. It polls only while that fails,
- * and then nobody is shown as playing.
+ * Refreshes `friendsStore` and `feedStore` when `active`, and polls only while that fails.
+ * Returns why it did, for the user, or null.
  */
-export function useFriendsWithPresence(looking = false): FriendsWithPresence {
-  const active = useAccount().status === "active";
+export function useFreshPeople(active: boolean): string | null {
   const friends = useFriends();
   const feed = useFeed();
   // An error from the last time the popup was open says nothing about now.
@@ -131,23 +128,32 @@ export function useFriendsWithPresence(looking = false): FriendsWithPresence {
   useEffect(() => {
     if (!active) return setAsked(false);
     let live = true;
-    void refreshSocial(looking)
+    void refreshSocial()
       .catch(() => undefined)
       .then(() => live && setAsked(true));
     return () => {
       live = false;
     };
-  }, [active, looking]);
+  }, [active]);
   useEffect(() => {
     if (!error) return;
-    const again = () => void refreshSocial(looking).catch(() => undefined);
+    const again = () => void refreshSocial().catch(() => undefined);
     const timer = window.setInterval(again, RETRY_MS);
     window.addEventListener("online", again);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", again);
     };
-  }, [error, looking]);
+  }, [error]);
+  return error;
+}
+
+/** The popup's single friends list. While it can't be refreshed, nobody is shown as playing. */
+export function useFriendsWithPresence(): FriendsWithPresence {
+  const active = useAccount().status === "active";
+  const friends = useFriends();
+  const feed = useFeed();
+  const error = useFreshPeople(active);
   const rows = useMemo(
     () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], error ? [] : (feed.feed?.entries ?? [])) : []),
     [active, friends.data, feed.feed, error],

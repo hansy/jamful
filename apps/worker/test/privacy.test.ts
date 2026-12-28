@@ -20,12 +20,11 @@ it("no answer holds an email address, a visit id or anything private about someo
     friends: await get("/v2/friends", friend.token),
     following: await get("/v2/following", friend.token),
     feed: await get("/v2/feed", friend.token),
-    code: await get(`/v2/friend-code/${code}`),
     profile: await get(`/v2/people/${player.me.username}`),
     discover: await get("/v2/discover", friend.token),
   };
   const person = ["avatar", "id", "username"];
-  for (const who of [others.friends.friends[0], others.following.following[0], others.feed.entries[0].friend, others.code.owner]) {
+  for (const who of [others.friends.friends[0], others.following.following[0], others.feed.entries[0].friend]) {
     expect(Object.keys(who).sort()).toEqual(person);
   }
   const all = JSON.stringify([others, await get("/v2/me", player.token)]);

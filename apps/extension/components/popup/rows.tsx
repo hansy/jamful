@@ -14,11 +14,14 @@ export function Rows<T>({
   items,
   pitch,
   idOf,
+  onEnd,
   children,
 }: {
   items: readonly T[];
   pitch: number;
   idOf: (item: T) => string;
+  /** The last row is near, so there may be more to load. Called again for every length of the list. */
+  onEnd?: () => void;
   children: (item: T) => ReactNode;
 }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -44,6 +47,14 @@ export function Rows<T>({
       sizes.disconnect();
     };
   }, [pitch]);
+
+  // An empty list is one that is still coming.
+  const near = items.length > 0 && to >= items.length;
+  const reached = useRef(onEnd);
+  reached.current = onEnd;
+  useEffect(() => {
+    if (near) reached.current?.();
+  }, [near, items.length]);
 
   // Removing someone takes the focused button with it: go on from the row that took its place.
   const focused = useRef(-1);

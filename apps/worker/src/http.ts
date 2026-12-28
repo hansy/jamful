@@ -165,6 +165,20 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
   return body as Record<string, unknown>;
 }
 
+/** Where a page of people starts: after this username. */
+export function afterParam(url: URL): string {
+  const after = url.searchParams.get("after") ?? "";
+  if (after.length > 64) throw new ApiError("invalid_request", "Unknown page.");
+  return after.toLowerCase();
+}
+
+/** What to look for in usernames. Empty finds everyone. */
+export function searchParam(url: URL): string {
+  const words = url.searchParams.get("q") ?? "";
+  if (words.length > 64) throw new ApiError("invalid_request", "That search is too long.");
+  return words.trim().toLowerCase();
+}
+
 export function requireString(
   body: Record<string, unknown>,
   key: string,

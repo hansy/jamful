@@ -76,8 +76,6 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
     call("/v2/presence", token, { sid, url: game.url, title: game.title }).catch(() => undefined);
 
   async function tick(): Promise<void> {
-    const { friends } = await call<FriendsResponse>("/v2/friends", token);
-
     const present = !closed;
     let state = await call<SquadState>("/v2/squad/sync", token, { present });
 
@@ -88,6 +86,7 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
     }
 
     if (invite && waited(seen, "invite")) {
+      const { friends } = await call<FriendsResponse>(`/v2/friends?after=${invite.slice(0, -1)}`, token);
       const target = friends.find((friend) => friend.username === invite);
       if (target) {
         const own = CAST.find((member) => member.name === name)?.playing;

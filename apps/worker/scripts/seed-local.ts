@@ -4,8 +4,8 @@
  *   bun run seed:local -- [small|big|empty ...] [--persist-to <dir>]
  *
  * small (the default): `tester` with the people from the design.
- * big: `tester_100`, `tester_1000` and `tester_curated`.
- * empty: `tester_0`.
+ * big: `tester-100`, `tester-1000` and `tester-curated`.
+ * empty: `tester-0`.
  *
  * Sign in as anyone seeded with `<name>@example.test`, and read the code from /v2/dev/outbox.
  * Running a size again puts its people back as they were.
@@ -159,7 +159,7 @@ function shuffled<T extends Game>(games: T[]): T[] {
 /** Followers who only make up a count. */
 function crowd(size: Size, prefix: string, count: number, followed: string): void {
   for (let i = 1; i <= count; i += 1) {
-    insert("follows", person(size, `${prefix}_${i}`, null), followed, NOW - i * HOUR);
+    insert("follows", person(size, `${prefix}-${i}`, null), followed, NOW - i * HOUR);
   }
 }
 
@@ -182,8 +182,8 @@ function small(): void {
     });
     if (member.playing) playing(id, game(member.playing), 8 + index * 5);
     // 128 with the tester, who follows juno.
-    if (member.name === "juno") crowd("small", "juno_fan", 127, id);
-    if (member.name === "gus") crowd("small", "gus_fan", 41, id);
+    if (member.name === "juno") crowd("small", "juno-fan", 127, id);
+    if (member.name === "gus") crowd("small", "gus-fan", 41, id);
   });
 }
 
@@ -197,14 +197,14 @@ const ADJECTIVES = ["pixel", "mossy", "neon", "sleepy", "turbo", "paper", "lucky
 const NOUNS = ["fox", "otter", "moth", "yak", "newt", "heron", "gecko", "panda", "koi", "badger"];
 const LOOKS = Object.keys(outfits);
 
-/** Names from 5 to 20 characters, some like the ones Jamful makes up, and some with no avatar yet. */
+/** Names up to the longest there can be, 18 characters, some like the ones Jamful makes up, and some with no avatar yet. */
 function filler(role: "f" | "g" | "r", i: number): string {
   const adjective = ADJECTIVES[i % 10]!;
   const noun = NOUNS[Math.floor(i / 10) % 10]!;
   const name =
     i % 9 === 0 ? `${adjective}-${noun}-${role === "f" ? 1 : role === "g" ? 2 : 3}${String(i).padStart(3, "0")}`
-    : i % 13 === 0 ? `${role}${i}_very_long_name`.padEnd(20, "x")
-    : `${adjective.slice(0, 5)}_${noun}${role}${i}`;
+    : i % 13 === 0 ? `${role}${i}-very-long-name`.padEnd(18, "x").slice(0, 18)
+    : `${adjective.slice(0, 5)}-${noun}${role}${i}`;
   return person("big", name, i % 5 === 4 ? null : avatar(LOOKS[i % LOOKS.length]!, i % 10));
 }
 
@@ -220,7 +220,7 @@ function big(): void {
   const library = shuffled([...known, ...madeUp("made-up", LIBRARY - known.length)]);
   const discoverable = shuffled([...fresh, ...madeUp("found", 40)]);
 
-  const testers = [["tester_100", 100], ["tester_1000", BIG], ["tester_curated", 0]].map(([name, people]) => ({
+  const testers = [["tester-100", 100], ["tester-1000", BIG], ["tester-curated", 0]].map(([name, people]) => ({
     id: person("big", name as string, avatar("Wizard", 0)),
     people: people as number,
   }));
@@ -254,7 +254,7 @@ function big(): void {
 }
 
 function empty(): void {
-  person("empty", "tester_0", null);
+  person("empty", "tester-0", null);
 }
 
 // ---- Write -------------------------------------------------------------------

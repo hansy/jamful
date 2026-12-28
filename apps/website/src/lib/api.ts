@@ -1,11 +1,11 @@
 /** The public routes of the Jamful API that the website reads. No session, no cookies. */
-import { readFriendCode, type FriendCodeOwnerResponse, type ProfileResponse, type UserPreview } from "@jamful/shared";
+import { USERNAME_PATTERN, type ProfileResponse, type UserPreview } from "@jamful/shared";
 
 import { API_BASE_URL } from "#/lib/site-config";
 
 export type Loaded<T> =
   | { status: "ok"; data: T }
-  /** No such person, or nobody has that code. */
+  /** No such person. */
   | { status: "not_found" }
   /** Unreachable, rate limited, or an answer we can't read. */
   | { status: "error" };
@@ -30,18 +30,13 @@ async function get<T>(path: string, valid: (body: any) => boolean, signal?: Abor
 
 const isUser = (user: Partial<UserPreview> | undefined) => typeof user?.id === "string" && !!user.username;
 
-/** Also what keeps a made-up path from being sent to the API. Generated names have hyphens. */
-export const isPlausibleUsername = (name: string) =>
-  /^(?:[a-z0-9_]{3,20}|[a-z]+-[a-z]+-\d{3,4})$/i.test(name);
+/** Also what keeps a made-up path from being sent to the API. */
+export const isPlausibleUsername = (name: string) => USERNAME_PATTERN.test(name.toLowerCase());
 
-export const isPlausibleFriendCode = (code: string) => readFriendCode(code) !== null;
-
-export const fetchProfile = (username: string, signal?: AbortSignal) =>
+/** `after`: the `next` of the page before. */
+export const fetchProfile = (username: string, signal?: AbortSignal, after?: string) =>
   get<ProfileResponse>(
-    `/v2/people/${encodeURIComponent(username)}`,
+    `/v2/people/${encodeURIComponent(username)}${after ? `?after=${encodeURIComponent(after)}` : ""}`,
     (body) => isUser(body.user) && typeof body.followers === "number" && Array.isArray(body.games),
     signal,
   );
-
-export const fetchCodeOwner = (code: string, signal?: AbortSignal) =>
-  get<FriendCodeOwnerResponse>(`/v2/friend-code/${encodeURIComponent(code)}`, (body) => isUser(body.owner), signal);

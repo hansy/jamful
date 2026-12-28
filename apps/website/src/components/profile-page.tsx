@@ -1,37 +1,23 @@
 /**
- * Someone's profile: `/<username>`, and `/add/<code>`, which is the same page with Accept. The page
- * is read from the public API; what you are to them, and every button, goes through the extension.
+ * Someone's profile: `/u/<username>`. The page is read from the public API; what you are to them, and every button, goes through the extension.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { ExternalAddFriendResponse, ProfileResponse, Relation, UserPreview } from "@jamful/shared";
+import type { ProfileResponse, Relation } from "@jamful/shared";
 
 import { GameGrid, PlayingCard } from "#/components/games";
 import { Notice, Page, StoreButton } from "#/components/layout";
 import { Person } from "#/components/person";
 import { Button, CheckIcon, StarIcon, toast, useBusy } from "#/components/ui";
-import { fetchCodeOwner, fetchProfile } from "#/lib/api";
+import { fetchProfile } from "#/lib/api";
 import { useListing, useNarrow } from "#/lib/device";
 import { send, useExtension, type ExtensionState, type RelationReply } from "#/lib/extension";
 
-/** `user` is all an invite shows when the profile can't be read; `followers` is null then. */
-type Profile = { user: UserPreview; followers: number | null; games: ProfileResponse["games"] };
-type Load = { status: "loading" } | { status: "not_found" } | { status: "error" } | { status: "ok"; profile: Profile };
+type Load = { status: "loading" } | { status: "not_found" } | { status: "error" } | { status: "ok"; profile: ProfileResponse };
 
 async function loadProfile(username: string, signal: AbortSignal): Promise<Load> {
   const result = await fetchProfile(username, signal);
   return result.status === "ok" ? { status: "ok", profile: result.data } : { status: result.status };
-}
-
-async function loadInvite(code: string, signal: AbortSignal): Promise<Load> {
-  const found = await fetchCodeOwner(code, signal);
-  if (found.status !== "ok") return { status: found.status };
-  const { owner } = found.data;
-  const profile = await fetchProfile(owner.username, signal);
-  return {
-    status: "ok",
-    profile: profile.status === "ok" ? profile.data : { user: owner, followers: null, games: [] },
-  };
 }
 
 function useProfile(load: (signal: AbortSignal) => Promise<Load>, key: string) {
@@ -90,7 +76,7 @@ function useRelation(extension: ExtensionState, username: string | undefined) {
       document.removeEventListener("visibilitychange", again);
     };
   }, [refresh]);
-  return { relation: state.username === username ? state.relation : undefined, set, refresh };
+  return { relation: state.username === username ? state.relation : undefined, set };
 }
 
 export function ProfilePage({ username }: { username: string }) {
@@ -100,44 +86,26 @@ export function ProfilePage({ username }: { username: string }) {
 
   useEffect(() => {
     if (canonical && canonical !== username && canonical.toLowerCase() === username.toLowerCase()) {
-      void navigate({ to: "/$username", params: { username: canonical }, replace: true, hash: true, search: true });
+      void navigate({ to: "/u/$username", params: { username: canonical }, replace: true, hash: true, search: true });
     }
   }, [canonical, username]);
 
-  return <Profile load={load} retry={retry} missing="No one by that name" />;
+  return <Profile load={load} retry={retry} />;
 }
 
-export function InvitePage({ code }: { code: string }) {
-  const { load, retry } = useProfile((signal) => loadInvite(code, signal), code);
-  return <Profile load={load} retry={retry} missing={BROKEN_INVITE} invite={code} />;
-}
-
-export const BROKEN_INVITE = "This link doesn't work";
-
-function Profile({
-  load,
-  retry,
-  missing,
-  invite,
-}: {
-  load: Load;
-  retry: () => void;
-  missing: string;
-  invite?: string;
-}) {
+function Profile({ load, retry }: { load: Load; retry: () => void }) {
   const extension = useExtension();
   const profile = load.status === "ok" ? load.profile : null;
-  const { relation, set, refresh } = useRelation(extension, profile?.user.username);
+  const { relation, set } = useRelation(extension, profile?.user.username);
   const narrow = useNarrow();
-  const [busy, run] = useBusy();
+  const [, run] = useBusy();
   /** Followers gained or lost here, since the page was read. */
   const [gained, setGained] = useState(0);
-  const [gone, setGone] = useState(false);
 
-  if (load.status === "not_found" || gone) {
+  if (load.status === "not_found") {
     return (
       <Page>
-        <Notice title={gone ? BROKEN_INVITE : missing} />
+        <Notice title="No one by that name" />
       </Page>
     );
   }
@@ -179,36 +147,12 @@ function Profile({
     });
   }
 
-  function accept(code: string) {
-    void run(async () => {
-      const reply = await send<Extract<ExternalAddFriendResponse, { ok: true }>>({ type: "jamful:add-friend", code });
-      if (reply?.ok) {
-        toast(`Added ${name} as a friend.`);
-        const base = relation ?? { signed_up: true, self: false, following: false, playing: null };
-        set({ ...base, signed_up: true, friend: true });
-        return refresh();
-      }
-      const error = reply?.error;
-      // The extension keeps the code and uses it once they are in.
-      if (error === "no_account") signUp();
-      else if (error === "cannot_add_self" && relation) set({ ...relation, self: true });
-      else if (error === "friend_code_not_found") setGone(true);
-      else failed(error);
-    });
-  }
-
   let actions: ReactNode = null;
   if (extension === "absent") actions = <Install />;
   else if (extension === "here" && relation !== undefined) {
-    if (self) actions = <CopyLink path={invite ? `/add/${invite}` : `/${name}`} />;
+    if (self) actions = <CopyLink path={`/u/${name}`} />;
     else if (friend) actions = null;
-    else if (invite) {
-      actions = (
-        <Button variant="amber" disabled={busy} onClick={() => accept(invite)}>
-          Accept
-        </Button>
-      );
-    } else if (relation) {
+    else if (relation) {
       actions = (
         <Button variant={relation.following ? "soft" : "amber"} aria-pressed={relation.following} onClick={() => follow(relation)}>
           {relation.following ? <CheckIcon /> : null}
@@ -218,11 +162,8 @@ function Profile({
     }
   }
 
-  const followers = profile.followers === null ? null : Math.max(0, profile.followers + gained);
-  const about = [
-    self && invite ? "Your invite link" : friend ? "Friend" : invite ? "Friend invite" : null,
-    followers === null ? null : `${followers.toLocaleString("en-US")} ${followers === 1 ? "follower" : "followers"}`,
-  ]
+  const followers = Math.max(0, profile.followers + gained);
+  const about = [friend ? "Friend" : null, `${followers.toLocaleString("en-US")} ${followers === 1 ? "follower" : "followers"}`]
     .filter(Boolean)
     .join(" · ");
 
@@ -249,9 +190,9 @@ function Profile({
       {games.length ? (
         <>
           <h2 className="-mb-0 font-display text-lg leading-6 font-bold sm:-mb-2 sm:text-xl sm:leading-[26px]">Curated</h2>
-          <GameGrid games={games} extension={extension} />
+          <Curated key={user.id} profile={profile} extension={extension} />
         </>
-      ) : self && !invite ? (
+      ) : self ? (
         <div className="flex flex-col items-center gap-5 pt-20 text-center">
           <span className="flex size-16 items-center justify-center rounded-full bg-surface text-muted">
             <StarIcon />
@@ -261,11 +202,46 @@ function Profile({
             Pick games
           </Button>
         </div>
-      ) : profile.followers === null ? null : (
+      ) : (
         <p className="pt-20 text-center text-[15px] text-muted">Nothing here yet</p>
       )}
 
     </Page>
+  );
+}
+
+/** Their games, with the next page loading before the end of this one is reached. */
+function Curated({ profile, extension }: { profile: ProfileResponse; extension: ExtensionState }) {
+  const [{ games, next }, setLoaded] = useState({ games: profile.games, next: profile.next });
+  const [busy, run] = useBusy();
+  const button = useRef<HTMLButtonElement>(null);
+
+  const more = () =>
+    void run(async () => {
+      if (!next) return;
+      const page = await fetchProfile(profile.user.username, undefined, next);
+      if (page.status !== "ok") return failed();
+      setLoaded((now) => ({ games: [...now.games, ...page.data.games], next: page.data.next }));
+    });
+  const latest = useRef(more);
+  latest.current = more;
+  // After a failed try it waits for a press, or for the button to come into view again.
+  useEffect(() => {
+    if (!button.current) return;
+    const near = new IntersectionObserver(([entry]) => entry?.isIntersecting && latest.current(), { rootMargin: "800px" });
+    near.observe(button.current);
+    return () => near.disconnect();
+  }, [next]);
+
+  return (
+    <>
+      <GameGrid games={games} extension={extension} />
+      {next ? (
+        <Button ref={button} className="mx-auto" disabled={busy} onClick={more}>
+          Show more
+        </Button>
+      ) : null}
+    </>
   );
 }
 

@@ -85,7 +85,7 @@ export default defineConfig({
       description: PRODUCT_METADATA.chromeStoreSummary,
       action: {
         default_title: PRODUCT_METADATA.name,
-        default_icon: { "16": "icon/16.png", "24": "icon/24.png", "32": "icon/32.png" },
+        default_icon: { "16": "icon/idle-16.png", "24": "icon/idle-24.png", "32": "icon/idle-32.png" },
       },
       icons: {
         "16": "icon/16.png",

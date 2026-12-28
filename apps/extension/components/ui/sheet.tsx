@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "./basics";
+import { Button, IconButton } from "./basics";
+import { Close } from "./icons";
 
 /**
  * A modal sheet from the bottom (a card on wide pages). Escape and the backdrop close it, focus stays
@@ -16,6 +17,7 @@ export function BottomSheet({
   onClose: () => void;
   /** Accessible name, when `title` is not shown. */
   label?: string;
+  /** Shown at the top, with a close button, and stays there while the rest scrolls. */
   title?: string;
   children: ReactNode;
 }) {
@@ -61,8 +63,15 @@ export function BottomSheet({
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="sheet max-h-[85%] w-full overflow-y-auto rounded-t-[24px] border-t border-line bg-raised px-5 pt-[18px] pb-5 sm:w-[400px] sm:rounded-[24px] sm:border">
-        {title ? <h2 className={"mb-3 text-[17px] leading-[21px] font-semibold break-words"}>{title}</h2> : null}
+      <div className="sheet max-h-[85%] w-full scroll-pt-13 overflow-y-auto rounded-t-[24px] border-t border-line bg-raised px-5 pt-[18px] pb-5 sm:w-[400px] sm:rounded-[24px] sm:border">
+        {title ? (
+          <div className="sticky -top-[18px] z-10 -mx-5 -mt-[18px] flex h-[52px] items-center gap-2 bg-raised pr-1.5 pl-5">
+            <h2 className="min-w-0 flex-1 truncate text-[17px] leading-[21px] font-semibold">{title}</h2>
+            <IconButton aria-label="Close" tone="muted" onClick={onClose}>
+              <Close />
+            </IconButton>
+          </div>
+        ) : null}
         {children}
       </div>
     </dialog>

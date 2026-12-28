@@ -3,7 +3,6 @@ import {
   FRIEND_CODE_LENGTH,
   readFriendCode,
   type AddFriendResponse,
-  type FriendCodeOwnerResponse,
   type FriendCodeResponse,
 } from "@jamful/shared";
 import { isUniqueViolation } from "./db";
@@ -52,10 +51,6 @@ async function ownerOf(db: D1Database, typed: string): Promise<UserRow> {
     : null;
   if (!owner) throw new ApiError("friend_code_not_found", "That code doesn't work.");
   return owner;
-}
-
-export async function friendCodeOwner(db: D1Database, code: string): Promise<FriendCodeOwnerResponse> {
-  return { owner: toPreview(await ownerOf(db, code)) };
 }
 
 /** Makes both friends at once. Giving someone your code is saying yes. */

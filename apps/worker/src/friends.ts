@@ -1,7 +1,7 @@
-import type { BlocksResponse, FriendsResponse } from "@jamful/shared";
+import { PEOPLE_PAGE, type BlocksResponse, type FriendsResponse } from "@jamful/shared";
 import { friendshipChanged, personChanged } from "./atproto/changes";
 import { ApiError } from "./http";
-import { getUserById, previewColumns, toPreview, type PreviewRow, type UserRow } from "./users";
+import { getUserById, pageOfPeople, previewColumns, toPreview, type PreviewRow, type UserRow } from "./users";
 
 export async function areFriends(db: D1Database, a: string, b: string): Promise<boolean> {
   const row = await db
@@ -37,17 +37,18 @@ export async function makeFriends(db: D1Database, a: string, b: string): Promise
   await db.batch([row.bind(a, b, now), row.bind(b, a, now), ...friendshipChanged(db, a, b)]);
 }
 
-export async function listFriends(db: D1Database, userId: string): Promise<FriendsResponse> {
+export async function listFriends(db: D1Database, userId: string, after: string, words = ""): Promise<FriendsResponse> {
   const rows = await db
     .prepare(
       `SELECT ${previewColumns("u")}
       FROM friendships f JOIN users u ON u.id = f.friend_user_id
-      WHERE f.user_id = ?
-      ORDER BY u.username_norm`,
+      WHERE f.user_id = ?1 AND u.username_norm > ?2 AND (?4 = '' OR instr(u.username_norm, ?4) > 0)
+      ORDER BY u.username_norm LIMIT ?3`,
     )
-    .bind(userId)
+    .bind(userId, after, PEOPLE_PAGE + 1, words)
     .all<PreviewRow>();
-  return { friends: rows.results.map(toPreview) };
+  const { people, next } = pageOfPeople(rows.results);
+  return { friends: people, next };
 }
 
 export async function removeFriend(db: D1Database, user: UserRow, friendId: string): Promise<void> {

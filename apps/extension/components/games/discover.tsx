@@ -9,7 +9,7 @@ import { Empty, NoMatches } from "./empty";
 import { hasFocusInTile, useFocusRequest } from "./focus";
 import { Grid } from "./grid";
 import { DiscoverTile, type DiscoverActions, type DiscoverGame } from "./tile";
-import { Genres, genresOf, Toolbar, type Tab } from "./toolbar";
+import { Genres, genresOf, Toolbar, type GamesTab } from "./toolbar";
 
 type Sort = "newest" | "title";
 const SORTS: { value: Sort; label: string }[] = [
@@ -69,7 +69,7 @@ function useDiscover(active: boolean) {
   return { ...state, load };
 }
 
-export function Discover({ tab, onTab, hidden }: { tab: Tab; onTab: (tab: Tab) => void; hidden: boolean }) {
+export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: GamesTab) => void; hidden: boolean }) {
   const account = useAccount();
   const known = useStoreLoaded(accountStore);
   const signedIn = account.status === "active";

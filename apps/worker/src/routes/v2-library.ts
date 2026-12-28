@@ -1,8 +1,8 @@
 import type { OkResponse, SavedGamesResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
 import { getDiscover, getProfile, setCurated } from "../curated";
-import { follow, listFollows, unfollow } from "../follows";
-import { ApiError, devFlag, json, readJsonObject, requireString } from "../http";
+import { follow, listFollows, relationTo, unfollow } from "../follows";
+import { afterParam, ApiError, devFlag, json, readJsonObject, requireString, searchParam } from "../http";
 import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { Router } from "../router";
 import { listSaved, removeSaved, saveGames } from "../saved";
@@ -69,9 +69,14 @@ export function registerLibraryRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.get("/v2/people/:username", async ({ request, env, params }) => {
+  router.get("/v2/people/:username", async ({ request, env, params, url }) => {
     await limitIp(env, request);
-    return json(await getProfile(env.JAMFUL_D1, params.username ?? ""), 200, { "Cache-Control": "public, max-age=60" });
+    return json(await getProfile(env.JAMFUL_D1, params.username ?? "", url.searchParams.get("after")), 200, { "Cache-Control": "public, max-age=60" });
+  });
+
+  router.get("/v2/people/:username/relation", async ({ request, env, params }) => {
+    const user = await requireUser(request, env);
+    return json(await relationTo(env.JAMFUL_D1, user.id, params.username ?? ""), 200, PRIVATE);
   });
 
   router.get("/v2/discover", async (c) => {
@@ -83,7 +88,7 @@ export function registerLibraryRoutes(router: Router): void {
 
   router.get("/v2/following", async (c) => {
     const user = await requireUser(c.request, c.env);
-    return json(await listFollows(c.env.JAMFUL_D1, user.id), 200, PRIVATE);
+    return json(await listFollows(c.env.JAMFUL_D1, user.id, afterParam(c.url), searchParam(c.url)), 200, PRIVATE);
   });
 
   router.post("/v2/following", async (c) => {

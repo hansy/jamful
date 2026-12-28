@@ -1,5 +1,6 @@
 import { packAvatar, unpackAvatar } from "@jamful/avatar";
 import {
+  PEOPLE_PAGE,
   USERNAME_HOLD_MS,
   USERNAME_RENAME_COOLDOWN_MS,
   type Me,
@@ -51,6 +52,12 @@ export type PreviewRow = {
 /** Only what others may see, whatever else is in the row. */
 export function toPreview({ id, username, avatar }: PreviewRow): UserPreview {
   return { id, username, avatar };
+}
+
+/** From one row more than a page, ordered by username: the page, and where the next one starts. */
+export function pageOfPeople(rows: PreviewRow[]): { people: UserPreview[]; next: string | null } {
+  const people = rows.slice(0, PEOPLE_PAGE).map(toPreview);
+  return { people, next: rows.length > PEOPLE_PAGE ? people.at(-1)!.username.toLowerCase() : null };
 }
 
 /** Hidden ends what friends see now, too. */
@@ -248,7 +255,7 @@ export async function changeUsername(db: D1Database, user: UserRow, input: strin
   const norm = normalizeUsernameInput(input);
   const problem = customUsernameProblem(norm);
   if (problem === "invalid") {
-    throw new ApiError("username_invalid", "Usernames are 3 to 20 letters, digits or underscores.");
+    throw new ApiError("username_invalid", "Usernames are 3 to 18 letters, digits or hyphens, with no hyphen at either end.");
   }
   if (problem === "reserved") {
     throw new ApiError("username_reserved", "That username is reserved.");

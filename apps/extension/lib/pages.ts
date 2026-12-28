@@ -17,5 +17,7 @@ export async function openExtensionPage(page: "library.html" | "avatar.html" | "
     return;
   }
   await browser.tabs.update(there.id, { active: true, ...(part && there.url !== url ? { url } : {}) });
+  // It reads which screen to open on as it loads.
+  if (page === "popup.html") await browser.tabs.reload(there.id);
   await browser.windows?.update(there.windowId, { focused: true }).catch(() => undefined);
 }

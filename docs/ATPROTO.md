@@ -51,8 +51,9 @@ For the accounts Jamful runs:
 
 - **When accounts are made:** once a player has signed up and picked a username, or an hour after signing up if
   they haven't.
-- **Handles:** `alice` becomes `alice.<handle domain>`. Handles can't have underscores and allow 18 characters at
-  most, so some come out slightly different. A taken one gets four digits.
+- **Handles:** `alice` becomes `alice.<handle domain>`. Usernames follow the rules for handles
+  (`USERNAME_PATTERN`), so the two are the same, unless the server has that one taken or reserved. Then it gets
+  four digits.
 - **Email:** the server insists on an address, and Jamful doesn't store real ones. Each account gets a
   made-up one at `users.jamful.social`, which must never receive mail.
 - **Deleting an account** deletes it on the AT Protocol server too, along with other people's follow and

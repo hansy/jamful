@@ -30,8 +30,8 @@ bun run bot:local -- --port 8790 gus sam --invites tester
 ```
 
 `seed:local` only writes the local database, and needs Node 20 or later like wrangler. `small` is
-`tester` with the people from the design, `big` is `tester_100`, `tester_1000` and `tester_curated`,
-`empty` is `tester_0`. Sign in as anyone seeded with `<name>@example.test` and read the code from the
+`tester` with the people from the design, `big` is `tester-100`, `tester-1000` and `tester-curated`,
+`empty` is `tester-0`. Sign in as anyone seeded with `<name>@example.test` and read the code from the
 dev outbox. `bot:local` plays seeded friends against a running `dev:local`, so squads can be tried
 alone. `--closes` makes them close the game after a while.
 
@@ -46,7 +46,7 @@ alone. `--closes` makes them close the game after a while.
 | `EMAIL_DEV_OUTBOX` | `1` | don't send email, store codes for `GET /v2/dev/outbox` |
 | `ALLOW_INSECURE_GAME_URLS` | `1` | accept `http://localhost` / `http://127.0.0.1` presence URLs |
 | `DEV_RELAX_RATE_LIMITS` | `1` | rate limits x100 for automated testing |
-| `SITE_URL` | `https://jamful.localhost` | base of invite URLs |
+| `SITE_URL` | `https://jamful.localhost` | the website: its pages may call the API, and sign-ins end there |
 
 `X_CLIENT_ID` / `X_CLIENT_SECRET` are only needed for X sign-in, and `GOOGLE_CLIENT_ID` /
 `GOOGLE_CLIENT_SECRET` for Google. The `ATPROTO_*` ones are in `docs/ATPROTO.md`. Existing values are
@@ -98,7 +98,7 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 |---|---|---|
 | `GET /v2/me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
 | `DELETE /v2/me` | yes | Deletes the account. |
-| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 1,200 an hour. |
+| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
 | `PUT /v2/me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
 | `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
 | `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
@@ -106,15 +106,15 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 | `GET /v2/oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
 | `DELETE /v2/me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
 | `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
-| `GET /v2/friends`, `POST /v2/friends`, `DELETE /v2/friends/:id` | yes | Friends. `{ code }` adds one at once. |
+| `GET /v2/friends`, `POST /v2/friends`, `DELETE /v2/friends/:id` | yes | Friends, `PEOPLE_PAGE` at a time by username (`?after=`), or those with `?q=` in theirs. `{ code }` adds one at once. |
 | `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks. No app uses them now. |
 | `GET /v2/friend-code` | yes | Your own friend code |
-| `GET /v2/friend-code/:code` | none | Whose code it is, for the friend link page |
 | `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
 | `PUT /v2/saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
-| `GET /v2/people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games |
+| `GET /v2/people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games, `PROFILE_PAGE` at a time (`?after=` takes the `next` of the page before) |
+| `GET /v2/people/:username/relation` | yes | Whether they are your friend, whether you follow them, and what they are playing if you are friends |
 | `GET /v2/discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
-| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following. Followers are never listed. |
+| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following, in pages and with search like friends. Followers are never listed. |
 | `POST /v2/presence`, `POST /v2/presence/stop` | yes | Start, renew or end the visit friends see |
 | `POST /v2/squad/sync`, `invite`, `join`, `decline`, `ready`, `leave` | yes | Squads. Every one answers with `SquadState`. |
 | `GET /v2/feed` | yes | Friends' shared presence |
@@ -283,7 +283,8 @@ Requests without an `Origin` (the extension background, curl) are served normall
 2. Email Service: onboard the sender domain (`wrangler email sending enable jamful.social`, or
    the dashboard) and wait for its DNS records (SPF/DKIM) to verify. The binding only allows
    `no-reply@jamful.social` as sender. Sending to arbitrary recipients needs a paid Workers plan.
-3. Deploy order: `bun run deploy` (dry-run build, then `migrate:production`, then deploy).
+3. Pushing `main` deploys the server and the website from Cloudflare Workers Builds. For the server it does the
+   same as `bun run deploy`: dry-run build, then `migrate:production`, then deploy.
    Between the migrations and the deploy the old worker can't read `users`, so nearly everything fails: run
    them back to back. Approve some games in the same go, or Random game and squads have nothing to open.
    The `v2` Durable Object migration deletes `UserPresenceDO` and its storage. Afterwards

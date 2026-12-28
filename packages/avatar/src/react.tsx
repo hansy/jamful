@@ -568,7 +568,7 @@ function useWalk(people: SquadMember[], canvases: Map<string, HTMLCanvasElement>
 export function SquadRow({
   people,
   onInvite,
-  inviteLabel = "Invite to squad",
+  inviteLabel = "Invite friend to squad",
   hint = (button) => button,
   className,
   children,

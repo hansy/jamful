@@ -22,8 +22,8 @@ function feedGame({ url, title, cover }: FeedRow): FeedGame {
   return { url, name: title || hostname, cover };
 }
 
-/** Friends currently playing. Friendships are mutual rows, so this is friends-only by construction. */
-export async function getFeed(db: D1Database, userId: string): Promise<FeedResponse> {
+/** Friends currently playing, or only `friendId`. Friendships are mutual rows, so this is friends-only by construction. */
+export async function getFeed(db: D1Database, userId: string, friendId: string | null = null): Promise<FeedResponse> {
   const rows = await db
     .prepare(
       `SELECT ${previewColumns("u")},
@@ -33,10 +33,10 @@ export async function getFeed(db: D1Database, userId: string): Promise<FeedRespo
       JOIN presence_current p ON p.user_id = f.friend_user_id
       JOIN users u ON u.id = f.friend_user_id
       LEFT JOIN games g ON g.url = p.url
-      WHERE f.user_id = ? AND p.last_seen_at > ?
+      WHERE f.user_id = ?1 AND p.last_seen_at > ?2 AND (?3 IS NULL OR f.friend_user_id = ?3)
       ORDER BY p.started_at DESC`,
     )
-    .bind(userId, Date.now() - PRESENCE_LEASE_MS)
+    .bind(userId, Date.now() - PRESENCE_LEASE_MS, friendId)
     .all<FeedRow>();
   const entries: FeedEntryV2[] = await Promise.all(rows.results.map(async (row) => ({
     friend: toPreview(row),

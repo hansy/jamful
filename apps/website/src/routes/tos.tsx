@@ -36,8 +36,8 @@ function TermsPage() {
 
         <Section title="Usernames">
           <p>
-            Usernames are unique. Custom usernames are 3 to 20 characters of
-            lowercase letters, numbers and underscores.
+            Usernames are unique. They are 3 to 18 characters of lowercase
+            letters, numbers and hyphens, and start and end with a letter or number.
           </p>
           <p>
             Some names are reserved and cannot be claimed, including names like
@@ -54,8 +54,8 @@ function TermsPage() {
 
         <Section title="Friends">
           <p>
-            Anyone who has your friend code, or its link, can become your friend at once. Share it only with
-            people you want as friends. It does not change.
+            Anyone who has your friend code can become your friend at once. Share it only with people
+            you want as friends. It does not change.
           </p>
           <p>You can remove friends at any time.</p>
         </Section>

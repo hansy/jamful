@@ -33,14 +33,10 @@ export function hasInvalidPercentEncoding(pathname: string): boolean {
 
 /**
  * Escaped control characters. The router silently strips them from path
- * segments (`/add/x%0Ay` becomes code `xy`, `/gu%0As` a profile), so they are
- * rejected before the router sees them.
+ * segments (`/u/gu%0As` becomes the profile `gus`), so they are rejected
+ * before the router sees them.
  */
 const CONTROL_ESCAPE = /%(?:[01][0-9A-F]|7F)/i;
-
-function isInvitePath(pathname: string): boolean {
-  return /^\/add(?:\/|$)/i.test(pathname);
-}
 
 /** Paths the server entry answers with a styled 404 instead of the router. */
 export function isMalformedPath(pathname: string): boolean {
@@ -51,11 +47,8 @@ export function isMalformedPath(pathname: string): boolean {
   );
 }
 
-/** Route to render instead: the invite not-found page or the site 404. */
-export function fallbackPathFor(pathname: string): string {
-  // Two segments: a single one would be someone's profile.
-  return isInvitePath(pathname) ? "/add" : "/_/404";
-}
+/** Rendered instead: the site 404. */
+export const NOT_FOUND_PATH = "/_/404";
 
 /**
  * Removes scripts and module preloads so a page rendered for a different
@@ -66,5 +59,3 @@ export function stripScripts(html: string): string {
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<link\b[^>]*rel="modulepreload"[^>]*>/gi, "");
 }
-
-export { INVITE_RESPONSE_HEADERS as NOT_FOUND_PAGE_HEADERS } from "#/lib/invite-route";

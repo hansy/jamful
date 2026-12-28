@@ -18,6 +18,7 @@ import {
   type PresenceRequest,
   type PresenceStopRequest,
   type ProfileResponse,
+  type RelationResponse,
   type RandomGame,
   type SavedGame,
   type SavedGamesResponse,
@@ -65,6 +66,11 @@ export type JamfulApiClientOptions = {
   timeoutMs?: number;
   fetch?: typeof fetch;
 };
+
+function page(after?: string, words?: string): string {
+  const query = new URLSearchParams({ ...(after ? { after } : {}), ...(words ? { q: words } : {}) }).toString();
+  return query && `?${query}`;
+}
 
 /** An answer that is not what the server promised counts as the server failing. */
 function checked<T>(data: unknown, ok: (data: unknown) => data is T): T {
@@ -211,9 +217,9 @@ export class JamfulApiClient {
 
   // ---- Friends -----------------------------------------------------------
 
-  /** `GET /v2/friends`. */
-  getFriends(): Promise<FriendsResponse> {
-    return this.request("/v2/friends");
+  /** `GET /v2/friends`. `words`: only those with this in their username. */
+  getFriends(after?: string, words?: string): Promise<FriendsResponse> {
+    return this.request(`/v2/friends${page(after, words)}`);
   }
 
   /** `GET /v2/friend-code`: your own. */
@@ -233,9 +239,9 @@ export class JamfulApiClient {
 
   // ---- Following and profiles ---------------------------------------------
 
-  /** `GET /v2/following`. */
-  async getFollowing(): Promise<FollowsResponse> {
-    return checked(await this.request("/v2/following"), isFollows);
+  /** `GET /v2/following`. `words`: only those with this in their username. */
+  async getFollowing(after?: string, words?: string): Promise<FollowsResponse> {
+    return checked(await this.request(`/v2/following${page(after, words)}`), isFollows);
   }
 
   /** `POST /v2/following`. Returns the person followed. */
@@ -251,6 +257,11 @@ export class JamfulApiClient {
   /** `GET /v2/people/:username` (public). */
   async getProfile(username: string): Promise<ProfileResponse> {
     return checked(await this.request(`/v2/people/${encodeURIComponent(username)}`, { auth: "none" }), isProfile);
+  }
+
+  /** `GET /v2/people/:username/relation`. */
+  getRelation(username: string): Promise<RelationResponse> {
+    return this.request(`/v2/people/${encodeURIComponent(username)}/relation`);
   }
 
   // ---- Saved games ---------------------------------------------------------

@@ -11,8 +11,8 @@ documents disagree with it, it wins. `docs/SOCIAL_V2_SPEC.md` has the privacy ru
 
 ## Apps
 
-- `apps/website`: TanStack Start homepage, legal pages, public profiles and friend
-  links at `jamful.localhost`. See `apps/website/README.md` for its
+- `apps/website`: TanStack Start homepage, legal pages, public profiles at
+  `jamful.localhost`. See `apps/website/README.md` for its
   environment variables.
 - `apps/extension`: WXT extension for Chrome, Firefox and Safari.
 - `apps/worker`: Cloudflare Worker API. Its README has the seed and bot scripts

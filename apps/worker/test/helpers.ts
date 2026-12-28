@@ -93,7 +93,7 @@ export async function befriend(a: TestUser, b: TestUser): Promise<void> {
 }
 
 export function uniqueName(prefix = "u"): string {
-  return `${prefix}${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`.slice(0, 20);
+  return `${prefix}${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`.slice(0, 18);
 }
 
 export { env };

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "../ui";
 
 /** What a tab with nothing to list shows. */
-export function Empty({ icon, title, text, className, children }: { icon: ReactNode; title: string; text?: string; className?: string; children?: ReactNode }) {
+export function Empty({ icon, title, text, className, children }: { icon?: ReactNode; title: string; text?: string; className?: string; children?: ReactNode }) {
   return (
     <div className={cn("fade-in flex flex-col items-center gap-5 text-center", className ?? "pt-[110px]")}>
       {icon}

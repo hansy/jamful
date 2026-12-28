@@ -38,11 +38,7 @@ seed and bot scripts in `apps/worker/README.md`.
 
 6. Click **Load unpacked**.
 
-7. Choose this folder (use the real path on your machine):
-
-   **`/Users/hansy/projects/jamful/apps/extension/.output/chrome-mv3-dev`**
-
-   On your machine, replace the prefix with wherever you cloned the repo; the important part is **`.output/chrome-mv3-dev`** inside **`apps/extension`**.
+7. Choose **`apps/extension/.output/chrome-mv3-dev`** inside your copy of the repo.
 
 8. After you change extension code and WXT rebuilds, open **`chrome://extensions`** again and click **Reload** on the Jamful card.
 
@@ -93,7 +89,7 @@ Restart the WXT dev/build process after changing this value, then reload the unp
 
 ## Website URL
 
-`WXT_SITE_URL` is where profiles, friend links and the last page of a sign-in are, and the only site
+`WXT_SITE_URL` is where profiles and the last page of a sign-in are, and the only site
 whose messages the extension answers. It defaults to `https://jamful.localhost` in development and
 `https://jamful.social` in production.
 
@@ -129,7 +125,7 @@ WXT_API_BASE_URL=https://api.jamful.social bun run build:extension
 | `permissions` | `storage`, `alarms`, `activeTab` | Saved games and settings; visits, the squad and unsent changes while the popup is closed; the page you clicked Jamful on. |
 | `host_permissions` | none | The API accepts extension origins (CORS). |
 | `optional_host_permissions` | none | Jamful never asks for a site. It knows the game in tabs it opened, and in a tab where its button was clicked. |
-| `externally_connectable.matches` | the origin in `WXT_SITE_URL` | Friend links, profiles and the end of a sign-in (`ExternalMessage` in `packages/shared/src/social.ts`). Not supported by Firefox. |
+| `externally_connectable.matches` | the origin in `WXT_SITE_URL` | Profiles and the end of a sign-in (`ExternalMessage` in `packages/shared/src/social.ts`). Not supported by Firefox. |
 | `commands._execute_action` | `Alt+Shift+J` | Opens the popup. |
 
 None of these shows a warning at install. Never requested: `tabs`, `<all_urls>`, `scripting`,
@@ -194,8 +190,7 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
 - **Avatar** (`avatar.ts`): made on install. Signing in takes the account's, or sends this one if it
   has none.
 - **Accounts** (`account.ts`, `oauth.ts`): an emailed code, Google, X or Bluesky. The website hands a
-  finished sign-in over by message; without that, opening the popup on its last page finishes it. A
-  friend link accepted while signed out is kept, and signing up adds the friend.
+  finished sign-in over by message; without that, opening the popup on its last page finishes it.
 - **Friends and following** (`social.ts`): fetched when a page that shows them opens.
 
 `permissions.request` only works synchronously inside a click, so call `startSignIn` and

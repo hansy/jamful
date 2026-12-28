@@ -29,7 +29,10 @@ export async function findStart(): Promise<Start> {
   ]);
   if (typeof asked === "object" && asked && !claimed) error ??= asked.signInError;
   // It was to add a way of signing in, which is in Settings.
-  if (before.status === "active") return { path: claimed || error ? ["home", "settings"] : ["home"], error };
+  if (before.status === "active") {
+    const next: Screen[] = claimed || error ? ["settings"] : asked === "friends" ? ["friends"] : [];
+    return { path: ["home", ...next], error };
+  }
   if (claimed || account.status === "active") return { path: ["home"], error: null };
   return { path: error || asked === "sign-up" || flow ? ["home", "sign-up"] : ["home"], error };
 }

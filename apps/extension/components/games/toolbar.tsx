@@ -1,12 +1,64 @@
 import { useEffect, type ReactNode } from "react";
 import { ChevronDown, cn, Menu, MenuChoices, SearchIcon } from "../ui";
 
-export type Tab = "saved" | "discover";
+export type GamesTab = "saved" | "discover";
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: GamesTab; label: string }[] = [
   { id: "saved", label: "Saved" },
   { id: "discover", label: "Discover" },
 ];
+
+/** The tabs of a full page. */
+export function Tabs<T extends string>({
+  label,
+  tabs,
+  tab,
+  onTab,
+}: {
+  label: string;
+  tabs: { id: T; label: string }[];
+  tab: T;
+  onTab: (tab: T) => void;
+}) {
+  return (
+    <nav aria-label={label} className="flex grow gap-5 font-display text-[22px] leading-8 font-bold sm:gap-7 sm:text-[26px]">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          aria-current={tab === t.id ? "page" : undefined}
+          onClick={() => onTab(t.id)}
+          className={cn("relative h-11", tab === t.id ? "text-ink" : "text-muted hover:text-ink")}
+        >
+          {t.label}
+          {tab === t.id ? <span className="absolute inset-x-0 -bottom-0.5 h-[3px] rounded-full bg-amber" /> : null}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Search({ query, onQuery, className }: { query: string; onQuery: (query: string) => void; className?: string }) {
+  return (
+    <label
+      className={cn(
+        "flex h-11 min-w-0 items-center gap-2.5 rounded-full bg-surface px-3.5 text-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber",
+        className,
+      )}
+    >
+      <SearchIcon />
+      <input
+        type="search"
+        aria-label="Search"
+        placeholder="Search"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && onQuery("")}
+        className="min-w-0 grow border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+      />
+    </label>
+  );
+}
 
 /** The two tabs, then search and sort. `children` sits between them. */
 export function Toolbar<S extends string>({
@@ -19,8 +71,8 @@ export function Toolbar<S extends string>({
   onSort,
   children,
 }: {
-  tab: Tab;
-  onTab: (tab: Tab) => void;
+  tab: GamesTab;
+  onTab: (tab: GamesTab) => void;
   query: string;
   onQuery: (query: string) => void;
   sort: S;
@@ -30,35 +82,11 @@ export function Toolbar<S extends string>({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-      <nav aria-label="Games" className="flex grow gap-5 font-display text-[22px] leading-8 font-bold sm:gap-7 sm:text-[26px]">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-current={tab === t.id ? "page" : undefined}
-            onClick={() => onTab(t.id)}
-            className={cn("relative h-11", tab === t.id ? "text-ink" : "text-muted hover:text-ink")}
-          >
-            {t.label}
-            {tab === t.id ? <span className="absolute inset-x-0 -bottom-0.5 h-[3px] rounded-full bg-amber" /> : null}
-          </button>
-        ))}
-      </nav>
+      <Tabs label="Games" tabs={TABS} tab={tab} onTab={onTab} />
       {children}
       {/* These two stay together: a row of their own until everything fits on one. */}
       <div className="flex w-full gap-3.5 lg:w-auto">
-        <label className="flex h-11 min-w-0 grow items-center gap-2.5 rounded-full bg-surface px-3.5 text-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber lg:w-[280px]">
-          <SearchIcon />
-          <input
-            type="search"
-            aria-label="Search"
-            placeholder="Search"
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && onQuery("")}
-            className="min-w-0 grow border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
-          />
-        </label>
+        <Search query={query} onQuery={onQuery} className="grow lg:w-[280px]" />
         <Menu
           width={184}
           trigger={

@@ -1,11 +1,7 @@
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 
-import {
-  NOT_FOUND_PAGE_HEADERS,
-  fallbackPathFor,
-  isMalformedPath,
-  stripScripts,
-} from "#/lib/unsafe-path";
+import { PRIVATE_PAGE_HEADERS } from "#/lib/private-headers";
+import { NOT_FOUND_PATH, isMalformedPath, stripScripts } from "#/lib/unsafe-path";
 
 type HandlerArgs = Parameters<typeof handler.fetch>;
 
@@ -18,7 +14,7 @@ function secured(response: Response): Response {
   headers.set("Content-Security-Policy", "frame-ancestors 'none'");
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
-  // The invite pages say `no-referrer`, which stays.
+  // Private pages say `no-referrer`, which stays.
   if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
@@ -44,7 +40,7 @@ async function answer(...args: HandlerArgs): Promise<Response> {
     (request.method === "GET" || request.method === "HEAD") &&
     isMalformedPath(url.pathname)
   ) {
-    const fallback = new Request(new URL(fallbackPathFor(url.pathname), url.origin), {
+    const fallback = new Request(new URL(NOT_FOUND_PATH, url.origin), {
       method: "GET",
       headers: request.headers,
     });
@@ -52,7 +48,7 @@ async function answer(...args: HandlerArgs): Promise<Response> {
     const html = stripScripts(await rendered.text());
     const headers = new Headers({
       "Content-Type": rendered.headers.get("Content-Type") ?? "text/html; charset=utf-8",
-      ...NOT_FOUND_PAGE_HEADERS,
+      ...PRIVATE_PAGE_HEADERS,
     });
     return new Response(request.method === "HEAD" ? null : html, { status: 404, headers });
   }

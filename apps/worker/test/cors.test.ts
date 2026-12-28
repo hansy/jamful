@@ -55,7 +55,7 @@ describe("CORS", () => {
     expect(ok.headers.get("Access-Control-Allow-Origin")).toBe("chrome-extension://inokkjgpmlfdlojccnpcopcdfoghgffa");
     expect(ok.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, PUT, PATCH, DELETE, OPTIONS");
     expect(ok.headers.get("Access-Control-Allow-Headers")).toBe("Authorization, Content-Type");
-    const site = await corsFor(PROD, "https://jamful.test", "OPTIONS", "/v2/friend-code/abc");
+    const site = await corsFor(PROD, "https://jamful.test", "OPTIONS", "/v2/people/abc");
     expect(site.headers.get("Access-Control-Allow-Origin")).toBe("https://jamful.test");
     const bad = await corsFor(PROD, "https://evil.com", "OPTIONS", "/v2/me/settings");
     expect(bad.status).toBe(204);

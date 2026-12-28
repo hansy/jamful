@@ -2,12 +2,7 @@
  * Client-side username and email checks, so the UI can validate before calling
  * the API. The server stays authoritative (reserved variants, holds, taken).
  */
-import {
-  CUSTOM_USERNAME_PATTERN,
-  GENERATED_USERNAME_PATTERN,
-  USERNAME_MAX_LENGTH,
-  USERNAME_MIN_LENGTH,
-} from "@jamful/shared";
+import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAME_PATTERN } from "@jamful/shared";
 
 /** Exact reserved names from the spec. Close variants are rejected by the server. */
 export const RESERVED_USERNAMES: readonly string[] = [
@@ -34,36 +29,27 @@ export function normalizeUsernameInput(raw: string): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
 
-export type UsernameProblem = "empty" | "too_short" | "too_long" | "invalid_characters" | "reserved";
+export type UsernameProblem = "empty" | "too_short" | "too_long" | "invalid_characters" | "hyphen_at_end" | "reserved";
 
 export type UsernameValidation =
   | { ok: true; username: string }
   | { ok: false; reason: UsernameProblem };
 
-/** Validate a custom username the user wants to claim. */
-export function validateCustomUsername(raw: string): UsernameValidation {
-  const name = normalizeUsernameInput(raw);
-  if (!name) return { ok: false, reason: "empty" };
-  if (name.length < USERNAME_MIN_LENGTH) return { ok: false, reason: "too_short" };
-  if (name.length > USERNAME_MAX_LENGTH) return { ok: false, reason: "too_long" };
-  if (!CUSTOM_USERNAME_PATTERN.test(name)) return { ok: false, reason: "invalid_characters" };
-  if (RESERVED_USERNAMES.includes(name)) return { ok: false, reason: "reserved" };
-  return { ok: true, username: name };
-}
-
-/**
- * Validate a username typed to find someone: either a custom or a
- * generated username. Returns the normalized form.
- */
+/** Validate a username typed to find someone. Returns the normalized form. */
 export function validateLookupUsername(raw: string): UsernameValidation {
   const name = normalizeUsernameInput(raw);
   if (!name) return { ok: false, reason: "empty" };
-  if (GENERATED_USERNAME_PATTERN.test(name)) return { ok: true, username: name };
+  if (/[^a-z0-9-]/.test(name)) return { ok: false, reason: "invalid_characters" };
+  if (name.length > USERNAME_MAX_LENGTH) return { ok: false, reason: "too_long" };
+  if (name.startsWith("-") || name.endsWith("-")) return { ok: false, reason: "hyphen_at_end" };
   if (name.length < USERNAME_MIN_LENGTH) return { ok: false, reason: "too_short" };
-  // Generated names are longer than custom ones; anything that is neither is invalid.
-  if (name.length > USERNAME_MAX_LENGTH && !name.includes("-")) return { ok: false, reason: "too_long" };
-  if (!CUSTOM_USERNAME_PATTERN.test(name)) return { ok: false, reason: "invalid_characters" };
-  return { ok: true, username: name };
+  return USERNAME_PATTERN.test(name) ? { ok: true, username: name } : { ok: false, reason: "invalid_characters" };
+}
+
+/** Validate a username someone wants to have. */
+export function validateCustomUsername(raw: string): UsernameValidation {
+  const name = validateLookupUsername(raw);
+  return name.ok && RESERVED_USERNAMES.includes(name.username) ? { ok: false, reason: "reserved" } : name;
 }
 
 /** Same normalization as the server: trim + lowercase. */

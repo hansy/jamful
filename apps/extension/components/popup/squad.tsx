@@ -8,11 +8,12 @@ import {
   goRandom,
   inviteToSquad,
   joinSquad,
+  loadMorePeople,
   openAvatar,
   setReady,
   syncSquad,
 } from "../../lib/client";
-import { useOwnAvatar } from "../../lib/hooks";
+import { useFriends, useOwnAvatar } from "../../lib/hooks";
 import type { SquadSnapshot } from "../../lib/state";
 import { userFriendlyError } from "../../lib/user-facing-errors";
 import { BottomSheet, Button, Check, Close, Dice, ErrorLine, Hint, KeyButton } from "../ui";
@@ -65,25 +66,19 @@ export function SquadPart({
 
   const full = !!squad && squad.members.length + squad.invited.length >= SQUAD_MAX;
   const canInvite = !!packed && !invite && !full;
-  const startInviting = () => {
-    if (!signedIn) go("sign-up");
-    else if (friends.length === 0) go("friends");
-    else setInviting(true);
-  };
-
   return (
     <>
       <SquadRow
         people={people}
-        onInvite={canInvite ? startInviting : undefined}
-        hint={(button) => <Hint text="Invite to squad">{button}</Hint>}
+        onInvite={canInvite ? () => setInviting(true) : undefined}
+        hint={(button) => <Hint text="Invite friend to squad">{button}</Hint>}
       />
       <Bar meId={me?.id ?? null} squad={{ squad, invite }} />
-      <BottomSheet open={inviting} onClose={() => setInviting(false)} title="Invite to squad">
-        <p className="-mt-1.5 mb-4 text-sm leading-5 text-muted">
+      <BottomSheet open={inviting} onClose={() => setInviting(false)} title="Invite friend to squad">
+        <p className="mb-4 text-sm leading-5 text-muted">
           Explore games together with your squad. Everyone in the squad will navigate to the same random game.
         </p>
-        <InviteList squad={squad} full={full} friends={friends} />
+        <InviteList squad={squad} full={full} friends={friends} signedIn={signedIn} onAdd={() => go(signedIn ? "friends" : "sign-up")} />
       </BottomSheet>
     </>
   );
@@ -151,11 +146,16 @@ function InviteList({
   squad,
   full,
   friends,
+  signedIn,
+  onAdd,
 }: {
   squad: SquadSnapshot["squad"];
   full: boolean;
   friends: FriendWithPresence[];
+  signedIn: boolean;
+  onAdd: () => void;
 }) {
+  const { data, error: notLoaded } = useFriends();
   const [busy, run] = useWork();
   const [error, setError] = useState<string | null>(null);
   // In the order they were in when this opened, so that nobody moves away from under the pointer.
@@ -167,11 +167,25 @@ function InviteList({
   }, [friends, squad, order]);
   const invited = new Set<string>(squad?.invited.map((u) => u.id));
 
+  if (signedIn && !data) return <ErrorLine className="px-0!">{notLoaded}</ErrorLine>;
+  // Nobody to invite: no friends, or all of them are in the squad.
+  if (others.length === 0) {
+    return (
+      <Button variant="amber" size="lg" className="w-full" onClick={onAdd}>
+        Add friend
+      </Button>
+    );
+  }
   return (
     // The last row's gap is taken back.
     <div className="-mb-2">
       <ErrorLine className="mb-2 px-0!">{error}</ErrorLine>
-      <Rows items={others} pitch={52} idOf={(row) => row.friend.id}>
+      <Rows
+        items={others}
+        pitch={52}
+        idOf={(row) => row.friend.id}
+        onEnd={() => void loadMorePeople("friends").catch((e) => setError(userFriendlyError(e, "Couldn't load friends. Try again.")))}
+      >
         {({ friend }) => (
           <div className="flex h-11 items-center gap-3">
             <PersonLink user={friend} />

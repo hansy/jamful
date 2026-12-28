@@ -50,7 +50,7 @@ export const CAST: CastMember[] = [
     curated: ["spell", "tiny", "rave", "beast", "yar", "relay"],
   },
   {
-    name: "priya_v", outfit: "Skater", color: 5, is: "friend", playing: "tiny",
+    name: "priya-v", outfit: "Skater", color: 5, is: "friend", playing: "tiny",
     curated: ["breach", "kitty", "strait", "chess", "binary", "tiny", "up"],
   },
   {

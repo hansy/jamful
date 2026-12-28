@@ -27,8 +27,6 @@ export const STORAGE_KEYS = {
   avatar: "avatar",
   /** `string`. Your own friend code, which never changes. */
   friendCode: "friendCode",
-  /** `KeptFriendCode`: accepted on the website while signed out. */
-  pendingFriendCode: "pendingFriendCode",
   /** `FeedCache`. */
   feedCache: "feedCache",
   /** `FriendsCache`. */
@@ -57,4 +55,6 @@ export const SESSION_KEYS = {
   squadTab: "squadTab",
   /** `PopupStart`. Where the popup opens next time, once (`takePopupStart` in lib/client.ts). */
   popupStart: "popupStart",
+  /** Tabs whose toolbar button is amber (lib/background/playing.ts). */
+  amberTabs: "amberTabs",
 } as const;

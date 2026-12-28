@@ -1,40 +1,77 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { readFriendCode, type Me, type UserPreview } from "@jamful/shared";
 import { addFriend, findPerson, follow, getFriendCode, unfollow } from "../../lib/client";
-import { useFriends, useFriendsWithPresence } from "../../lib/hooks";
-import type { People } from "../../lib/state";
 import { userFriendlyError } from "../../lib/user-facing-errors";
-import { Button, Check, cn, ErrorLine, FIELD, SectionLabel, toast } from "../ui";
+import { Button, Check, Close, cn, ErrorLine, FIELD, Help, Hint, SectionLabel, toast } from "../ui";
 import { PersonLink } from "./person-link";
 import { useWork } from "./work";
 
 const WRONG_CODE = "That code doesn't work.";
 
 export function AddFriends({ me }: { me: Me | null }) {
-  const { data } = useFriends();
-  useFriendsWithPresence(true); // so that who is found here is shown as followed when they are
   return (
     <>
       <YourCode />
       <FriendsCode />
-      <FollowSomeone me={me} data={data} />
+      <FollowSomeone me={me} />
     </>
   );
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+function Section({ label, about, children }: { label: string; about: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-2">
-      <SectionLabel>{label}</SectionLabel>
+      <div className="flex h-4 items-center">
+        <SectionLabel>{label}</SectionLabel>
+        {about}
+      </div>
       {children}
     </section>
+  );
+}
+
+const MEANS = [
+  "Can see each other's gameplay status",
+  "Can create squads together",
+  "Their curated games show up on your Discover page",
+];
+
+/** A "?" that says what being friends, or following, gives. */
+function About({ label, title, means }: { label: string; title: string; /** Which of `MEANS` are so. */ means: boolean[] }) {
+  return (
+    <Hint
+      stays
+      delay={100}
+      width={300}
+      text={
+        <span className="flex flex-col gap-1.5 leading-[18px]">
+          <span className="text-sm font-semibold">{title}</span>
+          {MEANS.map((text, i) => (
+            <span key={text} className={cn("flex gap-2", !means[i] && "text-muted")}>
+              <span role="img" aria-label={means[i] ? "Yes:" : "No:"} className={cn("mt-0.5", means[i] ? "text-[#4ade80]" : "text-danger")}>
+                {means[i] ? <Check size={14} strokeWidth={3} /> : <Close size={14} strokeWidth={3} />}
+              </span>
+              {text}
+            </span>
+          ))}
+        </span>
+      }
+    >
+      <button
+        type="button"
+        aria-label={label}
+        className="flex size-7 items-center justify-center rounded-full text-muted hover:text-ink"
+      >
+        <Help />
+      </button>
+    </Hint>
   );
 }
 
 // ---- Your code --------------------------------------------------------------------
 
 function YourCode() {
-  const [mine, setMine] = useState<{ code: string; url: string } | null>(null);
+  const [mine, setMine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(0);
   const [busy, run] = useWork();
@@ -55,9 +92,9 @@ function YourCode() {
 
   // Without a code yet, pressing it asks for one again.
   const copy = async () => {
-    const link = (mine ?? (await load()))?.url;
-    if (!link) return;
-    await navigator.clipboard.writeText(link).then(
+    const code = mine ?? (await load());
+    if (!code) return;
+    await navigator.clipboard.writeText(code).then(
       () => setCopied((n) => n + 1),
       () => setError("Couldn't copy. Try again."),
     );
@@ -68,11 +105,11 @@ function YourCode() {
       <div>
         <SectionLabel className="px-0!">Your code</SectionLabel>
         <div className="mt-0.5 h-[42px] font-display text-[34px] leading-[42px] font-bold tracking-[0.1em]">
-          <span className="select-all">{mine?.code}</span>
+          <span className="select-all">{mine}</span>
         </div>
       </div>
       <Button disabled={busy("load")} onClick={() => void copy()}>
-        <span className={copied ? "text-amber" : undefined}>{copied ? "Copied" : "Copy link"}</span>
+        <span className={copied ? "text-amber" : undefined}>{copied ? "Copied" : "Copy code"}</span>
       </Button>
       <span role="status" className="sr-only">
         {copied ? "Copied" : ""}
@@ -179,12 +216,11 @@ function FriendsCode() {
   };
 
   return (
-    <Section label="Friend's code">
+    <Section label="Friend's code" about={<About label="About friends" title="Friends" means={[true, true, true]} />}>
       <Ask
-        label="Code"
+        label="Friend code"
         value={value}
-        // A pasted link becomes the code in it.
-        onChange={(next) => change(readFriendCode(next) ?? next)}
+        onChange={change}
         error={error}
         action="Add"
         amber
@@ -198,9 +234,9 @@ function FriendsCode() {
 
 // ---- Someone to follow --------------------------------------------------------------
 
-function FollowSomeone({ me, data }: { me: Me | null; data: People | null }) {
+function FollowSomeone({ me }: { me: Me | null }) {
   const { value, error, setError, change, still } = useField();
-  const [found, setFound] = useState<UserPreview | null>(null);
+  const [found, setFound] = useState<{ user: UserPreview; followed: boolean } | null>(null);
   const [busy, run] = useWork();
 
   const find = () => {
@@ -213,13 +249,14 @@ function FollowSomeone({ me, data }: { me: Me | null; data: People | null }) {
     ).then((result) => {
       if (!result || !still(asked)) return;
       if (result.user.id === me?.id) return setError("That's you.");
-      setFound(result.user);
+      setFound({ user: result.user, followed: result.relation.following });
     });
   };
-  const followed = !!found && !!data?.following.some((u) => u.id === found.id);
+  const setFollowed = (user: UserPreview, followed: boolean) =>
+    setFound((now) => (now?.user.id === user.id ? { user, followed } : now));
 
   return (
-    <Section label="Follow someone">
+    <Section label="Follow someone" about={<About label="About following" title="Followings" means={[false, false, true]} />}>
       <Ask
         label="Username"
         value={value}
@@ -234,24 +271,22 @@ function FollowSomeone({ me, data }: { me: Me | null; data: People | null }) {
       />
       {found ? (
         <div className="mt-1 flex h-11 items-center gap-3">
-          <PersonLink user={found} />
+          <PersonLink user={found.user} />
           <Button
-            variant={followed ? "soft" : "field"}
-            aria-pressed={followed}
+            variant={found.followed ? "soft" : "field"}
+            aria-pressed={found.followed}
             disabled={busy("follow")}
             onClick={() =>
               void run("follow", async () => {
-                if (followed) {
-                  await unfollow(found.id);
-                  return toast(`Unfollowed ${found.username}.`);
-                }
-                await follow(found.username);
-                toast(`Following ${found.username}.`);
+                const { user, followed } = found;
+                await (followed ? unfollow(user.id) : follow(user.username));
+                setFollowed(user, !followed);
+                toast(followed ? `Unfollowed ${user.username}.` : `Following ${user.username}.`);
               })
             }
           >
-            {followed ? <Check size={15} /> : null}
-            {followed ? "Following" : "Follow"}
+            {found.followed ? <Check size={15} /> : null}
+            {found.followed ? "Following" : "Follow"}
           </Button>
         </div>
       ) : null}

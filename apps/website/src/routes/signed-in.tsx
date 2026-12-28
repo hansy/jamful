@@ -3,11 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { CheckIcon, CloseIcon, Logo } from "#/components/ui";
 import { send } from "#/lib/extension";
-import { INVITE_RESPONSE_HEADERS } from "#/lib/invite-route";
+import { PRIVATE_PAGE_HEADERS } from "#/lib/private-headers";
 
 /** Where a sign-in with Google, X or Bluesky ends (`OAUTH_DONE_PATH`). */
 export const Route = createFileRoute("/signed-in")({
-  headers: () => INVITE_RESPONSE_HEADERS,
+  headers: () => PRIVATE_PAGE_HEADERS,
   head: () => ({ meta: [{ title: "Jamful" }, { name: "robots", content: "noindex,nofollow" }] }),
   component: SignedIn,
 });

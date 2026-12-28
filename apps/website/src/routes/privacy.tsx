@@ -52,7 +52,7 @@ function PrivacyPage() {
             Members of your squad see the squad's game, and whether you are ready or away. Hidden does not take
             you out of a squad.
           </li>
-          <li>Anyone who has your friend code, or its link, can become your friend.</li>
+          <li>Anyone who has your friend code can become your friend.</li>
         </ul>
       </Section>
 

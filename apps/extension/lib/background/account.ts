@@ -3,7 +3,6 @@
  * thing: an emailed code here, or Google, X or Bluesky in oauth.ts.
  */
 import { browser } from "wxt/browser";
-import { isJamfulApiError } from "@jamful/extension-api";
 import {
   EMAIL_CODE_TTL_MS,
   type Me,
@@ -13,7 +12,7 @@ import {
 import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateCustomUsername } from "@jamful/extension-core";
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
-import { coerceEmailFlow, coerceKeptFriendCode, emptyStoredAccount, type EmailFlow, type KeptFriendCode } from "../state";
+import { coerceEmailFlow, emptyStoredAccount, type EmailFlow } from "../state";
 import { apiClient, onSessionLost } from "./api";
 import { adoptAvatar, avatarChanges } from "./avatar";
 import { connectSaved, disconnectSaved, refreshSaved } from "./saved";
@@ -50,7 +49,6 @@ export async function installSession(session: SessionResponse): Promise<Me> {
   await adoptAvatar(me.avatar, "signing-in");
   void refreshSaved(0).catch(() => undefined);
   void evaluate({ resend: true });
-  await addPendingFriend();
   void refreshSocial(0);
   return me;
 }
@@ -157,26 +155,4 @@ export async function confirmSignIn(rawCode: string): Promise<Me> {
 
 export async function cancelSignIn(): Promise<void> {
   await browser.storage.local.remove(STORAGE_KEYS.emailFlow);
-}
-
-// ---- Friend codes -------------------------------------------------------------------
-
-/** Accepting someone's link signed out: their code is kept, and used by signing up. */
-export async function keepFriendCode(code: string): Promise<void> {
-  const kept: KeptFriendCode = { code, at: Date.now() };
-  await setStored({ [STORAGE_KEYS.pendingFriendCode]: kept });
-}
-
-/** Tried again when the popup next opens, unless the server gave an answer. True if it added someone. */
-export async function addPendingFriend(): Promise<boolean> {
-  const kept = coerceKeptFriendCode(await getStored(STORAGE_KEYS.pendingFriendCode));
-  if (!kept || !(await getToken())) return false;
-  let added = false;
-  try {
-    ({ added } = await apiClient().addFriend(kept.code));
-  } catch (error) {
-    if (!isJamfulApiError(error) || error.status >= 500 || error.status === 429) return false;
-  }
-  await browser.storage.local.remove(STORAGE_KEYS.pendingFriendCode);
-  return added;
 }

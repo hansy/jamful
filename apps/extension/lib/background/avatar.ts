@@ -28,17 +28,14 @@ export async function ensureAvatar(): Promise<void> {
   await queue(read);
 }
 
-/**
- * Keep it here, then send it. Rejects when there is an account and it could not be sent; it is sent later then.
- * `keepOnly`: more changes are coming (the studio), so it is not sent yet.
- */
-export async function setAvatar(raw: string, keepOnly = false): Promise<void> {
+/** Keep it here, then send it. Rejects when there is an account and it could not be sent; it is sent later then. */
+export async function setAvatar(raw: string): Promise<void> {
   const avatar = raw.length <= AVATAR_MAX_LENGTH ? unpackAvatar(raw) : null;
   if (!avatar) throw new BgError("invalid_request");
   changes += 1;
   const signedIn = (await getToken()) != null;
   await queue(() => write({ packed: packAvatar(avatar), dirty: signedIn }));
-  if (signedIn && !keepOnly) await uploadAvatar();
+  if (signedIn) await uploadAvatar();
 }
 
 /** Send the avatar if the account does not have it yet. */

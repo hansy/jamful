@@ -1,5 +1,6 @@
 import {
   DISCOVER_MAX_GAMES,
+  PROFILE_PAGE,
   type DiscoverResponse,
   type ProfileResponse,
   type SharedGame,
@@ -45,24 +46,36 @@ export async function setCurated(
   await db.batch(curated ? [change, ...mark] : [...mark, change, hideVisit(db, userId, [url])]);
 }
 
-type GameRow = { url: string; title: string; curated_at: number; genres: string | null; cover: string | null };
+type GameRow = { key: string; url: string; title: string; curated_at: number; genres: string | null; cover: string | null };
 
 function sharedGame(row: GameRow): SharedGame {
   return { url: row.url, title: row.title, ...factsOf(row), curated_at: row.curated_at };
 }
 
-export async function getProfile(db: D1Database, username: string): Promise<ProfileResponse> {
+/** `after` is the `next` of the page before: when its last game was curated, and which it is. */
+export async function getProfile(db: D1Database, username: string, after: string | null): Promise<ProfileResponse> {
+  const from = after === null ? null : /^(\d{1,16})\.([A-Za-z0-9_-]{1,128})$/.exec(after);
+  if (after !== null && !from) throw new ApiError("invalid_request", "Unknown page.");
   const user = await getUserByUsername(db, username);
   if (!user) throw new ApiError("user_not_found", "No one has that username.");
   const games = await db
     .prepare(
-      `SELECT s.url, s.title, s.curated_at, k.genres, k.cover
+      `SELECT s.key, s.url, s.title, s.curated_at, k.genres, k.cover
       FROM saved_games s LEFT JOIN games k ON k.url = s.url
-      WHERE s.user_id = ? AND s.curated_key IS NOT NULL ORDER BY s.curated_at DESC, s.key`,
+      WHERE s.user_id = ?1 AND s.curated_key IS NOT NULL
+        AND (?2 IS NULL OR s.curated_at < ?2 OR (s.curated_at = ?2 AND s.key > ?3))
+      ORDER BY s.curated_at DESC, s.key LIMIT ?4`,
     )
-    .bind(user.id)
+    .bind(user.id, from ? Number(from[1]) : null, from ? from[2]! : null, PROFILE_PAGE + 1)
     .all<GameRow>();
-  return { user: toPreview(user), followers: user.follower_count, games: games.results.map(sharedGame) };
+  const page = games.results.slice(0, PROFILE_PAGE);
+  const last = page.at(-1);
+  return {
+    user: toPreview(user),
+    followers: user.follower_count,
+    games: page.map(sharedGame),
+    next: last && games.results.length > PROFILE_PAGE ? `${last.curated_at}.${last.key}` : null,
+  };
 }
 
 /**

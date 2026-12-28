@@ -1,8 +1,7 @@
-/** Messages from the website (`externally_connectable`): friend links, sign-ins, and the buttons on profiles. */
+/** Messages from the website (`externally_connectable`): sign-ins, and the buttons on profiles. */
 import { browser, type Browser } from "wxt/browser";
 import { isLikeableUrl, validateLookupUsername } from "@jamful/extension-core";
 import type {
-  ExternalAddFriendResponse,
   ExternalMessage,
   ExternalOkResponse,
   ExternalPingResponse,
@@ -13,14 +12,13 @@ import { openExtensionPage } from "../pages";
 import type { PopupStart } from "../state";
 import { SESSION_KEYS } from "../storage-keys";
 import { errorCodeOf, userFriendlyError } from "../user-facing-errors";
-import { keepFriendCode } from "./account";
 import { apiClient } from "./api";
 import { openGame } from "./go";
 import { claimOAuth, isWaitingFor } from "./oauth";
-import { LOOKING_FRESH_MS, personNamed, refreshSocial, relationTo } from "./social";
+import { personNamed, refreshSocial, relationTo } from "./social";
 import { BgError, getToken } from "./storage";
 
-type Reply = ExternalPingResponse | ExternalAddFriendResponse | ExternalRelationResponse | ExternalOkResponse;
+type Reply = ExternalPingResponse | ExternalRelationResponse | ExternalOkResponse;
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const OK: ExternalOkResponse = { ok: true };
@@ -50,18 +48,8 @@ async function requireAccount(): Promise<void> {
 async function change(name: string, action: () => Promise<unknown>): Promise<ExternalRelationResponse> {
   await requireAccount();
   await action();
-  await refreshSocial(0);
-  return { ok: true, relation: await relationTo(name) };
-}
-
-async function addFriend(code: string): Promise<ExternalAddFriendResponse> {
-  if (!(await getToken())) {
-    await keepFriendCode(code);
-    throw new BgError("no_account");
-  }
-  const { friend } = await apiClient().addFriend(code);
   void refreshSocial(0);
-  return { ok: true, friend };
+  return { ok: true, relation: await relationTo(name) };
 }
 
 /** The page only says that it failed. The popup says why, when it is opened next. */
@@ -90,16 +78,11 @@ async function answer(msg: ExternalMessage): Promise<Reply | undefined> {
   switch (msg.type) {
     case "jamful:ping":
       return { ok: true, version: browser.runtime.getManifest().version };
-    case "jamful:add-friend":
-      return addFriend(token(msg.code, "friend_code_not_found"));
     case "jamful:signed-in":
       await finishSignIn(token(msg.flow, "sign_in_failed"), token(msg.code, "sign_in_failed"));
       return OK;
-    case "jamful:relation": {
-      const name = username(msg.username);
-      await refreshSocial(LOOKING_FRESH_MS);
-      return { ok: true, relation: await relationTo(name) };
-    }
+    case "jamful:relation":
+      return { ok: true, relation: await relationTo(username(msg.username)) };
     case "jamful:follow": {
       const name = username(msg.username);
       if (typeof msg.follow !== "boolean") throw new BgError("invalid_request");

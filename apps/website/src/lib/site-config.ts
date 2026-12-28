@@ -13,7 +13,7 @@ function readEnv(value: unknown): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** Extension id the invite page talks to through `externally_connectable`. */
+/** Extension id the website talks to through `externally_connectable`. */
 export const EXTENSION_ID =
   readEnv(import.meta.env.VITE_EXTENSION_ID) ?? DEFAULT_EXTENSION_ID;
 

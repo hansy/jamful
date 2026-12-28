@@ -27,9 +27,9 @@ const SHOWN_MS = 5000;
 
 /**
  * Render once per page. In the popup it spans the width, `bottom` px up (186 on Home, above the squad
- * line). On full pages (`page`) it is a centred pill.
+ * line). On full pages (`page`) it is a centred pill, at the bottom of the window or of the box it is `inside`.
  */
-export function Toaster({ page, bottom = page ? 24 : 16 }: { page?: boolean; bottom?: number }) {
+export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: boolean; bottom?: number; inside?: boolean }) {
   const shown = useSyncExternalStore(subscribe, () => current, () => null);
   const [held, setHeld] = useState(false);
 
@@ -57,7 +57,7 @@ export function Toaster({ page, bottom = page ? 24 : 16 }: { page?: boolean; bot
 
   // The live region is always there, so a new message is read out.
   return (
-    <div role="status" className={cn("fixed z-40", page ? "left-1/2 w-max max-w-[90vw] -translate-x-1/2" : "inset-x-4")} style={{ bottom }}>
+    <div role="status" className={cn("z-40", inside ? "absolute" : "fixed", page ? "left-1/2 w-max max-w-[90vw] -translate-x-1/2" : "inset-x-4")} style={{ bottom }}>
       {shown ? (
         <div
           key={shown.id}

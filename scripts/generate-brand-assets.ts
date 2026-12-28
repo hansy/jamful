@@ -87,12 +87,20 @@ const HINTED: Record<number, Mark> = {
 const rect = ([x, y, w, h, r]: number[], fill: string) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
 
-function iconSvg(size: number, mark = HINTED[size] ?? MARK, corner = mark.corner): string {
+type Colors = { tile: string; ink: string };
+const BRAND: Colors = { tile: AMBER, ink: AMBER_INK };
+/**
+ * The toolbar button where friends can't see you playing. The ink is a dark brown, not a grey: Safari
+ * paints an icon with no color in it in the Mac's accent color, so grey came out blue.
+ */
+const IDLE: Colors = { tile: "#9aa0a6", ink: "#33240a" };
+
+function iconSvg(size: number, mark = HINTED[size] ?? MARK, corner = mark.corner, { tile, ink } = BRAND): string {
   const { grid, pad, cross, buttons } = mark;
   const dots = buttons.map(([x, y, r]) =>
-    r ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${AMBER}"/>` : rect([x!, y!, 1, 1, 0], AMBER),
+    r ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${tile}"/>` : rect([x!, y!, 1, 1, 0], tile),
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${grid} ${grid}">${rect([0, 0, grid, grid, corner], AMBER)}${rect(pad, AMBER_INK)}${cross.map((c) => rect(c, AMBER)).join("")}${dots.join("")}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${grid} ${grid}">${rect([0, 0, grid, grid, corner], tile)}${rect(pad, ink)}${cross.map((c) => rect(c, tile)).join("")}${dots.join("")}</svg>\n`;
 }
 
 const png = (svg: string, path: string) => sharp(Buffer.from(svg)).png().toFile(path);
@@ -102,6 +110,7 @@ async function writeIcons() {
   await writeFile(join(iconDir, "jamful.svg"), vector);
   await writeFile(join(websitePublic, "favicon.svg"), vector);
   for (const size of [16, 24, 32, 48, 96, 128]) await png(iconSvg(size), join(iconDir, `${size}.png`));
+  for (const size of [16, 24, 32]) await png(iconSvg(size, undefined, undefined, IDLE), join(iconDir, `idle-${size}.png`));
   await png(iconSvg(128), join(websitePublic, "favicon.png"));
   // iOS rounds the corners itself and paints transparency black.
   await png(iconSvg(180, MARK, 0), join(websitePublic, "apple-touch-icon.png"));

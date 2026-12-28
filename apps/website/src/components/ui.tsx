@@ -1,5 +1,5 @@
 /** The extension's buttons and message, as much as the website needs of them. */
-import { useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 
 const VARIANT = {
   field: "bg-field text-ink",
@@ -18,7 +18,7 @@ export function Button({
   variant,
   className,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof VARIANT }) {
+}: ComponentProps<"button"> & { variant?: keyof typeof VARIANT }) {
   return <button type="button" {...rest} className={buttonClass(variant, className)} />;
 }
 

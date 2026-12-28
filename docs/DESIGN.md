@@ -1,15 +1,14 @@
 # Jamful design
 
-The approved design for the extension and profile pages, as of 2026-12-26. Where this
+The approved design for the extension and profile pages, as of 2026-12-27. Where this
 file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what
 Jamful shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply,
 except where "Who sees what" below changes them.
 
-The pictures in `docs/design/` are copies of the "Map" and "Pages" tabs of the
-[Jamful flows canvas](https://claude.ai/artifact/JzpFuAxcu6KZqRLarAKgNx), which only the
-project owner can open. If the canvas changes, update the pictures and this file together. Those of Friends and
-following, Add friends and friend links show the built version of the canvas's "Friends and following" tab, and are
-newer: the map and the other pictures still show friend requests, a "…" menu and invite links with longer codes.
+The pictures in `docs/design/` are of the built app with made-up players (`seed:local`), taken on
+2026-12-27. When a screen changes, update its picture and this file together. New screens are drawn first on the
+[Jamful flows canvas](https://claude.ai/artifact/JzpFuAxcu6KZqRLarAKgNx), which only the project owner can open.
+Parts of the canvas are older than this file.
 
 ## Map
 
@@ -30,14 +29,21 @@ order yet.
 
 ## Rules
 
-- The popup is the main navigation. Full pages are for content: your games, people's profiles, and the avatar studio.
+- The popup is the main navigation. Full pages are for content: your games, your people, profiles, and the avatar studio.
 - Each screen has one lead thing. Reach everything else through icons.
 - Labels first. After an action, a short message says what happened (see Messages). A few places carry a
-  sentence, chosen by the owner on 2026-12-26: the hover notes on Visible, Hidden and +, the ? notes on Friends and Following, the Invite to squad
-  sheet, and the two empty pages of Saved. Add no others unasked.
+  sentence, chosen by the owner on 2026-12-26: the hover notes on Visible, Hidden and +, the ? notes on Add friends (2026-12-27), the Invite friend to squad sheet, and the empty
+  pages of Saved and People. Add no others unasked.
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
+- The toolbar icon is amber on a tab where friends can see you playing: a curated game, signed up and Visible.
+  Pointing at it says "Playing <game>". On every other tab it is grey with a dark brown
+  center: Safari paints an icon with no color in it blue (the Mac's accent color). Three pictures here show the
+  browser's toolbar with the icon always amber: Popup closed, and the two pages a sign-in ends on.
+- No list loads everything at once. Friends, following and a profile's games come from the server a page at a time:
+  as you scroll. Your own saved games are kept in the browser, so that search and
+  filters work on all of them, and only the ones near the screen are drawn.
 - Random game and squads show only games Jamful itself approved, from a list on the server that keeps growing.
   Players never decide what is on it. What they play, save and curate may point the owner to candidates, and no more.
   The extension carries no list of games.
@@ -47,7 +53,7 @@ order yet.
 
 - Chat of any kind, and with it muting and reporting. The worry was spam.
 - Anything about strangers on the same page, including a count of them.
-- Tabs in the popup header. The two tabs on the Games page are fine.
+- Tabs in the popup header. The tabs on the Games and People pages are fine.
 - Profiles inside the popup, and any sign of what the people you follow are playing.
 - The old Discover page of games to browse, and Recently played. The Discover tab is a different thing.
 - Sending feedback to developers.
@@ -59,7 +65,10 @@ order yet.
 - "Stayed" or catching up in a squad.
 - Friend requests, the setting for who can send them, and the count of waiting ones. Codes replaced them.
 - A Block button. The server still has its rules for blocking, and nothing uses them.
-- Lists of friends or of people you follow on the Add friends screen, and a big Add friends box on Home.
+- Friend links, and the web page they opened. There are only codes.
+- A big Add friend box on Home.
+- Lists of friends or of people you follow on the Add friends screen.
+- The people you follow on Home, and ? notes there.
 
 ## Who sees what
 
@@ -92,7 +101,7 @@ and Jamful could read them. How they are kept is in `docs/ATPROTO.md`, and the w
 
 A message says whether the action worked, in as few words as are clear. It never explains how Jamful works or
 who can see what (owner, 2026-12-26). It is a sentence with a full stop, and stays for a moment with one button
-at most. The website and the extension use the same words. The pictures here still show older ones.
+at most. The website and the extension use the same words.
 
 | After | Message | Button |
 | --- | --- | --- |
@@ -103,15 +112,16 @@ at most. The website and the extension use the same words. The pictures here sti
 | Follow, unfollow | Following gus. / Unfollowed gus. | |
 | Becoming friends | Added gus as a friend. | |
 | Remove a friend | Removed gus as a friend. | |
-| A change in the avatar studio that fails to save | Couldn't save. | Try again |
+| Save in the avatar studio | Avatar saved. | |
+| The same, when it fails | Couldn't save. Try again. | |
 
 Questions before removing or deleting are the question alone, such as "Remove gus as a friend?". Errors
 say what failed, then what to do if anything helps: "Couldn't copy. Try again." The list is in
-`apps/extension/lib/user-facing-errors.ts`. How friends and following differ is told by the ? notes on Home.
+`apps/extension/lib/user-facing-errors.ts`.
 
 ## In the code
 
-The extension is `apps/extension` (popup, games page and avatar studio), public profiles and friend links are
+The extension is `apps/extension` (popup, Games and People page, and avatar studio), public profiles are
 `apps/website`, and the server is `apps/worker`. Squads are in `packages/shared/src/squad.ts`. Avatars are
 drawn by `packages/avatar` (notes in `docs/design/avatar/README.md`) and stored on the server, so other people
 and profile pages can show them.
@@ -137,8 +147,7 @@ token list is `apps/extension/assets/tailwind.css`. The main ones:
 | Corners | cards 18px, game tiles 14px, menus 16px, buttons fully round, the big button 15px |
 
 - The big button (Random game, and Decline, Join and Ready in its place) is a raised key with a darker edge under
-  it, lettered in Nunito Black. It goes down when pressed, and Ready stays down. It is newer than the pictures here.
-
+  it, lettered in Nunito Black. It goes down when pressed, and Ready stays down.
 - People are their avatars from the avatar studio, everywhere. There are no letter circles. In lists and other small
   places they stand still with empty hands. On profiles and in squads they hold their gear, and only the squad moves.
 - A green dot on a friend's avatar means they are playing. Friends who are away are faded.
@@ -161,7 +170,7 @@ From top to bottom:
 - The page you are on, with Save or Saved. Not shown on a new tab. Once it is saved, a star beside Saved
   curates it. Neither asks for anything, so there is no sheet before saving: Jamful never requests access to
   a site.
-- Friends, playing first, with Play to open the same game, then the people you follow. See Friends and following below.
+- Friends, playing first, with Play to open the same game. See Friends below.
 - The squad line, always shown. Alone, it is your avatar and an empty + circle. Pressing your avatar
   opens the avatar studio, in a squad or not. You have an avatar before you sign up too.
 - Random game, in its own bar at the bottom.
@@ -172,28 +181,18 @@ From top to bottom:
 | **No longer curated**<br>![Home: No longer curated](design/home-4-no-longer-curated.webp) | **Unsaved**<br>![Home: Unsaved](design/home-5-unsaved.webp) | **New tab**<br>![Home: New tab](design/home-6-new-tab.webp) |
 | **Nobody playing**<br>![Home: Nobody playing](design/home-7-nobody-playing.webp) | **Hidden**<br>![Home: Hidden](design/home-9-hidden.webp) | **No connection**<br>![Home: No connection](design/home-10-no-connection.webp) |
 
-### Friends and following
+### Friends
 
-Two headings in one scrolling list, so the people you follow come after all your friends.
-
-- The ? beside each heading opens a note on pointing, on keyboard focus or on a click. The words are the owner's:
-
-  | | Friends | Following |
-  | --- | --- | --- |
-  | Can see each other's gameplay status | ✓ | ✗ |
-  | Can create squads together | ✓ | ✗ |
-  | Their curated games show up on your Discover page | ✓ | ✓ |
-
-- With nobody there, a line says "No friends added. Add friend" or "Not following anyone. Follow someone". The links
-  open Add friends, or sign-up first. With somebody there, the icon at the right of the heading does the same.
-- Pressing a name opens their profile page in a new tab. Pressing an avatar opens a small menu: Remove for a friend,
-  which asks first, or Unfollow, which doesn't.
+- The icon at the right of the heading opens Add friends, or sign-up first. It is the same with nobody there: no text
+  and no big button below it (owner, 2026-12-27).
+- Pressing a name opens their profile page in a new tab. Pressing an avatar opens a small menu with Remove, which asks
+  first.
+- The people you follow are not on Home, and no heading has a ? note (owner, 2026-12-27).
 
 |   |   |   |
 | --- | --- | --- |
-| **Nobody yet**<br>![Friends and following: Nobody yet](design/friends-1-nobody-yet.webp) | **About friends**<br>![Friends and following: About friends](design/friends-2-about-friends.webp) | **About following**<br>![Friends and following: About following](design/friends-3-about-following.webp) |
-| **Both**<br>![Friends and following: Both](design/friends-4-both.webp) | **Menu on a friend**<br>![Friends and following: Menu on a friend](design/friends-5-menu-on-a-friend.webp) | **Remove**<br>![Friends and following: Remove](design/friends-6-remove.webp) |
-| **Menu on someone you follow**<br>![Friends and following: Menu on someone you follow](design/friends-7-menu-on-someone-you-follow.webp) |     |     |
+| **Nobody yet**<br>![Friends: Nobody yet](design/friends-1-nobody-yet.webp) | **Friends**<br>![Friends: Friends](design/friends-2-friends.webp) | **Menu on a friend**<br>![Friends: Menu on a friend](design/friends-3-menu-on-a-friend.webp) |
+| **Remove**<br>![Friends: Remove](design/friends-4-remove.webp) |     |     |
 
 ## Avatar studio
 
@@ -201,16 +200,16 @@ Opened by pressing your own avatar on the squad line, in a full tab. Pointing at
 other way in.
 
 - It is the studio that already exists (`apps/extension/entrypoints/avatar/`), with the same parts, items and
-  controls. Two things change: the look, to match the rest of Jamful, and saving, which happens by itself.
+  controls. Only the look changes, to match the rest of Jamful.
 - Your avatar is on the left. Drag to turn it. Randomize makes a whole new one. The button at the top right of the
   picture switches between close up and full view.
 - Body, Face, Outfit and Gear are the tabs. Under them are the parts of each, then the items, then the styles or
   sliders for the chosen item. The round button is its color.
-- Pointing at an item or a color tries it on. Pressing keeps it and saves it. There is no Save button, and nothing
-  says it was saved. Only a failed save shows a message, with Try again.
-- Undo steps back through every change since the studio was opened, Randomize included, and saves the result. One
-  drag of a slider is one step. It is faded when there is nothing to undo.
-- The server gets the avatar when changes settle, not on every step of a slider.
+- Pointing at an item or a color tries it on. Pressing picks it.
+- Nothing changes outside the studio until Save, at the top right (owner, 2026-12-27: saving by itself and Undo are
+  gone). Save is amber when there is something to save, and faded when not.
+- Closing the tab, reloading or going elsewhere with unsaved changes asks first. That is the browser's own question,
+  as nothing else can hold a tab open, so its words and look are the browser's.
 
 |   |   |
 | --- | --- |
@@ -222,6 +221,7 @@ other way in.
 | **Outfit**<br>![Avatar studio: Outfit](design/avatar-studio-4-outfit.webp) | **Gear**<br>![Avatar studio: Gear](design/avatar-studio-5-gear.webp) |
 | **Pointing at a hat**<br>![Avatar studio: Pointing at a hat](design/avatar-studio-6-pointing-at-a-hat.webp) | **Picking a color**<br>![Avatar studio: Picking a color](design/avatar-studio-7-picking-a-color.webp) |
 | **Hat and color picked**<br>![Avatar studio: Hat and color picked](design/avatar-studio-8-hat-and-color-picked.webp) | **Randomized**<br>![Avatar studio: Randomized](design/avatar-studio-10-randomized.webp) |
+| **Saved**<br>![Avatar studio: Saved](design/avatar-studio-13-saved.webp) | **Leaving without saving**<br>![Avatar studio: Leaving without saving](design/avatar-studio-14-leaving-without-saving.webp) |
 | **Couldn't save**<br>![Avatar studio: Couldn't save](design/avatar-studio-11-couldn-t-save.webp) | **No WebGL**<br>![Avatar studio: No WebGL](design/avatar-studio-12-no-webgl.webp) |
 
 ## Squad: getting together
@@ -229,8 +229,10 @@ other way in.
 - Up to 5 people, invited friends only. Everyone plays the same game.
 - A squad starts on the game you are on when it is one Jamful approved. From any other page it starts without a
   game, and gets its first when everyone is ready.
-- Press + to invite. Inviting someone is what starts a squad. The sheet is titled Invite to squad and says:
+- Press + to invite. Inviting someone is what starts a squad. The sheet is titled Invite friend to squad and says:
   "Explore games together with your squad. Everyone in the squad will navigate to the same random game."
+- + always opens the sheet, also signed out. With nobody to invite it has an Add friend button in place of the list
+  (signed out, that goes to sign-up). The X at its top right closes it and stays there while the list scrolls.
 - The invited friend sees Decline and Join in place of Random game, and a badge on the toolbar icon.
 - There is no leader. Leave squad is in the menu at the top right, only while you are in one. You can leave at any
   time.
@@ -240,6 +242,7 @@ other way in.
 | --- | --- | --- |
 | **Invite**<br>![Squad: getting together: Invite](design/squad-getting-together-1-invite.webp) | **Waiting for them**<br>![Squad: getting together: Waiting for them](design/squad-getting-together-2-waiting-for-them.webp) | **Your friend gets asked**<br>![Squad: getting together: Your friend gets asked](design/squad-getting-together-3-your-friend-gets-asked.webp) |
 | **Squad**<br>![Squad: getting together: Squad](design/squad-getting-together-4-squad.webp) | **Full**<br>![Squad: getting together: Full](design/squad-getting-together-5-full.webp) | **Leave**<br>![Squad: getting together: Leave](design/squad-getting-together-6-leave.webp) |
+| **+ without friends**<br>![Squad: getting together: + without friends](design/squad-getting-together-7-no-friends.webp) |     |     |
 
 ## Squad: moving on
 
@@ -259,19 +262,24 @@ People become friends with a code. There are no friend requests, so there is not
 
 - Everyone has one code of six letters and numbers. It is made the first time they look at it and never changes.
   Sharing it is saying yes, so typing someone's code makes the two friends at once, for both.
-- A code never has 0, O, 1, I or L in it. It works in any case, with spaces or dashes, and as a pasted link.
-- Copy link copies the same code as `jamful.social/add/<code>`.
+- A code never has 0, O, 1, I or L in it. It works in any case, with spaces or dashes. Copy code copies it.
+- There are no friend links (owner, 2026-12-27): adding someone needs Jamful at both ends anyway, and a code does that.
 - 30 tries an hour, so codes can't be guessed.
 - Someone you removed can add you again with your code. The owner chose the plain fixed code on 2026-12-26: no
   button for a new one and no expiry, until it proves a problem.
 - Follow someone looks up an exact username and offers Follow only.
-- No lists here. Friends and the people you follow are on Home.
+- A ? beside Friend's code and one beside Follow someone say what each gives (owner, 2026-12-27: here instead of on
+  Home). They are titled "Friends" and "Followings". Both have the same three lines, each with a check or a cross: "Can see each other's gameplay status", "Can
+  create squads together", "Their curated games show up on your Discover page". Friends get three checks. Following
+  gets only the last one.
+- No lists here. Friends are on Home, and everyone is on the People page.
 
 |   |   |   |
 | --- | --- | --- |
-| **Add friends**<br>![Add friends: Add friends](design/add-friends-1-add-friends.webp) | **Link copied**<br>![Add friends: Link copied](design/add-friends-2-link-copied.webp) | **Friend added**<br>![Add friends: Friend added](design/add-friends-3-friend-added.webp) |
+| **Add friends**<br>![Add friends: Add friends](design/add-friends-1-add-friends.webp) | **Code copied**<br>![Add friends: Code copied](design/add-friends-2-code-copied.webp) | **Friend added**<br>![Add friends: Friend added](design/add-friends-3-friend-added.webp) |
 | **Wrong code**<br>![Add friends: Wrong code](design/add-friends-4-wrong-code.webp) | **Too many tries**<br>![Add friends: Too many tries](design/add-friends-5-too-many-tries.webp) | **Found someone to follow**<br>![Add friends: Found someone to follow](design/add-friends-6-found-someone-to-follow.webp) |
-| **Following them**<br>![Add friends: Following them](design/add-friends-7-following-them.webp) | **Wrong username**<br>![Add friends: Wrong username](design/add-friends-8-wrong-username.webp) |     |
+| **Following them**<br>![Add friends: Following them](design/add-friends-7-following-them.webp) | **Wrong username**<br>![Add friends: Wrong username](design/add-friends-8-wrong-username.webp) | **Pointing at ? by Friend's code**<br>![Add friends: Pointing at ? by Friend's code](design/add-friends-9-about-friends.webp) |
+| **Pointing at ? by Follow someone**<br>![Add friends: Pointing at ? by Follow someone](design/add-friends-10-about-following.webp) |     |     |
 
 ## Sign up
 
@@ -283,6 +291,9 @@ browser, Safari included.
 
 Bluesky asks for the handle first, because the person's own host does the signing in. Any AT Protocol account
 works, not only ones on bsky.social. The username starts out as the first part of the handle.
+
+Usernames are 3 to 18 letters, numbers or hyphens, with no hyphen at either end. Those are the rules for AT
+Protocol handles, so a username and its handle match. Names that are taken, reserved or on hold all say "Username taken."
 
 |   |   |   |
 | --- | --- | --- |
@@ -307,7 +318,8 @@ Bluesky can be connected and disconnected here. It can't be disconnected while i
 
 ## Games page
 
-A full tab, opened from the Games icon, with two tabs of its own. Both have search, sort and genre
+A full tab, opened from the Games icon, with two tabs of its own. Games and People at the top right lead to the
+People page. Both have search, sort and genre
 chips. Only genres in the list appear, most common first.
 
 ### Saved
@@ -344,9 +356,38 @@ are playing it now, never for people you only follow.
 | **Discover**<br>![Games page: Discover: Discover](design/games-page-discover-1-discover.webp) | **Filtered**<br>![Games page: Discover: Filtered](design/games-page-discover-2-filtered.webp) |
 | **Nobody added yet**<br>![Games page: Discover: Nobody added yet](design/games-page-discover-3-nobody-added-yet.webp) |    |
 
+## People page
+
+The same full tab as the Games page. Games and People at its top right switch between them, and each goes back to
+the tab it was last on. People has two tabs of its own, Friends and Following, by username, with search.
+
+- This is where you unfollow someone and look through all your friends. Home lists friends only.
+- Search looks for part of a username, on the tab you are on. It finds people you already have, never strangers.
+  The server looks when the list is too long to have here.
+- Remove asks first. Unfollow doesn't, since following again needs no one else.
+- The green dot is for friends playing now. Following never shows it.
+- A name or avatar opens that person's profile page.
+- Without anyone, a description says what friends or following are for, and a button opens Add friends
+  (signed out, Sign up).
+
+### Friends
+
+|   |   |
+| --- | --- |
+| **Friends**<br>![People page: Friends: Friends](design/people-page-friends-1-friends.webp) | **Searched**<br>![People page: Friends: Searched](design/people-page-friends-2-searched.webp) |
+| **Remove pressed**<br>![People page: Friends: Remove pressed](design/people-page-friends-3-remove.webp) | **Removed**<br>![People page: Friends: Removed](design/people-page-friends-4-removed.webp) |
+| **No friends**<br>![People page: Friends: No friends](design/people-page-friends-5-no-friends.webp) |    |
+
+### Following
+
+|   |   |
+| --- | --- |
+| **Following**<br>![People page: Following: Following](design/people-page-following-1-following.webp) | **Unfollowed**<br>![People page: Following: Unfollowed](design/people-page-following-2-unfollowed.webp) |
+| **Not following anyone**<br>![People page: Following: Not following anyone](design/people-page-following-3-not-following-anyone.webp) | **No matches**<br>![People page: Following: No matches](design/people-page-following-4-no-matches.webp) |
+
 ## Profile page
 
-A public web page at `jamful.social/<username>`. It works without the extension.
+A public web page at `jamful.social/u/<username>`. It works without the extension.
 
 - Curated games, newest first. No tabs, because a friends tab would show strangers who that person's
   friends are.
@@ -355,9 +396,7 @@ A public web page at `jamful.social/<username>`. It works without the extension.
 - Follow is at the top right, the only button on someone else's page. A friend's page doesn't show it, and there is no "…" menu. Your own has Copy link,
   and Pick games while nothing is curated.
 - Without the extension, Add to Chrome takes their place. On a phone there is no install button.
-- **The friend link is a different link.** `jamful.social/add/<code>` holds a person's friend code and makes two people
-  friends at once. The profile address must never do that. Both use this page design; the friend link shows Accept.
-  Accepting while signed out opens sign-up, which then adds the friend. A code nobody has says "This link doesn't work".
+- Your own Copy link is the address of this page. It never makes anyone a friend.
 
 |   |   |
 | --- | --- |
@@ -365,17 +404,14 @@ A public web page at `jamful.social/<username>`. It works without the extension.
 | **A friend, playing**<br>![Profile page: A friend, playing](design/profile-page-3-a-friend-playing.webp) | **A friend, not playing**<br>![Profile page: A friend, not playing](design/profile-page-4-a-friend-not-playing.webp) |
 | **Nothing curated**<br>![Profile page: Nothing curated](design/profile-page-5-nothing-curated.webp) | **Your own**<br>![Profile page: Your own](design/profile-page-6-your-own.webp) |
 | **Your own, nothing curated**<br>![Profile page: Your own, nothing curated](design/profile-page-7-your-own-nothing-curated.webp) | **Without Jamful**<br>![Profile page: Without Jamful](design/profile-page-8-without-jamful.webp) |
-| **From a friend's link**<br>![Profile page: From a friend's link](design/profile-page-9-from-a-friends-link.webp) | **Wrong name**<br>![Profile page: Wrong name](design/profile-page-10-wrong-name.webp) |
-| **On a phone**<br>![Profile page: On a phone](design/profile-page-11-on-a-phone.webp) | **Broken link**<br>![Profile page: Broken link](design/profile-page-12-broken-link.webp) |
+| **Wrong name**<br>![Profile page: Wrong name](design/profile-page-10-wrong-name.webp) | **On a phone**<br>![Profile page: On a phone](design/profile-page-11-on-a-phone.webp) |
 
 ## Limits to build around
 
-- Profile pages share the site's addresses, so page names such as `add`, `privacy` and `tos` are blocked
-  as usernames. When the website gets a new page, add its name to `RESERVED_USERNAMES`.
-- Follow, Accept and seeing what a friend is playing need the website to talk to the extension.
-  Firefox has no `externally_connectable`, so it needs another way. Safari has not been checked.
-- Profile pages should ask search engines not to list them, as the friend link page does.
-
+- Follow and seeing what a friend is playing need the website to talk to the extension.
+  Firefox has no `externally_connectable`, so it needs another way. The website looks for the Chrome
+  extension's id, so in Safari it does not find Jamful either.
+- Profile pages ask search engines not to list them.
 - Nothing holds a live connection. The popup asks about the squad every two seconds; closed, the extension
   checks about every half minute, so nothing can rely on an instant move with the popup closed.
 - Presence lasts 12 minutes without a check-in (`PRESENCE_LEASE_MS`). Squads check in far more often, to

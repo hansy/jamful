@@ -2,7 +2,11 @@ import type { FeedEntryV2, FeedResponse, UserPreview } from "@jamful/shared";
 import { cleanCover } from "./likes";
 
 /** One collator for whole lists: `localeCompare` with options would make one per comparison. */
-const byName = new Intl.Collator(undefined, { sensitivity: "base" });
+/** As the server orders them, so that a later page always comes after the ones before it. */
+function byName(a: string, b: string): number {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
 
 /** Defensive parse of a cached or fetched FeedResponse. Drops malformed entries. */
 export function coerceFeedResponse(raw: unknown): FeedResponse | null {
@@ -47,7 +51,7 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
 
 /** Stable order for the popup: by username, case-insensitive. */
 export function sortFeedEntries(entries: readonly FeedEntryV2[]): FeedEntryV2[] {
-  return [...entries].sort((a, b) => byName.compare(a.friend.username, b.friend.username));
+  return [...entries].sort((a, b) => byName(a.friend.username, b.friend.username));
 }
 
 /** URL the Play button opens: `join_url` when present, otherwise the game URL. */
@@ -89,6 +93,6 @@ export function mergeFriendsWithFeed(
   }
   return rows.sort(
     (a, b) =>
-      Number(b.playing != null) - Number(a.playing != null) || byName.compare(a.friend.username, b.friend.username),
+      Number(b.playing != null) - Number(a.playing != null) || byName(a.friend.username, b.friend.username),
   );
 }

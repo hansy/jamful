@@ -5,7 +5,7 @@ import { addByCode, api, befriend, env, friendCode, newUser, type TestUser } fro
 async function friendsOf(user: TestUser): Promise<string[]> {
   const res = await api("GET", "/v2/friends", { token: user.token });
   expect(res.status).toBe(200);
-  expect(Object.keys(res.body)).toEqual(["friends"]);
+  expect(Object.keys(res.body)).toEqual(["friends", "next"]);
   return res.body.friends.map((f: { id: string }) => f.id);
 }
 
@@ -38,27 +38,16 @@ describe("friend codes", () => {
     expect(await friendsOf(b)).toEqual([a.id]);
   });
 
-  it("work however they are typed, and as a whole link", async () => {
+  it("work however they are typed", async () => {
     const a = await newUser();
     const code = await friendCode(a);
     for (const typed of [
       ` ${code.toLowerCase()} `,
       `${code.slice(0, 3)} ${code.slice(3)}`,
       `${code.slice(0, 3)}-${code.slice(3)}`,
-      `https://jamful.test/add/${code}`,
-      `jamful.test/add/${code}/?from=chat`,
     ]) {
       expect((await addByCode(await newUser(), typed)).status, typed).toBe(200);
     }
-  });
-
-  it("show whose they are to anyone", async () => {
-    const a = await newUser();
-    const code = await friendCode(a);
-    const seen = await api("GET", `/v2/friend-code/${code}`, { headers: { Origin: "https://jamful.test" } });
-    expect(seen.status).toBe(200);
-    expect(seen.body).toEqual({ owner: preview(a) });
-    expect(seen.headers.get("Access-Control-Allow-Origin")).toBe("https://jamful.test"); // SITE_URL in tests
   });
 
   it("refuse your own, unknown and malformed ones", async () => {
@@ -73,7 +62,6 @@ describe("friend codes", () => {
       const res = await addByCode(a, bad);
       expect(res.status, bad).toBe(404);
       expect(res.body.error).toBe("friend_code_not_found");
-      expect((await api("GET", `/v2/friend-code/${encodeURIComponent(bad)}`)).body.error).toBe("friend_code_not_found");
     }
     for (const body of [{}, { code: 7 }, { code: "" }, { code: "K".repeat(300) }]) {
       expect((await api("POST", "/v2/friends", { token: a.token, body })).body.error).toBe("invalid_request");

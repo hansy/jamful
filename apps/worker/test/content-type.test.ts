@@ -29,7 +29,7 @@ describe("v2 JSON bodies require Content-Type: application/json", () => {
     const user = await newUser();
     const res = await raw("/v2/friends", { body: JSON.stringify({ code: "K7M2QX" }), contentType: "text/plain", token: user.token });
     expect(res.body.error).toBe("invalid_request");
-    const name = await raw("/v2/me/username", { method: "PUT", body: JSON.stringify({ username: "someone_new" }), contentType: "text/plain", token: user.token });
+    const name = await raw("/v2/me/username", { method: "PUT", body: JSON.stringify({ username: "someone-new" }), contentType: "text/plain", token: user.token });
     expect(name.body.error).toBe("invalid_request");
   });
 });

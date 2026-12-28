@@ -16,7 +16,7 @@ import type {
   UsernameCheckResponse,
 } from "@jamful/shared";
 import type { LikePatch, LikeRecord } from "@jamful/extension-core";
-import type { EmailFlow } from "./state";
+import type { EmailFlow, PeopleList, PeoplePage } from "./state";
 
 /** What the tab under the popup is on. */
 export type Here = {
@@ -74,15 +74,19 @@ export type BackgroundApi = {
   "jamful:check-username": [{ name: string }, UsernameCheckResponse];
   "jamful:claim-username": [{ username: string }, Me];
   /** `packAvatar` output. Kept on this browser whatever happens; rejects when an account's copy could not be sent. */
-  "jamful:set-avatar": [{ avatar: string; keepOnly?: boolean }, null];
+  "jamful:set-avatar": [{ avatar: string }, null];
 
   // Settings
   "jamful:set-hidden": [{ hidden: boolean }, Me];
   /** Anonymous daily usage reports on or off. Off deletes what was recorded and not yet sent. */
   "jamful:set-usage-sharing": [{ enabled: boolean }, null];
 
-  // People. All but `find-person` and `get-friend-code` end by refreshing `friendsStore` and `feedStore`.
-  "jamful:refresh-social": [{ looking: boolean }, null];
+  // People. All but `search-people`, `find-person` and `get-friend-code` end by refreshing `friendsStore` and `feedStore`.
+  "jamful:refresh-social": [Record<string, never>, null];
+  /** Adds the next page of one list to `friendsStore`. */
+  "jamful:more-people": [{ list: PeopleList }, null];
+  /** One page of those on a list with `words` in their username. For lists too long to have here. */
+  "jamful:search-people": [{ list: PeopleList; words: string; after?: string }, PeoplePage];
   /** By exact username. Rejects with `user_not_found`. */
   "jamful:find-person": [{ username: string }, { user: UserPreview; relation: Relation }];
   "jamful:follow": [{ username: string }, UserPreview];

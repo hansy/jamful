@@ -97,11 +97,13 @@ X sign-in rules:
 
 ### 3.4 Usernames
 
-- Generated: `adjective-noun-NNN` (matches `GENERATED_USERNAME_PATTERN`). Retry on collision.
-- Custom: matches `CUSTOM_USERNAME_PATTERN`, stored with a lowercased `username_norm` under a unique
+- All match `USERNAME_PATTERN`, the rules for an AT Protocol handle: 3 to 18 letters, digits or hyphens, with
+  a letter or digit at each end. A username and its handle are then the same.
+- Generated: `adjective-noun-NNN`. Retry on collision.
+- Custom: stored with a lowercased `username_norm` under a unique
   index, not in the reserved list (`jamful`, `admin`, `support`, `official`, `mod`, `moderator`,
-  `staff`, `help`, `system`, `root`, `null`, `undefined`, `me`, `you`, `everyone`, `here` and close
-  variants). The unique index settles races.
+  `staff`, `help`, `system`, `root`, `null`, `undefined`, `me`, `you`, `everyone`, `here`, close
+  variants, and `xn--` names). The unique index settles races.
 - Renaming is limited to once per `USERNAME_RENAME_COOLDOWN_MS`,
   and puts the old custom name on hold for `USERNAME_HOLD_MS` (the same user may take it back).
 
@@ -114,21 +116,19 @@ X sign-in rules:
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `GET /v2/friends` | yes | `FriendsResponse`. |
+| `GET /v2/friends?after=&q=` | yes | `FriendsResponse`: `PEOPLE_PAGE` at a time, by username. `next` is what `after` takes for the following page, null at the end. `q` keeps those with it in their username. `GET /v2/following` takes both too. |
 | `POST /v2/friends` | yes | Body `{ code }`. `AddFriendResponse`. Both friendship rows at once. `added` is false when they already were friends. |
 | `DELETE /v2/friends/:userId` | yes | Unfriend (both rows). |
 | `GET /v2/friend-code` | yes | `FriendCodeResponse`: your own, made the first time. |
-| `GET /v2/friend-code/:code` | none | `FriendCodeOwnerResponse` or `friend_code_not_found`. |
 | `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:userId` | yes | Blocking. Nothing in the extension or website uses them now. |
 
 Rules:
 - One permanent code per account: `FRIEND_CODE_LENGTH` characters of `FRIEND_CODE_ALPHABET`, read with
   `readFriendCode`. No expiry and no way to change it.
-- `MAX_FRIEND_CODES_PER_HOUR` tries per account, right or wrong. The public lookup is limited per IP.
+- `MAX_FRIEND_CODES_PER_HOUR` tries per account, right or wrong. Nothing says whose a code is
+  without trying it.
 - Your own code returns `cannot_add_self`. When either has blocked the other, `friend_code_not_found`.
 - Blocking also removes the friendship and follows. The one blocked is not told and still sees their own follow.
-- The friend link is `${SITE_URL}/add/${code}`, with `SITE_URL` a var (`https://jamful.social` in
-  production, `https://jamful.localhost` in dev).
 
 ### 3.6 Presence, feed and squads
 

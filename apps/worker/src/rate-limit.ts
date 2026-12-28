@@ -22,13 +22,11 @@ export const RATE_LIMITS = {
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
   emailVerifyPerEmail: { limit: 20, windowMs: DAY },
-  friendCodePreviewPerIp: { limit: 60, windowMs: HOUR },
   oauthPerIp: { limit: 60, windowMs: HOUR },
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
   xTokenPerIp: { limit: 30, windowMs: HOUR },
-  /** The studio saves every change by itself. */
-  avatarPerUser: { limit: 1200, windowMs: HOUR },
+  avatarPerUser: { limit: 120, windowMs: HOUR },
   usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
 

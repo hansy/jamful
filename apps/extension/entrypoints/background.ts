@@ -3,13 +3,17 @@ import { refreshMeIfStale } from "../lib/background/account";
 import { ensureAvatar } from "../lib/background/avatar";
 import { CHORES_ALARM, doChores, planChores, sendUnsent } from "../lib/background/chores";
 import { onExternalMessage } from "../lib/background/external";
+import { noteTabLoading, paintTabs } from "../lib/background/playing";
 import { onInternalMessage } from "../lib/background/router";
 import { getSquad } from "../lib/background/storage";
 import { forgetOpenedTab, noteTabUpdate } from "../lib/background/tabs";
 import { ensureUsageAlarm, sendPendingUsage, USAGE_ALARM } from "../lib/background/usage";
 import { evaluate, scheduleEvaluate, TICK_ALARM } from "../lib/background/visit";
-import { STORAGE_KEYS } from "../lib/storage-keys";
+import { SESSION_KEYS, STORAGE_KEYS } from "../lib/storage-keys";
 import { showBadge } from "../lib/toolbar-icon";
+
+/** What decides whether friends can see you on a tab, besides the tab itself. */
+const PLAYING_DEPENDS_ON = [STORAGE_KEYS.accessToken, STORAGE_KEYS.account, STORAGE_KEYS.likes, STORAGE_KEYS.visit];
 
 /** What decides how often chores are due (lib/background/chores.ts). */
 const CHORES_DEPEND_ON = [
@@ -24,6 +28,7 @@ const CHORES_DEPEND_ON = [
 /**
  * Background: the single writer of extension storage. In lib/background/:
  * - tabs.ts: which game a tab is on; visit.ts: being on it (play time, telling friends)
+ * - playing.ts: the amber toolbar button on tabs where friends can see you
  * - go.ts: Random game, and opening games
  * - likes.ts: saved games on this browser; saved.ts: the account's copy of them
  * - account.ts, oauth.ts: signing in; avatar.ts: your avatar
@@ -40,7 +45,10 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => void doChores());
 
   browser.tabs.onUpdated.addListener((tabId, info, tab) => {
-    void noteTabUpdate(tabId, info, tab).then(scheduleEvaluate);
+    if (info.status === "loading") void noteTabLoading(tabId);
+    void noteTabUpdate(tabId, info, tab)
+      .then(scheduleEvaluate)
+      .then(() => paintTabs());
   });
   browser.tabs.onActivated.addListener(() => scheduleEvaluate());
   browser.tabs.onRemoved.addListener((tabId) => {
@@ -62,7 +70,9 @@ export default defineBackground(() => {
 
   const paintBadge = async () => showBadge(await getSquad());
   browser.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes[SESSION_KEYS.openedTabs]) void paintTabs();
     if (area !== "local") return;
+    if (PLAYING_DEPENDS_ON.some((key) => changes[key])) void paintTabs();
     if (changes[STORAGE_KEYS.squad]) void paintBadge();
     if (CHORES_DEPEND_ON.some((key) => changes[key])) void planChores();
   });
@@ -70,6 +80,7 @@ export default defineBackground(() => {
   void (async () => {
     await ensureAvatar();
     await paintBadge();
+    await paintTabs();
     await planChores();
     void sendUnsent();
     await evaluate();

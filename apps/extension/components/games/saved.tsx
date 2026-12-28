@@ -10,7 +10,7 @@ import { Empty, NoMatches } from "./empty";
 import { hasFocusInTile, useFocusRequest } from "./focus";
 import { Grid } from "./grid";
 import { SavedTile, type SavedActions } from "./tile";
-import { Genres, genresOf, Toolbar, type Tab } from "./toolbar";
+import { Genres, genresOf, Toolbar, type GamesTab } from "./toolbar";
 
 type Sort = "recent" | "most_played" | "title";
 const SORTS: { value: Sort; label: string }[] = [
@@ -53,8 +53,8 @@ export function Saved({
   hidden,
   account: fromAccount,
 }: {
-  tab: Tab;
-  onTab: (tab: Tab) => void;
+  tab: GamesTab;
+  onTab: (tab: GamesTab) => void;
   hidden: boolean;
   /** How reading the account's games went. Null without an account. */
   account: "waiting" | "read" | "failed" | null;

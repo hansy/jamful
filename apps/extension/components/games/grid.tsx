@@ -5,12 +5,18 @@ const EXTRA_ROWS = 3;
 
 type View = { width: number; first: number; last: number };
 
-/** On a phone-wide grid the gaps close up and `narrowMin` applies. */
-function shape(width: number, min: number, narrowMin: number) {
+type Shape = { min: number; narrowMin?: number } & ({ ratio: number } | { height: number; gap: number });
+
+/** What fits in `box`. On a phone-wide grid of pictures the gaps close up and `narrowMin` applies. */
+function layOut(box: number, shape: Shape) {
   const narrow = window.innerWidth < 640;
-  const gapX = narrow ? 12 : 20;
-  const columns = Math.max(1, Math.floor((width + gapX) / ((narrow ? narrowMin : min) + gapX)));
-  return { gapX, gapY: narrow ? 14 : 24, columns };
+  const gapX = "gap" in shape ? shape.gap : narrow ? 12 : 20;
+  const gapY = "gap" in shape ? shape.gap : narrow ? 14 : 24;
+  const min = (narrow && shape.narrowMin) || shape.min;
+  const columns = Math.max(1, Math.floor((box + gapX) / (min + gapX)));
+  const width = Math.max(0, (box - gapX * (columns - 1)) / columns);
+  const height = "height" in shape ? shape.height : width * shape.ratio;
+  return { gapX, gapY, columns, width, height, step: height + gapY };
 }
 
 /**
@@ -21,46 +27,41 @@ export function Grid<T>({
   items,
   keyOf,
   children,
-  min,
-  narrowMin = min,
-  ratio,
   label,
   keep,
+  onEnd,
+  ...shape
 }: {
   items: readonly T[];
   keyOf: (item: T) => string;
   children: (item: T) => ReactNode;
-  /** The narrowest a tile may be. */
-  min: number;
-  narrowMin?: number;
-  /** Height over width. */
-  ratio: number;
   label: string;
   /** Drawn wherever it is, because it is about to be focused. */
   keep?: string | null;
-}) {
+  /** The last row is near, so there may be more to load. Called again whenever `items` changes. */
+  onEnd?: () => void;
+  /** `min` is the narrowest a tile may be, `ratio` its height over its width. */
+} & Shape) {
   const ref = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ width: 0, first: 0, last: 0 });
   // A focused tile stays drawn when it is scrolled away, or focus would be lost.
   const [focused, setFocused] = useState<string | null>(null);
 
-  const { gapX, gapY, columns } = shape(view.width, min, narrowMin);
-  const width = Math.max(0, (view.width - gapX * (columns - 1)) / columns);
-  const height = width * ratio;
-  const step = height + gapY;
+  const { gapX, gapY, columns, width, height, step } = layOut(view.width, shape);
   const rows = Math.ceil(items.length / columns);
 
+  const latest = useRef(shape);
+  latest.current = shape;
   const measure = useCallback(() => {
     const box = ref.current?.getBoundingClientRect();
     if (!box) return;
-    const { gapX, gapY, columns } = shape(box.width, min, narrowMin);
-    const step = ((box.width - gapX * (columns - 1)) / columns) * ratio + gapY;
+    const { step } = layOut(box.width, latest.current);
     const first = Math.max(0, Math.floor(-box.top / step) - EXTRA_ROWS);
     const last = Math.max(0, Math.ceil((window.innerHeight - box.top) / step) + EXTRA_ROWS);
     setView((was) =>
       was.width === box.width && was.first === first && was.last === last ? was : { width: box.width, first, last },
     );
-  }, [min, narrowMin, ratio]);
+  }, []);
 
   // Also after every render: what is above may have changed height.
   useLayoutEffect(measure);
@@ -75,6 +76,14 @@ export function Grid<T>({
       window.removeEventListener("resize", measure);
     };
   }, [measure]);
+
+  // An empty list is one that is still coming.
+  const near = view.width > 0 && items.length > 0 && view.last * columns >= items.length;
+  const reached = useRef(onEnd);
+  reached.current = onEnd;
+  useEffect(() => {
+    if (near) reached.current?.();
+  }, [near, items]);
 
   const shown: number[] = [];
   if (view.width) {

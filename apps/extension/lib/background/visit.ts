@@ -10,7 +10,7 @@
  */
 import { browser } from "wxt/browser";
 import { PRESENCE_LEASE_MS, PRESENCE_RENEW_MS } from "@jamful/shared";
-import { transitionPlay } from "@jamful/extension-core";
+import { transitionPlay, type LikeRecord } from "@jamful/extension-core";
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
 import { coercePlayState, coerceUnsentEnds, coerceVisit, type UnsentEnd, type Visit } from "../state";
@@ -125,14 +125,16 @@ async function tell(visit: Visit, now: number, resend: boolean): Promise<Visit> 
   return due ? send(visit, now) : visit;
 }
 
+/** Signed up, not Hidden, and allowed to send. */
+export async function friendsMaySee(): Promise<boolean> {
+  return (await getToken()) != null && !(await isHidden()) && (await hasDataConsent("browsingActivity"));
+}
+
+/** A game friends see you play, when they may see you at all. */
+export const isShown = (like: LikeRecord): boolean => like.curatedAt != null && isSendable(like.url);
+
 async function mayTell(visit: Visit): Promise<boolean> {
-  return (
-    isSendable(visit.url) &&
-    (await getToken()) != null &&
-    !(await isHidden()) &&
-    (await readLikes()).some((like) => like.url === visit.url && like.curatedAt != null) &&
-    (await hasDataConsent("browsingActivity"))
-  );
+  return (await friendsMaySee()) && (await readLikes()).some((like) => like.url === visit.url && isShown(like));
 }
 
 async function send(visit: Visit, now: number): Promise<Visit> {

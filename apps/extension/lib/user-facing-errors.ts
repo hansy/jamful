@@ -28,7 +28,7 @@ const CODE_MESSAGES: Record<string, string> = {
   rate_limited: "Too many tries. Try again later.",
   misconfigured: "Jamful isn't working. Try again later.",
   internal_error: "Jamful isn't working. Try again later.",
-  username_invalid: "Use 3–20 letters, numbers or underscores.",
+  username_invalid: "Use 3–18 letters, numbers or hyphens.",
   username_reserved: "Username taken.",
   username_taken: "Username taken.",
   username_change_too_soon: "Too soon to change your username.",

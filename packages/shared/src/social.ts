@@ -46,7 +46,12 @@ export type UsernameCheckResponse = {
   reason?: UsernameUnavailableReason;
 };
 
-export type FriendsResponse = { friends: UserPreview[] };
+/** Friends, people you follow and curated games come this many at a time. */
+export const PEOPLE_PAGE = 50;
+export const PROFILE_PAGE = 60;
+
+/** `GET /v2/friends`: by username. `next`: what `?after=` takes for the ones that follow, null at the end. */
+export type FriendsResponse = { friends: UserPreview[]; next: string | null };
 
 export type BlocksResponse = {
   blocked: UserPreview[];
@@ -60,17 +65,14 @@ export const FRIEND_CODE_LENGTH = 6;
 export const MAX_FRIEND_CODES_PER_HOUR = 30;
 const FRIEND_CODE_PATTERN = new RegExp(`^[${FRIEND_CODE_ALPHABET}]{${FRIEND_CODE_LENGTH}}$`);
 
-/** The code in what someone typed or pasted: in any case, with spaces or dashes, or a whole link. */
+/** The code in what someone typed: in any case, with spaces or dashes. */
 export function readFriendCode(typed: string): string | null {
-  const code = (typed.trim().split(/[?#]/)[0]!.split("/").filter(Boolean).at(-1) ?? "").replace(/[\s-]/g, "").toUpperCase();
+  const code = typed.replace(/[\s-]/g, "").toUpperCase();
   return FRIEND_CODE_PATTERN.test(code) ? code : null;
 }
 
-/** `GET /v2/friend-code`: your own. It never changes. The link is `${siteUrl}/add/${code}`. */
+/** `GET /v2/friend-code`: your own. It never changes. */
 export type FriendCodeResponse = { code: string };
-
-/** `GET /v2/friend-code/:code`: whose it is. Public, for the website. */
-export type FriendCodeOwnerResponse = { owner: UserPreview };
 
 /** `POST /v2/friends`: makes both friends at once. */
 /** `added` is false when they were friends already. */
@@ -137,11 +139,12 @@ export type ApiErrorCode =
 
 /** Username rules, shared so the UI can validate before calling the API. */
 export const USERNAME_MIN_LENGTH = 3;
-export const USERNAME_MAX_LENGTH = 20;
-/** Custom usernames: lowercase letters, digits, underscore. Matched case-insensitively. */
-export const CUSTOM_USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
-/** Generated usernames contain hyphens, which custom usernames can never contain. */
-export const GENERATED_USERNAME_PATTERN = /^[a-z]+-[a-z]+-\d{3,4}$/;
+export const USERNAME_MAX_LENGTH = 18;
+/**
+ * Lowercase letters, digits and hyphens, with a letter or digit at each end: what an AT Protocol handle
+ * allows before its domain, so `alice` can be `alice.jamful.social`. Matched case-insensitively.
+ */
+export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$/;
 export const USERNAME_RENAME_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 export const USERNAME_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
@@ -154,8 +157,6 @@ export const AVATAR_MAX_LENGTH = 4_000;
 /** Only the website's own origin is answered. */
 export type ExternalMessage =
   | { type: "jamful:ping" }
-  /** Signed out, the code is kept and used after signing up. */
-  | { type: "jamful:add-friend"; code: string }
   /** From `OAUTH_DONE_PATH`, with what is in its address. */
   | { type: "jamful:signed-in"; flow: string; code: string }
   | { type: "jamful:relation"; username: string }
@@ -169,7 +170,6 @@ export type ExternalMessage =
 
 export type ExternalPingResponse = { ok: true; version: string };
 export type ExternalError = { ok: false; error: string };
-export type ExternalAddFriendResponse = { ok: true; friend: UserPreview } | ExternalError;
 
 /** What you are to the person whose profile is open. */
 export type Relation = {
@@ -381,8 +381,11 @@ export type SetCuratedRequest = { url: string; curated: boolean; curated_at?: nu
 
 export type SharedGame = GameFacts & { url: string; title: string; curated_at: number };
 
-/** `GET /v2/people/:username`: a public profile, newest first. No account needed. */
-export type ProfileResponse = { user: UserPreview; followers: number; games: SharedGame[] };
+/** `GET /v2/people/:username`: a public profile, newest first. No account needed. `next` as for friends. */
+export type ProfileResponse = { user: UserPreview; followers: number; games: SharedGame[]; next: string | null };
+
+/** `GET /v2/people/:username/relation`: what you are to someone. */
+export type RelationResponse = Pick<Relation, "friend" | "following" | "playing">;
 
 export const DISCOVER_MAX_GAMES = 20;
 
@@ -394,8 +397,8 @@ export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })
 
 /* ---- Following ---- */
 
-/** `GET /v2/following`: people you follow, by username. Who follows you is never listed. */
-export type FollowsResponse = { following: UserPreview[] };
+/** `GET /v2/following`: people you follow, by username. Who follows you is never listed. `next` as for friends. */
+export type FollowsResponse = { following: UserPreview[]; next: string | null };
 
 export const MAX_FOLLOWING = 2000;
 export const MAX_FOLLOWS_PER_HOUR = 60;

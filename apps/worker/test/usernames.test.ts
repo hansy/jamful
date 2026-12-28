@@ -1,4 +1,4 @@
-import { GENERATED_USERNAME_PATTERN, USERNAME_RENAME_COOLDOWN_MS, type Me } from "@jamful/shared";
+import { USERNAME_RENAME_COOLDOWN_MS, type Me } from "@jamful/shared";
 import { describe, expect, it } from "vitest";
 import { api, befriend, claimUsername, env, newUser, uniqueName } from "./helpers";
 
@@ -7,18 +7,26 @@ describe("username rules", () => {
     const user = await newUser();
     const check = async (n: string) =>
       (await api("GET", `/v2/usernames/check?name=${encodeURIComponent(n)}`, { token: user.token })).body;
-    for (const name of ["admin", "admin_", "_admin", "4dmin", "adm1n", "admin1", "jamful", "jamful_hq",
-      "the_jamful", "j4mful", "support", "moderator", "staff", "root", "null", "undefined", "me1", "everyone",
-      "here", "official", "0fficial", "mods", "sup_port", "ADMIN"]) {
+    for (const name of ["admin", "adm-in", "admin-1", "4dmin", "adm1n", "admin1", "jamful", "jamful-hq",
+      "the-jamful", "j4mful", "support", "moderator", "staff", "root", "null", "undefined", "me1", "everyone",
+      "here", "official", "0fficial", "mods", "sup-port", "ADMIN", "xn--gus-abc"]) {
       expect(await check(name), name).toEqual({ available: false, reason: "reserved" });
     }
-    for (const name of ["badminton", "meadow", "rooted_tree", "helpful_hans"]) {
+    for (const name of ["badminton", "meadow", "rooted-tree", "helpful-hans", "a--b", "123"]) {
       expect(await check(name), name).toEqual({ available: true });
     }
     // Nor can a variant be claimed.
     const claim = await claimUsername(user, "4dm1n");
     expect(claim.status).toBe(409);
     expect(claim.body.error).toBe("username_reserved");
+  });
+
+  it("only allows what fits in a handle", async () => {
+    const user = await newUser();
+    for (const name of ["ab", "under_score", "-abc", "abc-", "a.b.c", "é-clair", "a".repeat(19)]) {
+      const res = await api("GET", `/v2/usernames/check?name=${encodeURIComponent(name)}`, { token: user.token });
+      expect(res.body, name).toEqual({ available: false, reason: "invalid" });
+    }
   });
 
   it("claims, lowercases, and enforces the rename cooldown", async () => {
@@ -38,7 +46,7 @@ describe("username rules", () => {
     // Same name again is a no-op, not a rename.
     expect((await claimUsername(user, name)).status).toBe(200);
 
-    expect((await claimUsername(user, "x")).body.error).toBe("username_invalid");
+    expect((await claimUsername(user, "abc-")).body.error).toBe("username_invalid");
     expect((await claimUsername(user, "support")).body.error).toBe("username_reserved");
   });
 

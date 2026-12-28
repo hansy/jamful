@@ -4,7 +4,7 @@ import { cn } from "./cn";
 
 /**
  * Someone, as their avatar. 42px in lists, 22 in a chip on a game, 48 in settings, 72 on a profile.
- * `playing` adds the green dot, `faded` is for friends who are away.
+ * `playing` adds the green dot, `faded` is for friends who are away, `card` is for on a card.
  */
 export function Person({
   avatar,
@@ -12,6 +12,7 @@ export function Person({
   playing,
   faded,
   gear,
+  card,
   className,
 }: {
   avatar: AvatarData;
@@ -19,6 +20,7 @@ export function Person({
   playing?: boolean;
   faded?: boolean;
   gear?: boolean;
+  card?: boolean;
   className?: string;
 }) {
   return (
@@ -28,7 +30,7 @@ export function Person({
         <span
           role="img"
           aria-label="Playing"
-          className="absolute -right-px -bottom-px size-2.5 rounded-full border-2 border-ground bg-live"
+          className={cn("absolute -right-px -bottom-px size-2.5 rounded-full border-2 bg-live", card ? "border-surface" : "border-ground")}
         />
       ) : null}
     </span>

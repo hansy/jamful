@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { validateCustomUsername } from "@jamful/extension-core";
+import { validateCustomUsername, type UsernameValidation } from "@jamful/extension-core";
 import { USERNAME_MAX_LENGTH, type Me } from "@jamful/shared";
 import { checkUsername, claimUsername } from "../../lib/client";
 import { errorCodeOf, messageForErrorCode, userFriendlyError } from "../../lib/user-facing-errors";
@@ -8,6 +8,7 @@ import { useWork } from "./work";
 
 const CHECK_AFTER_MS = 300;
 const TAKEN = "Username taken.";
+const HYPHEN = "It can't start or end with a hyphen.";
 const TAKEN_CODES = ["username_taken", "username_reserved"];
 
 /** The name someone has now, or for a new account the first part of their Bluesky handle. */
@@ -18,10 +19,12 @@ function firstName(me: Me): string {
   return handle
     .split(".")[0]!
     .toLowerCase()
-    .replace(/-/g, "_")
-    .replace(/[^a-z0-9_]/g, "")
-    .slice(0, USERNAME_MAX_LENGTH);
+    .slice(0, USERNAME_MAX_LENGTH)
+    .replace(/-+$/, "");
 }
+
+const messageFor = (name: UsernameValidation) =>
+  !name.ok && name.reason === "hyphen_at_end" ? HYPHEN : messageForErrorCode("username_invalid");
 
 export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
   const [name, setName] = useState(() => firstName(me));
@@ -51,8 +54,13 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
     };
   }, [free]);
 
-  // Too short is not wrong yet while typing; that is said on Save.
-  const problem = valid.ok || valid.reason === "empty" || valid.reason === "too_short" ? null : valid.reason;
+  // Too short, or a hyphen just typed, is not wrong yet while typing; that is said on Save.
+  const typing =
+    !valid.ok &&
+    (["empty", "too_short"].includes(valid.reason) ||
+      (valid.reason === "hyphen_at_end" && !/^@?-/.test(name.trim())));
+  const invalid = messageFor(valid);
+  const problem = valid.ok || typing ? null : valid.reason;
   const later = free ? me.username_change_available_at : null;
   const message =
     error ??
@@ -60,7 +68,7 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
     (problem === "reserved" || status?.available === false
       ? TAKEN
       : problem
-        ? messageForErrorCode("username_invalid")
+        ? invalid
         : null);
 
   return (
@@ -70,7 +78,7 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
         e.preventDefault();
         if (message || own) return;
         if (!free) {
-          if (name.trim()) setError(messageForErrorCode("username_invalid"));
+          if (name.trim()) setError(invalid);
           return input.current?.focus();
         }
         void run(

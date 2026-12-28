@@ -1,12 +1,12 @@
-/** The avatar studio. Changes save by themselves. */
+/** The avatar studio. Nothing changes outside it until Save. */
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { Scan, Undo2 } from "lucide-react";
+import { Scan } from "lucide-react";
 import { starter, unpackAvatar, type Avatar } from "@jamful/avatar";
 import { shuffle } from "@jamful/avatar/collection";
 import { renderer, rig, type Reaction } from "@jamful/avatar/engine";
 import { Brand } from "../../components/games/brand";
-import { cn, Dice } from "../../components/ui";
+import { Button, cn, Dice, Toaster } from "../../components/ui";
 import { avatarStore } from "../../lib/stores";
 import { still, useSavedAvatar } from "./saving";
 import { Wardrobe, type Tab } from "./wardrobe";
@@ -79,7 +79,7 @@ function App({ first, initial }: { first: Stage; initial: Avatar }) {
 }
 
 function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
-  const { avatar: a, change: keepChange, slide, endSlide, undo, canUndo, failed, retry } = useSavedAvatar(initial);
+  const { avatar: a, change: keepChange, save, canSave } = useSavedAvatar(initial);
   const [preview, tryOn] = useState<Avatar | null>(null);
   const displayed = preview ?? a;
   const [tab, select] = useState<Tab>("body");
@@ -187,21 +187,6 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
 
     keepChange(next);
   }
-  function stepBack() {
-    tryOn(null);
-    if (undo()) reaction.current = "change";
-  }
-  const back = useRef(stepBack);
-  back.current = stepBack;
-  useEffect(() => {
-    function keys(e: KeyboardEvent) {
-      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      back.current();
-    }
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  }, []);
   function switchTab(id: Tab) {
     tryOn(null);
     select(id);
@@ -219,6 +204,15 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
       <div className="flex h-11 shrink-0 items-center">
         <Brand />
         <h1 className="sr-only">Avatar studio</h1>
+        <Button
+          variant={canSave ? "amber" : "field"}
+          // Not `disabled`, so focus stays on it after saving.
+          aria-disabled={!canSave}
+          className="ml-auto min-w-24 aria-disabled:cursor-default aria-disabled:text-away aria-disabled:active:scale-100"
+          onClick={() => canSave && void save()}
+        >
+          Save
+        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 min-[760px]:grid min-[760px]:grid-cols-[minmax(0,520fr)_minmax(0,584fr)] min-[760px]:grid-rows-[minmax(0,1fr)] min-[760px]:gap-8">
         <div className="relative shrink-0 overflow-hidden rounded-card bg-[radial-gradient(circle_at_50%_52%,#55555f_0%,#33333a_45%,#1f1f23_85%)] max-[759px]:h-[42dvh] max-[759px]:min-h-64">
@@ -279,15 +273,6 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
             >
               <Dice size={18} /> Randomize
             </button>
-            <button
-              type="button"
-              // Not `disabled`, so focus stays when the last step is undone.
-              aria-disabled={!canUndo}
-              className={cn(ON_STAGE, "pr-[18px] pl-3.5 aria-disabled:cursor-default aria-disabled:text-away")}
-              onClick={stepBack}
-            >
-              <Undo2 size={18} /> Undo
-            </button>
             {tab === "eyes" && !!a.glasses && (
               <button type="button" className={cn(ON_STAGE, "px-4")} onClick={() => setShowFrames(!showFrames)}>
                 {peek ? "Show eyewear" : "Hide eyewear"}
@@ -305,17 +290,7 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
               </button>
             )}
           </div>
-          {failed ? (
-            <div
-              role="alert"
-              className="toast absolute bottom-4 left-1/2 flex h-11 w-[250px] -translate-x-1/2 items-center rounded-full border border-line bg-raised pr-2 pl-4 text-sm font-semibold"
-            >
-              <span className="flex-1">Couldn't save.</span>
-              <button type="button" className="h-10 rounded-full px-2 text-amber" onClick={retry}>
-                Try again
-              </button>
-            </div>
-          ) : null}
+          <Toaster page inside bottom={16} />
         </div>
         <div className="flex min-h-0 min-w-0 flex-col max-[759px]:h-[max(640px,72dvh)] [&>*]:flex-1">
           <Wardrobe
@@ -326,9 +301,8 @@ function Studio({ stage, initial }: { stage: Stage; initial: Avatar }) {
             tryOn={tryOn}
             slide={(v) => {
               tryOn(null);
-              slide(v);
+              keepChange(v);
             }}
-            endSlide={endSlide}
           />
         </div>
       </div>

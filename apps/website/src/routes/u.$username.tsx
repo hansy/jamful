@@ -3,8 +3,8 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ProfilePage } from "#/components/profile-page";
 import { isPlausibleUsername } from "#/lib/api";
 
-/** Public profiles. Every other route wins over this one, and anything that can't be a username is a 404. */
-export const Route = createFileRoute("/$username")({
+/** Public profiles. Anything that can't be a username is a 404. */
+export const Route = createFileRoute("/u/$username")({
   beforeLoad: ({ params }) => {
     if (!isPlausibleUsername(params.username)) throw notFound();
   },

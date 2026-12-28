@@ -1,4 +1,4 @@
-import { CUSTOM_USERNAME_PATTERN, type UsernameUnavailableReason } from "@jamful/shared";
+import { USERNAME_PATTERN, type UsernameUnavailableReason } from "@jamful/shared";
 
 /** Same lists as migrations/0002_social_v2.sql. Keep them all `[a-z]+`. */
 export const USERNAME_ADJECTIVES = [
@@ -15,7 +15,7 @@ export const USERNAME_NOUNS = [
   "quokka", "raven", "salmon", "tapir", "walrus", "yak", "zebra", "fox",
 ] as const;
 
-/** Staff-like names, then names that are or may become pages, since profiles are at jamful.social/<username>. */
+/** Staff-like names, then ones that could pass for a part of Jamful, as in the handle `<username>.jamful.social`. */
 export const RESERVED_USERNAMES = new Set([
   "jamful", "admin", "administrator", "support", "official", "mod", "mods",
   "moderator", "moderators", "staff", "help", "system", "root", "null",
@@ -24,7 +24,7 @@ export const RESERVED_USERNAMES = new Set([
   "about", "add", "app", "assets", "blog", "contact", "covers", "download", "games", "install",
   "legal", "login", "logout", "pds", "press", "privacy", "settings", "signin", "signup", "status",
   "terms", "tos",
-  "avatar", "curated", "discover", "friends", "library", "profile", "saved", "signed_in", "squad",
+  "avatar", "curated", "discover", "friends", "library", "profile", "saved", "signedin", "squad",
 ]);
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" };
@@ -55,10 +55,12 @@ export function normalizeUsernameInput(input: string): string {
 
 /**
  * Reserved names and close variants: separators and digits stripped, common
- * digit-for-letter swaps undone, and anything containing "jamful".
+ * digit-for-letter swaps undone, and anything containing "jamful". Also `xn--`, which browsers show as
+ * other letters in a handle.
  */
 export function isReservedUsername(norm: string): boolean {
-  const collapsed = norm.replace(/_/g, "");
+  if (norm.startsWith("xn--")) return true;
+  const collapsed = norm.replace(/-/g, "");
   const candidates = new Set<string>([norm, collapsed]);
   const unleet = collapsed.replace(/[0-9]/g, (d) => LEET[d] ?? d);
   candidates.add(unleet);
@@ -78,7 +80,7 @@ export function isReservedUsername(norm: string): boolean {
 export function customUsernameProblem(
   norm: string,
 ): Extract<UsernameUnavailableReason, "invalid" | "reserved"> | null {
-  if (!CUSTOM_USERNAME_PATTERN.test(norm)) return "invalid";
+  if (!USERNAME_PATTERN.test(norm)) return "invalid";
   if (isReservedUsername(norm)) return "reserved";
   return null;
 }

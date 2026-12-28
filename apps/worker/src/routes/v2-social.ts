@@ -1,8 +1,8 @@
 import type { OkResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
-import { addFriendByCode, friendCodeOwner, getFriendCode } from "../friend-codes";
+import { addFriendByCode, getFriendCode } from "../friend-codes";
 import { blockUser, listBlocks, listFriends, removeFriend, unblockUser } from "../friends";
-import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
+import { afterParam, ApiError, json, readJsonObject, requireString, searchParam } from "../http";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
 import { requireUser } from "../session";
@@ -21,9 +21,9 @@ function userIdParam(params: Record<string, string>): string {
 export function registerSocialRoutes(router: Router): void {
   // ---- Friends -------------------------------------------------------------
 
-  router.get("/v2/friends", async ({ request, env }) => {
+  router.get("/v2/friends", async ({ request, env, url }) => {
     const user = await requireUser(request, env);
-    return json(await listFriends(env.JAMFUL_D1, user.id));
+    return json(await listFriends(env.JAMFUL_D1, user.id, afterParam(url), searchParam(url)));
   });
 
   router.post("/v2/friends", async (c) => {
@@ -73,11 +73,5 @@ export function registerSocialRoutes(router: Router): void {
   router.get("/v2/friend-code", async ({ request, env }) => {
     const user = await requireUser(request, env);
     return json(await getFriendCode(env.JAMFUL_D1, user.id));
-  });
-
-  // Public: called by the website's /add/:code page without credentials.
-  router.get("/v2/friend-code/:code", async ({ request, env, params }) => {
-    await enforceRateLimit(env, request, "friendCodePreviewPerIp", clientIp(request));
-    return json(await friendCodeOwner(env.JAMFUL_D1, params.code ?? ""));
   });
 }

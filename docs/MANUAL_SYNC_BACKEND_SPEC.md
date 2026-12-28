@@ -1,5 +1,7 @@
 # Manual Sync Backend Spec
 
+**Out of date.** It describes the first server, before `docs/SOCIAL_V2_SPEC.md` replaced it. Kept for history only.
+
 This document defines the backend rework for Jamful's "manual resync" model.
 
 ## Goals

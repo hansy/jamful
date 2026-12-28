@@ -173,7 +173,6 @@ export function Wardrobe({
   change,
   tryOn,
   slide,
-  endSlide,
 }: {
   a: Avatar;
   tab: Tab;
@@ -181,8 +180,6 @@ export function Wardrobe({
   tryOn: (v: Avatar | null) => void;
   change: (v: Avatar) => void;
   slide: (v: Avatar) => void;
-  /** The drag or held key is over: what comes next is another step for Undo. */
-  endSlide: () => void;
 }) {
   const current = groups.find(([, tabs]) => (tabs as readonly string[]).includes(tab))!;
   const slot = tab;
@@ -350,15 +347,8 @@ export function Wardrobe({
           max={max}
           value={low}
           title={value + " · Double-click to reset"}
-          onDoubleClick={() => {
-            slide({ ...a, [k]: Math.max(min, 50) });
-            endSlide();
-          }}
+          onDoubleClick={() => slide({ ...a, [k]: Math.max(min, 50) })}
           onChange={(e) => slide({ ...a, [k]: e.target.valueAsNumber })}
-          onPointerUp={endSlide}
-          onPointerCancel={endSlide}
-          onKeyUp={endSlide}
-          onBlur={endSlide}
         />
       </label>
     );

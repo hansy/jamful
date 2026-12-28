@@ -13,7 +13,6 @@ import {
 } from "../messages";
 import { errorCodeOf, messageForErrorCode, sanitizeServerMessage } from "../user-facing-errors";
 import {
-  addPendingFriend,
   cancelSignIn,
   checkUsername,
   claimUsername,
@@ -33,9 +32,10 @@ import { goRandom, openGame } from "./go";
 import { likeGame, likeTab, readLikes, restoreLike, unlike, updateLike } from "./likes";
 import { claimOAuthFromTab, startOAuth } from "./oauth";
 import { curate, flushSaved, GAMES_PAGE_FRESH_MS, getDiscover, refreshSaved } from "./saved";
-import { changing, findPerson, getFriendCode, LOOKING_FRESH_MS, refreshSocial } from "./social";
+import type { PeopleList } from "../state";
+import { changing, findPerson, getFriendCode, loadMorePeople, pageOf, refreshSocial, removing } from "./social";
 import { declineSquad, inviteToSquad, joinSquad, leaveSquad, setReady, syncSquad } from "./squad";
-import { BgError, setStored } from "./storage";
+import { BgError } from "./storage";
 import { gameInTab, noteTabSeen } from "./tabs";
 import { setUsageSharing } from "./usage";
 import { evaluate, scheduleEvaluate } from "./visit";
@@ -58,6 +58,11 @@ function requireTabId(v: unknown): number {
 
 function requireBoolean(v: unknown): boolean {
   if (typeof v !== "boolean") throw new BgError("invalid_request");
+  return v;
+}
+
+function requirePeopleList(v: unknown): PeopleList {
+  if (v !== "friends" && v !== "following") throw new BgError("invalid_request");
   return v;
 }
 
@@ -120,22 +125,26 @@ const handlers: Handlers = {
   "jamful:delete-account": async () => done(deleteAccount()),
   "jamful:check-username": async (m) => checkUsername(m.name),
   "jamful:claim-username": async (m) => claimUsername(m.username),
-  "jamful:set-avatar": async (m) => done(setAvatar(requireString(m.avatar, 100_000), m.keepOnly === true)),
+  "jamful:set-avatar": async (m) => done(setAvatar(requireString(m.avatar, 100_000))),
 
   "jamful:set-hidden": async (m) => setHidden(requireBoolean(m.hidden)),
   "jamful:set-usage-sharing": async (m) => done(setUsageSharing(requireBoolean(m.enabled))),
 
-  "jamful:refresh-social": async ({ looking }) => {
+  "jamful:refresh-social": async () => {
     void refreshSaved().catch(() => undefined);
     void refreshMeIfStale(ME_LOOKING_STALE_MS);
-    const added = await addPendingFriend();
-    return done(refreshSocial(added ? 0 : looking ? LOOKING_FRESH_MS : undefined));
+    return done(refreshSocial());
   },
+  "jamful:more-people": async ({ list }) => {
+    return done(loadMorePeople(requirePeopleList(list)));
+  },
+  "jamful:search-people": async (m) =>
+    pageOf(requirePeopleList(m.list), m.after === undefined ? undefined : requireString(m.after, 64), requireString(m.words, 64)),
   "jamful:find-person": async (m) => findPerson(requireString(m.username, 64)),
   "jamful:follow": async (m) => changing(apiClient().follow(requireString(m.username, 64))),
-  "jamful:unfollow": async (m) => done(changing(apiClient().unfollow(requireString(m.userId)))),
+  "jamful:unfollow": async (m) => done(removing("following", m.userId, apiClient().unfollow(requireString(m.userId)))),
   "jamful:add-friend": async (m) => changing(apiClient().addFriend(requireString(m.code, 256))),
-  "jamful:remove-friend": async (m) => done(changing(apiClient().removeFriend(requireString(m.userId)))),
+  "jamful:remove-friend": async (m) => done(removing("friends", m.userId, apiClient().removeFriend(requireString(m.userId)))),
   "jamful:get-friend-code": async () => getFriendCode(),
 
   "jamful:squad-sync": async (m) => syncSquad(m.fromPopup === true),
