@@ -15,8 +15,9 @@ Until there is one:
   other person's. If the other person connects one later, it is added then.
 - Adding the server later makes accounts for everyone who has none.
 
-**Status:** built, not on in production yet. Starting a sign-in was tested against Bluesky's own servers. The
-rest was only tested against the official server software on one machine.
+**Status:** people's own accounts are on in production since 2026-12-28. Signing in, saving, curating, and taking
+both back were tested with a real Bluesky account from local dev. Follows and friends were only tested against the
+official server software on one machine, and so was the server for players who have no account.
 
 ## What goes where
 
