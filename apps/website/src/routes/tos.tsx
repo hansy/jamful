@@ -6,7 +6,7 @@ export const Route = createFileRoute("/tos")({ component: TermsPage });
 
 function TermsPage() {
   return (
-    <LegalPage title="Terms of Service" updated="December 26, 2026">
+    <LegalPage title="Terms of Service" updated="December 28, 2026">
         <p className="leading-7">
           These terms describe the basic rules for using Jamful, a browser extension and API for playing web
           games with friends.
