@@ -1,4 +1,5 @@
 import { resolveHandle, syncDue } from "./atproto/sync";
+import { removeOldRateLimits, removeOldSignIns, removeUnusedAccounts } from "./cleanup";
 import { ApiError, corsHeaders, errorResponse, json, withCors } from "./http";
 import { logWorkerError } from "./public-errors";
 import { Router } from "./router";
@@ -60,9 +61,16 @@ export default {
     return withCors(response, request, env);
   },
   async scheduled({ scheduledTime }, env): Promise<void> {
+    const db = env.JAMFUL_D1;
+    // One that fails must not keep the others from running.
+    const run = (name: string, work: Promise<void>) =>
+      work.catch((error) => logWorkerError(`${name} failed`, error));
+    await run("sign-in cleanup", removeOldSignIns(db));
     // The cron runs every five minutes, so this is once a day, at midnight UTC.
     if (scheduledTime % DAY_MS < CRON_MS) {
-      await pruneUsage(env.JAMFUL_D1).catch((error) => logWorkerError("usage prune failed", error));
+      await run("usage prune", pruneUsage(db));
+      await run("rate limit cleanup", removeOldRateLimits(db));
+      await run("account cleanup", removeUnusedAccounts(db));
     }
     await syncDue(env);
   },

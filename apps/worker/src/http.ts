@@ -191,8 +191,15 @@ export function optionalString(
   return value;
 }
 
+/** Who to count requests by. A home gets a whole /64 of IPv6 addresses to use as it likes, so those count as one. */
 export function clientIp(request: Request): string {
-  return request.headers.get("CF-Connecting-IP")?.trim() || "unknown";
+  const ip = request.headers.get("CF-Connecting-IP")?.trim().toLowerCase() || "unknown";
+  if (!ip.includes(":")) return ip;
+  const [before = "", after] = ip.split("::");
+  const start = before ? before.split(":") : [];
+  const end = after ? after.split(":") : [];
+  const groups = after === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);

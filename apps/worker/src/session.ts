@@ -10,8 +10,8 @@ export function bearerToken(request: Request): string | null {
   return header.slice(7).trim() || null;
 }
 
-/** Verifies the JWT only (no DB lookup). Used by the v1 stubs. */
-export async function verifyRequestToken(request: Request, env: Env): Promise<JWTPayload | null> {
+/** Verifies the JWT only (no DB lookup). */
+async function verifyRequestToken(request: Request, env: Env): Promise<JWTPayload | null> {
   const token = bearerToken(request);
   if (!token) return null;
   return verifyAccessToken(token, requireVar(env, "JWT_SECRET"));
@@ -21,7 +21,9 @@ export async function verifyRequestToken(request: Request, env: Env): Promise<JW
 export async function optionalUser(request: Request, env: Env): Promise<UserRow | null> {
   const payload = await verifyRequestToken(request, env);
   if (!payload) return null;
-  return getUserById(env.JAMFUL_D1, payload.sub);
+  const user = await getUserById(env.JAMFUL_D1, payload.sub);
+  // The two-year token of before signing up is no way into the account it became.
+  return user && payload.anonymous && !isAnonymous(user) ? null : user;
 }
 
 /** Resolves the signed-in user or throws `unauthorized`. Deleted users are rejected. */
@@ -46,8 +48,9 @@ export async function callerOf(request: Request, env: Env): Promise<UserRow | nu
 }
 
 export async function issueAccessToken(env: Env, user: UserRow): Promise<string> {
-  const ttl = isAnonymous(user) ? ANONYMOUS_TOKEN_TTL_SEC : ACCESS_TOKEN_TTL_SEC;
-  return signAccessToken({ sub: user.id }, requireVar(env, "JWT_SECRET"), ttl);
+  const anonymous = isAnonymous(user);
+  const ttl = anonymous ? ANONYMOUS_TOKEN_TTL_SEC : ACCESS_TOKEN_TTL_SEC;
+  return signAccessToken({ sub: user.id, anonymous }, requireVar(env, "JWT_SECRET"), ttl);
 }
 
 export async function sessionResponse(env: Env, user: UserRow, created: boolean): Promise<SessionResponse> {

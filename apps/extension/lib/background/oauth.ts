@@ -9,9 +9,9 @@ import { SITE_ORIGIN } from "../build-flags";
 import { hasDataConsent } from "../permissions";
 import { coerceOAuthFlow, type SignedIn } from "../state";
 import { STORAGE_KEYS } from "../storage-keys";
-import { beforeSigningIn, cancelSignIn, hasAnonymousAccount, installSession, sessions } from "./account";
+import { beforeSigningIn, cancelSignIn, installSession, sessions } from "./account";
 import { apiClient } from "./api";
-import { BgError, getStored, getToken, setStored } from "./storage";
+import { BgError, getStored, setStored } from "./storage";
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -21,14 +21,13 @@ export async function startOAuth(provider: OAuthProvider, handle: string | undef
   if (!(await hasDataConsent("authenticationInfo"))) throw new BgError("consent_required");
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const adding = (await getToken()) != null;
   const { flow, authorization_url } = await apiClient().startOAuth({
     provider,
     claim_challenge: base64url(new Uint8Array(digest)),
     ...(provider === "bluesky" && handle ? { handle } : {}),
   });
   await setStored({
-    [STORAGE_KEYS.oauthFlow]: { flow, verifier, adding, expiresAt: Date.now() + OAUTH_FLOW_TTL_MS },
+    [STORAGE_KEYS.oauthFlow]: { flow, verifier, expiresAt: Date.now() + OAUTH_FLOW_TTL_MS },
   });
   await browser.tabs.create({ url: authorization_url, active: true });
 }
@@ -47,9 +46,7 @@ export async function claimOAuth(flowId: string, code: string): Promise<SignedIn
     if (flow?.flow !== flowId) throw new BgError("sign_in_failed");
     if (flow.done) return null;
     try {
-      // An anonymous account may have been made since it was started.
-      const withAccount = flow.adding || (await hasAnonymousAccount());
-      const session = await apiClient().claimOAuth({ flow: flow.flow, code, claim_verifier: flow.verifier }, withAccount);
+      const session = await apiClient().claimOAuth({ flow: flow.flow, code, claim_verifier: flow.verifier });
       await setStored({ [STORAGE_KEYS.oauthFlow]: { ...flow, verifier: "", done: true } });
       const signedIn = await installSession(session);
       await cancelSignIn(); // an email code they were waiting for before choosing this

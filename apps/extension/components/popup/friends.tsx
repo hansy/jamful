@@ -10,7 +10,8 @@ const WRONG_CODE = "That code doesn't work.";
 export function AddFriends({ me }: { me: Me | null }) {
   return (
     <>
-      <YourCode />
+      {/* An unused anonymous account can turn out to be gone, and its code with it. */}
+      <YourCode key={me?.id} />
       <FriendsCode />
       <FollowSomeone me={me} />
     </>

@@ -50,7 +50,7 @@ export async function newUser(email = freshEmail()): Promise<TestUser> {
 
 /** Someone who has not signed up. */
 export async function anonymousUser(): Promise<TestUser> {
-  const res = await api<SessionResponse>("POST", "/auth/anonymous");
+  const res = await api<SessionResponse>("POST", "/auth/anonymous", { body: {} });
   expect(res.status).toBe(200);
   return { token: res.body.access_token, me: res.body.user, id: res.body.user.id };
 }

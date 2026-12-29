@@ -12,7 +12,7 @@ import { openExtensionPage } from "../pages";
 import type { PopupStart } from "../state";
 import { SESSION_KEYS } from "../storage-keys";
 import { errorCodeOf, userFriendlyError } from "../user-facing-errors";
-import { ensureAccount } from "./account";
+import { withAccount } from "./account";
 import { apiClient } from "./api";
 import { openGame } from "./go";
 import { claimOAuth, isWaitingFor } from "./oauth";
@@ -43,8 +43,7 @@ function username(value: unknown): string {
 
 /** Do something about a person, then say how things are with them now. */
 async function change(name: string, action: () => Promise<unknown>): Promise<ExternalRelationResponse> {
-  await ensureAccount();
-  await action();
+  await withAccount(action);
   void refreshSocial(0);
   return { ok: true, relation: await relationTo(name) };
 }

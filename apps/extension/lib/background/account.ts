@@ -5,6 +5,7 @@
  * here, or Google, X or Bluesky in oauth.ts.
  */
 import { browser } from "wxt/browser";
+import { isJamfulApiError } from "@jamful/extension-api";
 import {
   EMAIL_CODE_TTL_MS,
   type Me,
@@ -45,6 +46,22 @@ export async function ensureAccount(): Promise<void> {
     if (!(await hasDataConsent("personallyIdentifyingInfo"))) throw new BgError("consent_required");
     await installSession(await apiClient().createAnonymousAccount());
   });
+}
+
+/**
+ * Something that needs an account. The server removes an anonymous one with nothing in it when it goes
+ * unused for a month. They never knew they had it, so they get another rather than an error.
+ */
+export async function withAccount<T>(work: () => Promise<T>): Promise<T> {
+  await ensureAccount();
+  const anonymous = await hasAnonymousAccount();
+  try {
+    return await work();
+  } catch (error) {
+    if (!anonymous || !isJamfulApiError(error) || error.status !== 401 || (await getToken())) throw error;
+    await ensureAccount();
+    return work();
+  }
 }
 
 export async function hasAnonymousAccount(): Promise<boolean> {

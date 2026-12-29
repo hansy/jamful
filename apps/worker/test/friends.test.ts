@@ -1,6 +1,6 @@
-import { FRIEND_CODE_ALPHABET, MAX_FRIEND_CODES_PER_HOUR } from "@jamful/shared";
+import { FRIEND_CODE_ALPHABET, FRIEND_CODE_LENGTH, MAX_FRIEND_CODES_PER_HOUR } from "@jamful/shared";
 import { describe, expect, it } from "vitest";
-import { addByCode, api, befriend, env, friendCode, newUser, type TestUser } from "./helpers";
+import { addByCode, anonymousUser, api, befriend, env, freshIp, friendCode, newUser, type TestUser } from "./helpers";
 
 async function friendsOf(user: TestUser): Promise<string[]> {
   const res = await api("GET", "/friends", { token: user.token });
@@ -15,7 +15,7 @@ describe("friend codes", () => {
   it("each person has one, and it stays the same", async () => {
     const [a, b] = [await newUser(), await newUser()];
     const code = await friendCode(a);
-    expect(code).toMatch(new RegExp(`^[${FRIEND_CODE_ALPHABET}]{6}$`));
+    expect(code).toMatch(new RegExp(`^[${FRIEND_CODE_ALPHABET}]{${FRIEND_CODE_LENGTH}}$`));
     const again = await Promise.all([friendCode(b), friendCode(b), friendCode(b), friendCode(a)]);
     expect(new Set(again.slice(0, 3)).size).toBe(1);
     expect(again[0]).not.toBe(code);
@@ -58,7 +58,7 @@ describe("friend codes", () => {
     const gone = await newUser();
     const code = await friendCode(gone);
     await api("DELETE", "/me", { token: gone.token });
-    for (const bad of [code, "K7M2Q", "K7M2QXX", "K7M2Q0", "'; --"]) {
+    for (const bad of [code, "K7M2QXR", "K7M2QXRTT", "K7M2QXR0", "'; --"]) {
       const res = await addByCode(a, bad);
       expect(res.status, bad).toBe(404);
       expect(res.body.error).toBe("friend_code_not_found");
@@ -72,17 +72,26 @@ describe("friend codes", () => {
   it("can't be guessed: tries are limited per person", async () => {
     const a = await newUser();
     for (let i = 0; i < MAX_FRIEND_CODES_PER_HOUR; i += 1) {
-      expect((await addByCode(a, "ZZZZZZ")).body.error).toBe("friend_code_not_found");
+      expect((await addByCode(a, "ZZZZZZZZ")).body.error).toBe("friend_code_not_found");
     }
-    const limited = await addByCode(a, "ZZZZZZ");
+    const limited = await addByCode(a, "ZZZZZZZZ");
     expect(limited.status).toBe(429);
     expect(limited.body.error).toBe("rate_limited");
+  });
+
+  it("can't be guessed with one account after another either", async () => {
+    const ip = freshIp();
+    const guess = (user: TestUser) => api("POST", "/friends", { token: user.token, ip, body: { code: "ZZZZZZZZ" } });
+    for (const user of [await anonymousUser(), await anonymousUser()]) {
+      for (let i = 0; i < MAX_FRIEND_CODES_PER_HOUR; i += 1) expect((await guess(user)).status).toBe(404);
+    }
+    expect((await guess(await anonymousUser())).status).toBe(429);
   });
 
   it("need an account", async () => {
     expect((await api("GET", "/friends")).status).toBe(401);
     expect((await api("GET", "/friend-code")).status).toBe(401);
-    expect((await api("POST", "/friends", { body: { code: "K7M2QX" } })).body.error).toBe("unauthorized");
+    expect((await api("POST", "/friends", { body: { code: "K7M2QXRT" } })).body.error).toBe("unauthorized");
   });
 });
 

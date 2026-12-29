@@ -277,8 +277,6 @@ export function coerceFollowedMove(raw: unknown): FollowedMove | null {
 export type OAuthFlow = {
   flow: string;
   verifier: string;
-  /** Started with an account here, which it gives a way of signing in. */
-  adding: boolean;
   expiresAt: number;
   /** Finished. Kept so that the page and the popup, which both report it, both hear that it worked. */
   done?: boolean;

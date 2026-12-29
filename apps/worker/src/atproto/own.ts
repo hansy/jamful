@@ -5,10 +5,12 @@ import type { OwnAccount } from "./client";
 
 /** People who sign in with an AT Protocol account of their own. It then holds their records, not one of Jamful's. */
 
+const IN_USE = "That Bluesky account is already used by another Jamful account.";
+
 type OwnRow = { did: string | null; session_enc: string | null; space: string | null };
 
 /**
- * 1. The account is already connected to a user: that user.
+ * 1. The account is already connected to a user: that user. Refused when signed in as another.
  * 2. Else, signed in: connect it to the caller.
  * 3. Else: a new user, which an anonymous caller becomes.
  * `seal` encrypts the session for the user it ends up with.
@@ -21,7 +23,10 @@ export async function resolveOwnAccount(
 ): Promise<UserRow> {
   const { did, handle } = account;
   const anonymous = caller && isAnonymous(caller) ? caller : null;
-  let user = (await getUserByAtprotoDid(db, did)) ?? (anonymous ? null : caller);
+  const signedInAs = anonymous ? null : caller;
+  const owner = await getUserByAtprotoDid(db, did);
+  if (owner && signedInAs && owner.id !== signedInAs.id) throw new ApiError("bluesky_account_in_use", IN_USE);
+  let user = owner ?? signedInAs;
   if (user?.atproto_did && user.atproto_did !== did) {
     throw new ApiError("bluesky_account_in_use", "Your Jamful account is connected to another Bluesky account.");
   }
@@ -29,7 +34,7 @@ export async function resolveOwnAccount(
     .prepare(`SELECT user_id FROM atproto_accounts WHERE did = ? AND user_id IS NOT ?`)
     .bind(did, user?.id ?? null)
     .first();
-  if (taken) throw new ApiError("bluesky_account_in_use", "That Bluesky account is already used by another Jamful account.");
+  if (taken) throw new ApiError("bluesky_account_in_use", IN_USE);
   if (!user) {
     try {
       user = await createUser(db, { atprotoDid: did }, { knownAs: handle, anonymous });

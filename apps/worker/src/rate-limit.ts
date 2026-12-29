@@ -9,16 +9,20 @@ import { logWorkerError } from "./public-errors";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+/** As long as the longest window. With one cleanup a day, a row is gone within two. */
+export const RATE_LIMITS_KEPT_MS = DAY;
+
 export type RateLimitRule = { limit: number; windowMs: number };
 
 /** Fixed-window limits, counted in the D1 `rate_limits` table. */
 export const RATE_LIMITS = {
   usernameCheckPerUser: { limit: 120, windowMs: HOUR },
   usernameChangePerUser: { limit: 10, windowMs: HOUR },
-  /** Keeps anyone from guessing codes. */
+  /** Keep anyone from guessing codes. Accounts are free to make, so the first alone would not. */
   friendCodesPerUser: { limit: MAX_FRIEND_CODES_PER_HOUR, windowMs: HOUR },
+  friendCodesPerIp: { limit: 60, windowMs: HOUR },
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
-  emailSendPerIp: { limit: 20, windowMs: HOUR },
+  emailSendPerIp: { limit: 60, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
   emailVerifyPerEmail: { limit: 20, windowMs: DAY },
@@ -35,7 +39,7 @@ export type RateLimitName = keyof typeof RATE_LIMITS;
 
 /**
  * Subjects (IP addresses, user ids, email addresses) are stored only as a keyed
- * HMAC, so the table never holds a raw IP or address. Rows are pruned after two days.
+ * HMAC, so the table never holds a raw IP or address. `cleanup.ts` removes rows within two days.
  */
 async function subjectKey(env: Env, subject: string): Promise<string> {
   const secret = optionalVar(env, "JWT_SECRET") ?? "jamful-rate-limit";
@@ -73,13 +77,6 @@ export async function enforceRateLimit(
   )
     .bind(`${name}:${await subjectKey(env, subject)}`, windowStart)
     .first<{ count: number }>();
-
-  // Opportunistic cleanup of stale windows, about 1 request in 100.
-  if (Math.random() < 0.01) {
-    await env.JAMFUL_D1.prepare(`DELETE FROM rate_limits WHERE window_start < ?`)
-      .bind(now - 2 * DAY)
-      .run();
-  }
 
   if ((row?.count ?? 0) > limit) {
     const retryAfterSec = Math.max(1, Math.ceil((windowStart + rule.windowMs - now) / 1000));

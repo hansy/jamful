@@ -63,17 +63,22 @@ JWT (`auth-jwt.ts`) with `sub` = user id, 30-day expiry. `GET /me` returns a ref
 response header.
 
 An account with no way to sign in is anonymous (`Me.anonymous`). It can do everything but pick a username. Its token
-lasts two years, since nothing else leads back to it. It has no AT Protocol account.
+lasts two years, since nothing else leads back to it, and stops working once the account is a Jamful account. It has
+no AT Protocol account. Changing `JWT_SECRET` locks everyone out of their anonymous accounts for good.
+
+`src/cleanup.ts` deletes anonymous accounts once a day: ones with no friends, follows, followers, saved games or squad
+after 30 days without use, and any other after two years, when no token for it works.
 
 Signing in with an anonymous account's token (`src/sign-in.ts`):
 - If the email, Google, X or Bluesky account is new to Jamful, the anonymous account gets it, and is a Jamful account
   from then on. `created` is true.
 - If it already has an account, friends, follows, followers, curated games and the place in a squad move to
-  that one, which keeps its own username, avatar and stars. The anonymous one is deleted.
+  that one, which keeps its own username, avatar and stars. It is hidden if either was, and takes the friend code if
+  it has none. The anonymous one is deleted.
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `POST /auth/anonymous` | none | Makes an anonymous account. Returns `SessionResponse`. Rate limited per IP. |
+| `POST /auth/anonymous` | none | Body `{}`, which keeps other sites from calling it through their visitors. Makes an anonymous account. Returns `SessionResponse`. Rate limited per IP. |
 | `GET /me` | yes | Returns `Me`. |
 | `PUT /me/avatar` | yes | Body `{ avatar }`. Returns `Me`. |
 | `PUT /me/hidden` | yes | Body `{ hidden }`. Hidden ends the visit friends see and refuses new ones. Returns `Me`. |
@@ -138,7 +143,7 @@ Both need a Jamful account.
 Rules:
 - One permanent code per account: `FRIEND_CODE_LENGTH` characters of `FRIEND_CODE_ALPHABET`, read with
   `readFriendCode`. No expiry and no way to change it.
-- `MAX_FRIEND_CODES_PER_HOUR` tries per account, right or wrong. Nothing says whose a code is
+- `MAX_FRIEND_CODES_PER_HOUR` tries per account and 60 per IP, right or wrong. Nothing says whose a code is
   without trying it.
 - Your own code returns `cannot_add_self`. When either has blocked the other, `friend_code_not_found`.
 - Blocking also removes the friendship and follows. The one blocked is not told and still sees their own follow.

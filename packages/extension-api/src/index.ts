@@ -156,7 +156,7 @@ export class JamfulApiClient {
 
   /** `POST /auth/anonymous`: an account without signing up. */
   createAnonymousAccount(): Promise<SessionResponse> {
-    return this.request("/auth/anonymous", { method: "POST", auth: "none" });
+    return this.request("/auth/anonymous", { method: "POST", body: {}, auth: "none" });
   }
 
   /** `GET /me`. May carry a refreshed token header. */
@@ -198,9 +198,9 @@ export class JamfulApiClient {
     return this.request("/auth/oauth/start", { method: "POST", body, auth: "optional" });
   }
 
-  /** `POST /auth/oauth/claim`. Works once. `withAccount`: it is about the account here, rather than a new session. */
-  claimOAuth(body: OAuthClaimRequest, withAccount: boolean): Promise<SessionResponse> {
-    return this.request("/auth/oauth/claim", { method: "POST", body, auth: withAccount ? "required" : "none" });
+  /** `POST /auth/oauth/claim`. Works once. The account here, if any, decides what the server makes of it. */
+  claimOAuth(body: OAuthClaimRequest): Promise<SessionResponse> {
+    return this.request("/auth/oauth/claim", { method: "POST", body, auth: "optional" });
   }
 
   /** `DELETE /me/bluesky`. */

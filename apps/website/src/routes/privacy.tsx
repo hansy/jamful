@@ -7,7 +7,7 @@ export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 28, 2026">
+    <LegalPage title="Privacy Policy" updated="December 29, 2026">
       <p className="leading-7">
         Jamful is a browser extension for playing web games, saving the ones you like, and playing along with
         friends.
@@ -33,6 +33,10 @@ function PrivacyPage() {
           <li>your friends, your friend code and the people you follow.</li>
         </ul>
         <p>The rest of your saved games stay in your browser.</p>
+        <p>
+          All of this is deleted after two years without use, or after 30 days if you have no friends, followers or
+          curated games and follow nobody. That includes your profile page.
+        </p>
       </Section>
 
       <Section title="With a Jamful account">
@@ -44,17 +48,26 @@ function PrivacyPage() {
           <li>your email address, if you sign in with an email code or a Google account;</li>
           <li>
             if you sign in with Google, X or Bluesky, the id that service gives your account, and your X or
-            Bluesky handle.
+            Bluesky handle;
+          </li>
+          <li>
+            if you use Bluesky or another AT Protocol account, a key that lets Jamful update its own records in that
+            account. It is encrypted, and deleted after you disconnect the account.
           </li>
         </ul>
-        <p>Jamful can read what it stores. Email codes are stored hashed, work once and expire after 10 minutes.</p>
+        <p>
+          Jamful can read what it stores. Email codes are stored hashed, work once and expire after 10 minutes. If you
+          ask for a code and never use it, the address it went to is deleted within half an hour, unless it belongs to a
+          Jamful account.
+        </p>
       </Section>
 
       <Section title="What others see">
         <ul>
           <li>
             Anyone can see your username, avatar, curated games and how many followers you have, on your profile
-            page. Jamful never shows who the followers are, or how you sign in.
+            page. If you create your account with X or Bluesky, your username is the one you have there unless you
+            change it. Jamful never shows who the followers are.
           </li>
           <li>Your saved games are not shown to other players.</li>
           <li>
@@ -152,8 +165,8 @@ function PrivacyPage() {
         <p>
           You can delete your account, or your data if you have no Jamful account, in the extension's settings.
           This deletes everything Jamful's server stores about you, and Jamful's records in your AT Protocol
-          account. If you remove the extension without a Jamful account, delete your data first: nobody can get
-          back to it afterwards. See the{" "}
+          account. If you remove the extension without a Jamful account, delete your data first. Otherwise it
+          stays until it is deleted for not being used, as above. See the{" "}
           <Link to="/tos">Terms of Service</Link> for what happens to usernames.
         </p>
       </Section>

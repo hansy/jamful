@@ -104,14 +104,13 @@ async function keepFlow(
     linkUserId: string | null;
   },
 ): Promise<void> {
-  const now = Date.now();
-  await env.JAMFUL_D1.batch([
-    env.JAMFUL_D1.prepare(`DELETE FROM oauth_flows WHERE expires_at < ?`).bind(now),
-    env.JAMFUL_D1.prepare(
+  await env.JAMFUL_D1
+    .prepare(
       `INSERT INTO oauth_flows
         (id, provider, redirect_uri, code_verifier, atproto_state, claim_challenge, link_user_id, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
+    )
+    .bind(
       flow.flow,
       flow.provider,
       flow.redirectUri,
@@ -119,9 +118,9 @@ async function keepFlow(
       flow.atprotoState,
       flow.claimChallenge,
       flow.linkUserId,
-      now + OAUTH_FLOW_TTL_MS,
-    ),
-  ]);
+      Date.now() + OAUTH_FLOW_TTL_MS,
+    )
+    .run();
 }
 
 /** Where to send the tab once the provider is done with it. */

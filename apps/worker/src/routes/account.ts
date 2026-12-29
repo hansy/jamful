@@ -31,6 +31,7 @@ export function registerAccountRoutes(router: Router): void {
 
   // Asked for the first time someone needs the server. Nobody signs up for it.
   router.post("/auth/anonymous", async ({ request, env }) => {
+    await readJsonObject(request); // empty, but it keeps other sites from making accounts through their visitors
     await enforceRateLimit(env, request, "anonymousPerIp", clientIp(request));
     return json(await sessionResponse(env, await createUser(env.JAMFUL_D1, null), false));
   });

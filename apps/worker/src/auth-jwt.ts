@@ -11,7 +11,7 @@ export async function signAccessToken(
   ttlSec = ACCESS_TOKEN_TTL_SEC,
 ): Promise<string> {
   const key = new TextEncoder().encode(secret);
-  return new SignJWT()
+  return new SignJWT(payload.anonymous ? { anonymous: true } : {})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -28,7 +28,7 @@ export async function verifyAccessToken(
     const key = new TextEncoder().encode(secret);
     const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
     const sub = typeof payload.sub === "string" && payload.sub ? payload.sub : null;
-    return sub ? { sub } : null;
+    return sub ? { sub, anonymous: payload.anonymous === true } : null;
   } catch {
     return null;
   }

@@ -96,7 +96,7 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 
 | Route | Auth | Notes |
 |---|---|---|
-| `POST /auth/anonymous` | none | Makes an anonymous account. 60 an hour per IP. |
+| `POST /auth/anonymous` | none | `{}`. Makes an anonymous account. 60 an hour per IP. |
 | `GET /me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
 | `DELETE /me` | yes | Deletes the account. |
 | `PUT /me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
@@ -138,7 +138,7 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 `POST /usage` (no auth, `UsageReportRequest`) takes one anonymous report per browser per
 finished UTC day. The worker adds it to per-day counters (migration 0005) and discards it. It
 never reads the `Authorization` header and never logs the body or the IP; the per-IP limit
-(120 an hour) stores only an HMAC of the IP for at most two days.
+(120 an hour) stores only an HMAC of the IP for at most two days. Everywhere, an IPv6 address counts as its /64.
 
 - `usage_game_daily` (day, game_key): `game_key` is the normalized URL (rows from before
   migration 0009 can have `registry:<id>`). Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
@@ -263,6 +263,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/routes/presence.ts` | presence, feed, dev outbox |
 | `src/routes/usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
+| `src/cleanup.ts` | what the cron deletes: old sign-ins, rate limits and unused anonymous accounts |
 | `src/sign-in.ts` | the end of every way of signing in, and moving an anonymous account into another |
 | `src/oauth.ts`, `src/routes/oauth.ts` | Google, X and Bluesky sign-in |
 | `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/library.ts` | saved and curated games, profiles, Discover, following |

@@ -21,7 +21,7 @@ function generateFriendCode(): string {
   return code;
 }
 
-async function codeOf(db: D1Database, userId: string): Promise<string | null> {
+export async function codeOf(db: D1Database, userId: string): Promise<string | null> {
   const row = await db.prepare(`SELECT friend_code FROM users WHERE id = ?`).bind(userId).first<{ friend_code: string | null }>();
   return row?.friend_code ?? null;
 }

@@ -1,5 +1,6 @@
 import { MAX_FOLLOWING, SAVED_MAX_GAMES, type SessionResponse } from "@jamful/shared";
 import { accountCreated, wake } from "./atproto/changes";
+import { codeOf } from "./friend-codes";
 import { ApiError } from "./http";
 import { sessionResponse } from "./session";
 import { settleSquad, squadOf } from "./squads";
@@ -29,8 +30,9 @@ export async function signedIn(
  * again after a failure finds everything still there.
  */
 async function moveInto(db: D1Database, from: UserRow, into: UserRow): Promise<void> {
-  const [squadId, had, account] = await Promise.all([
+  const [squadId, code, had, account] = await Promise.all([
     squadOf(db, from.id),
+    codeOf(db, from.id),
     db
       .prepare(
         `SELECT (SELECT COUNT(*) FROM saved_games WHERE user_id = ?1) AS saved,
@@ -82,8 +84,21 @@ async function moveInto(db: D1Database, from: UserRow, into: UserRow): Promise<v
           AND (from_user_id = ?1 OR squad_id IN (SELECT squad_id FROM squad_members WHERE user_id = ?1))`,
       )
       .bind(into.id),
-    move(`UPDATE users SET avatar = COALESCE(avatar, (SELECT avatar FROM users WHERE id = ?1)) WHERE id = ?2`),
+    move(
+      `UPDATE users SET avatar = COALESCE(avatar, (SELECT avatar FROM users WHERE id = ?1)), hidden = MAX(hidden, ?3)
+      WHERE id = ?2`,
+      from.hidden,
+    ),
+    // Hidden ends what friends see now, too.
+    ...(from.hidden ? [db.prepare(`DELETE FROM presence_current WHERE user_id = ?`).bind(into.id)] : []),
     db.prepare(`DELETE FROM users WHERE id = ? AND ${IS_ANONYMOUS}`).bind(from.id),
+    // The code they gave people keeps working, unless the account has one of its own. Free only once that row is gone.
+    db
+      .prepare(
+        `UPDATE users SET friend_code = ?1 WHERE id = ?2 AND friend_code IS NULL
+          AND NOT EXISTS (SELECT 1 FROM users WHERE friend_code = ?1)`,
+      )
+      .bind(code, into.id),
     // What was in the anonymous account has never been in the other one's AT Protocol account.
     ...(account?.did ? [...accountCreated(db, into.id), wake(db, into.id)] : []),
   ]);

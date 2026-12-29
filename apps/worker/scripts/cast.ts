@@ -71,5 +71,5 @@ export const CAST: CastMember[] = [
     curated: ["croaks", "local", "relay", "stacked", "beatback", "van", "drone", "punch", "hamsters", "beast"],
   },
   { name: "nell", outfit: "Gardener", color: 1, curated: [] },
-  { name: "soupy", outfit: "DJ", color: 8, code: "PUPPY7", curated: [] },
+  { name: "soupy", outfit: "DJ", color: 8, code: "PUPPY777", curated: [] },
 ];

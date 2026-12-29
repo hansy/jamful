@@ -19,7 +19,7 @@ import {
   confirmSignIn,
   deleteAccount,
   disconnectBluesky,
-  ensureAccount,
+  withAccount,
   ME_LOOKING_STALE_MS,
   refreshMe,
   refreshMeIfStale,
@@ -98,11 +98,6 @@ async function here(tabId: number): Promise<Here> {
   };
 }
 
-async function withAccount<T>(work: () => Promise<T>): Promise<T> {
-  await ensureAccount();
-  return work();
-}
-
 const handlers: Handlers = {
   "jamful:here": async (m) => here(requireTabId(m.tabId)),
   "jamful:random": async (m) => goRandom(tabIdOrNull(m.tabId), m.fromPopup === true),
@@ -151,7 +146,7 @@ const handlers: Handlers = {
   "jamful:find-person": async (m) => findPerson(requireString(m.username, 64)),
   "jamful:follow": async (m) => changing(withAccount(() => apiClient().follow(requireString(m.username, 64)))),
   "jamful:unfollow": async (m) => done(removing("following", m.userId, apiClient().unfollow(requireString(m.userId)))),
-  "jamful:add-friend": async (m) => changing(withAccount(() => apiClient().addFriend(requireString(m.code, 256)))),
+  "jamful:add-friend": async (m) => changing(withAccount(() => apiClient().addFriend(requireString(m.code, 64)))),
   "jamful:remove-friend": async (m) => done(removing("friends", m.userId, apiClient().removeFriend(requireString(m.userId)))),
   "jamful:get-friend-code": async () => withAccount(getFriendCode),
 

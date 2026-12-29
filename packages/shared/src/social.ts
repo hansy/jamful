@@ -68,7 +68,7 @@ export type BlocksResponse = {
 
 /** No 0, 1, I, L or O, which look alike. */
 export const FRIEND_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const FRIEND_CODE_LENGTH = 6;
+export const FRIEND_CODE_LENGTH = 8;
 export const MAX_FRIEND_CODES_PER_HOUR = 30;
 const FRIEND_CODE_PATTERN = new RegExp(`^[${FRIEND_CODE_ALPHABET}]{${FRIEND_CODE_LENGTH}}$`);
 

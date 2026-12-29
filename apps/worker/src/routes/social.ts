@@ -2,15 +2,14 @@ import type { OkResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
 import { addFriendByCode, getFriendCode } from "../friend-codes";
 import { blockUser, listBlocks, listFriends, removeFriend, unblockUser } from "../friends";
-import { afterParam, ApiError, json, readJsonObject, requireString, searchParam } from "../http";
+import { afterParam, ApiError, clientIp, json, readJsonObject, requireString, searchParam } from "../http";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
 import { requireUser } from "../session";
 import { leaveSquadOf } from "../squads";
 
 const OK: OkResponse = { ok: true };
-/** Room for a whole link. */
-const FRIEND_CODE_MAX_INPUT = 256;
+const FRIEND_CODE_MAX_INPUT = 64;
 
 function userIdParam(params: Record<string, string>): string {
   const id = params.userId ?? "";
@@ -31,6 +30,7 @@ export function registerSocialRoutes(router: Router): void {
     const user = await requireUser(request, env);
     const code = requireString(await readJsonObject(request), "code", FRIEND_CODE_MAX_INPUT);
     await enforceRateLimit(env, request, "friendCodesPerUser", user.id);
+    await enforceRateLimit(env, request, "friendCodesPerIp", clientIp(request));
     const result = await addFriendByCode(env.JAMFUL_D1, user, code);
     if (result.added) syncSoon(c, user.id, result.friend.id);
     return json(result);

@@ -1,6 +1,6 @@
 # Jamful design
 
-The approved design for the extension and profile pages, as of 2026-12-28. Where this
+The approved design for the extension and profile pages, as of 2026-12-29. Where this
 file disagrees with the code, `docs/API.md` or `docs/PRD.md` about what
 Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
 except where "Who sees what" below changes them.
@@ -50,6 +50,8 @@ order yet.
 - Nothing needs signing up (owner, 2026-12-28). Nothing is made on install either. The first time someone opens Add
   friends, curates a game or follows someone, they quietly get an anonymous account with a made-up username, such as
   `jolly-otter-482`. They are never told or asked, and can do everything with it.
+- An anonymous account with nothing in it is deleted after 30 days without use, and any other after two years (owner,
+  2026-12-29). Someone who comes back later quietly gets a new one.
 - A Jamful account is for keeping it all: on a new computer, in every browser, and with a username of your own.
 
 ## Dropped, do not bring back
@@ -272,11 +274,12 @@ other way in.
 
 People become friends with a code. There are no friend requests, so there is nothing to wait for or answer.
 
-- Everyone has one code of six letters and numbers. It is made the first time they look at it and never changes.
+- Everyone has one code of eight letters and numbers. It is made the first time they look at it and never changes.
   Sharing it is saying yes, so typing someone's code makes the two friends at once, for both.
 - A code never has 0, O, 1, I or L in it. It works in any case, with spaces or dashes. Copy code copies it.
 - There are no friend links (owner, 2026-12-27): adding someone needs Jamful at both ends anyway, and a code does that.
-- 30 tries an hour, so codes can't be guessed.
+- 30 tries an hour for each person and 60 for each internet connection, so codes can't be guessed. They went from
+  six to eight characters on 2026-12-29, because anonymous accounts are free to make.
 - Someone you removed can add you again with your code. The owner chose the plain fixed code on 2026-12-26: no
   button for a new one and no expiry, until it proves a problem.
 - Follow someone looks up an exact username and offers Follow only.
@@ -300,7 +303,8 @@ Bluesky, or email with a six-digit code. It is also where you sign in.
 
 - Creating one keeps everything: friends, squad, follows, curated games. The saved games are now stored with it too.
 - Signing in to one you already have adds the games, friends and follows from this browser to it. Its own username,
-  avatar and stars stay.
+  avatar and stars stay. If either was Hidden, it is Hidden. The friend code from this browser keeps working unless
+  the account has its own.
 - "Account created." shows on Home, after the Username screen if that came up. Signing in says nothing.
 
 From X or Bluesky you keep the username you have there and land on Home. The Username screen only comes up when that
@@ -336,7 +340,7 @@ Bluesky, and says Delete my data.
 
 Edit name changes your username. Your avatar is only changed in the avatar studio.
 
-Bluesky can be connected and disconnected here, with the same small link for accounts hosted elsewhere. It can't be disconnected while it is the only way to sign in.
+Bluesky can be connected and disconnected here, with the same small link for accounts hosted elsewhere. It can't be disconnected while it is the only way to sign in, or connected when another Jamful account uses it.
 
 |   |   |   |
 | --- | --- | --- |

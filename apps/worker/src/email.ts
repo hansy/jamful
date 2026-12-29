@@ -65,7 +65,6 @@ export async function issueEmailCode(env: Env, request: Request, email: string):
   const db = env.JAMFUL_D1;
   const statements = [
     db.prepare(`DELETE FROM email_codes WHERE purpose = ? AND email = ?`).bind(PURPOSE, email),
-    db.prepare(`DELETE FROM email_codes WHERE expires_at < ?`).bind(now - EMAIL_CODE_TTL_MS),
     db.prepare(
       `INSERT INTO email_codes (id, purpose, email, user_id, code_hash, attempts, created_at, expires_at)
       VALUES (?, ?, ?, NULL, ?, 0, ?, ?)`,
