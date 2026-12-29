@@ -14,7 +14,7 @@ import { resolveXUser } from "./x-account";
 
 /** Signing in with Google, X or Bluesky in an ordinary tab. The steps are in packages/shared/src/social.ts. */
 
-const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/auth";
+const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 type Identity =
