@@ -131,7 +131,7 @@ WXT_API_BASE_URL=https://api.jamful.social bun run build:extension
 None of these shows a warning at install. Never requested: `tabs`, `<all_urls>`, `scripting`,
 `history`, `bookmarks`. WXT's dev server adds `tabs` and `scripting`; `wxt.config.ts` strips them.
 
-Firefox asks for data consent (`lib/permissions.ts`) when signing up. Without `browsingActivity` no
+Firefox asks for data consent (`lib/permissions.ts`) before the first thing that needs an account. Without `browsingActivity` no
 visit is ever sent.
 
 ## E2E build mode
@@ -168,7 +168,7 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
   a tab Jamful itself sent to a game. Browsers hide the address of the latter, so leaving is
   inferred from what they do report. Measured: Safari's engine reports it exactly; Chrome sometimes
   reports a reload the same way, which ends the visit until Jamful is clicked again.
-- **Visits** (`visit.ts`): play time is counted on this browser, account or not. Only when signed up,
+- **Visits** (`visit.ts`): play time is counted on this browser, account or not. Only with an account,
   not Hidden and on a game they curated is the game also sent: nothing for the first half minute, then one request, a
   renewal every 10 minutes, and one on leaving, which is sent again until it gets through. A minute in another
   tab does not end it.
@@ -180,7 +180,7 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
 - **Saved games in the account** (`saved.ts`): saves and removals are written together with an outbox,
   which is sent at once or, when that fails, by the next alarm. The account's list wins, except for
   what is still in the outbox. Another account signing in on this browser gets only games no account
-  has had yet.
+  has had yet. An anonymous account only hears of curated games, through an outbox of its own.
 - **Squads** (`squad.ts`): the server holds the squad, and every answer is the whole of it. The popup
   asks every two seconds, an alarm every half minute. When `moves` goes up the squad's game opens,
   once: `followedMove` is stored before going.
@@ -189,12 +189,13 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
   nothing to send.
 - **Avatar** (`avatar.ts`): made on install. Signing in takes the account's, or sends this one if it
   has none.
-- **Accounts** (`account.ts`, `oauth.ts`): an emailed code, Google, X or Bluesky. The website hands a
+- **Accounts** (`account.ts`, `oauth.ts`): `ensureAccount` makes an anonymous one the first time the server is
+  needed. A Jamful account takes an emailed code, Google, X or Bluesky. The website hands a
   finished sign-in over by message; without that, opening the popup on its last page finishes it.
 - **Friends and following** (`social.ts`): fetched when a page that shows them opens.
 
-`permissions.request` only works synchronously inside a click, so call `startSignIn` and
-`startOAuth` first thing in the handler, with no `await` before them.
+`permissions.request` only works synchronously inside a click, so call `startSignIn`,
+`startOAuth`, `curate` and `allowSharing` (before Add friends) first thing in the handler, with no `await` before them.
 
 ## Checks
 

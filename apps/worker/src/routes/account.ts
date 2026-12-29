@@ -4,20 +4,21 @@ import {
   type OkResponse,
 } from "@jamful/shared";
 import { deleteAccountsSoon, syncSoon } from "../atproto/sync";
-import { wake } from "../atproto/changes";
 import { consumeEmailCode, issueEmailCode, normalizeEmail } from "../email";
 import { ApiError, clientIp, json, readJsonObject, requireString } from "../http";
 import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { Router } from "../router";
-import { issueAccessToken, requireUser, sessionResponse } from "../session";
+import { callerOf, issueAccessToken, requireSignedUp, requireUser, sessionResponse } from "../session";
+import { signedIn } from "../sign-in";
 import { settleSquad, squadOf } from "../squads";
 import {
   changeUsername,
   checkUsername,
+  createUser,
   deleteUser,
   findOrCreateByEmail,
-  getUserById,
   setAvatar,
+  isAnonymous,
   setHidden,
   toMe,
   touchLogin,
@@ -28,12 +29,18 @@ const OK: OkResponse = { ok: true };
 export function registerAccountRoutes(router: Router): void {
   // ---- Sessions ------------------------------------------------------------
 
-  // Returns `Me` plus a fresh 30-day token in the X-Jamful-Access-Token header.
+  // Asked for the first time someone needs the server. Nobody signs up for it.
+  router.post("/auth/anonymous", async ({ request, env }) => {
+    await enforceRateLimit(env, request, "anonymousPerIp", clientIp(request));
+    return json(await sessionResponse(env, await createUser(env.JAMFUL_D1, null), false));
+  });
+
+  // Returns `Me` plus a fresh token in the X-Jamful-Access-Token header.
   router.get("/me", async ({ request, env }) => {
     const user = await requireUser(request, env);
     await touchLogin(env.JAMFUL_D1, user.id);
     return json(toMe(user), 200, {
-      [ACCESS_TOKEN_REFRESH_HEADER]: await issueAccessToken(env, user.id),
+      [ACCESS_TOKEN_REFRESH_HEADER]: await issueAccessToken(env, user),
       "Cache-Control": "no-store",
     });
   });
@@ -78,21 +85,21 @@ export function registerAccountRoutes(router: Router): void {
   });
 
   router.post("/auth/email/verify", async ({ request, env }) => {
+    const startedAt = Date.now();
+    const caller = await callerOf(request, env);
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
     await enforceRateLimit(env, request, "emailVerifyPerIp", clientIp(request));
     await enforceRateLimit(env, request, "emailVerifyPerEmail", email);
     await consumeEmailCode(env, { email, code: body.code });
-    const user = await findOrCreateByEmail(env.JAMFUL_D1, email);
-    await touchLogin(env.JAMFUL_D1, user.id);
-    await wake(env.JAMFUL_D1, user.id).run();
-    return json(await sessionResponse(env, user));
+    const user = await findOrCreateByEmail(env.JAMFUL_D1, email, caller && isAnonymous(caller) ? caller : null);
+    return json(await signedIn(env, user, caller, startedAt));
   });
 
   // ---- Usernames -------------------------------------------------------------
 
   router.get("/usernames/check", async ({ request, env, url }) => {
-    const user = await requireUser(request, env);
+    const user = await requireSignedUp(request, env);
     await enforceRateLimit(env, request, "usernameCheckPerUser", user.id);
     const name = url.searchParams.get("name") ?? "";
     if (name.length > 64) return json({ available: false, reason: "invalid" });
@@ -101,7 +108,7 @@ export function registerAccountRoutes(router: Router): void {
 
   router.put("/me/username", async (c) => {
     const { request, env } = c;
-    const user = await requireUser(request, env);
+    const user = await requireSignedUp(request, env);
     const body = await readJsonObject(request);
     const username = requireString(body, "username", 64);
     await enforceRateLimit(env, request, "usernameChangePerUser", user.id);

@@ -52,9 +52,9 @@ const CODE_MESSAGES: Record<string, string> = {
   code_invalid: "Wrong code.",
   // code_expired: see codeExpiredMessage (the server uses it for two different reasons).
   // BackgroundErrorCode
-  no_account: "Sign up first.",
+  no_account: "You're signed out.",
   like_not_found: "Game no longer saved.",
-  consent_required: "Allow data sharing to sign up.",
+  consent_required: "Allow data sharing first.",
   not_configured: "Jamful isn't set up correctly.",
   network_error: "Couldn't reach Jamful. Try again.",
   timeout: "Couldn't reach Jamful. Try again.",

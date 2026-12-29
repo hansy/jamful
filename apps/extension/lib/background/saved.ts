@@ -4,14 +4,17 @@
  * This browser's storage is what everything works on, signed out too. Changes
  * wait in an outbox, written together with the change itself, until the server
  * has them. When its list is read, it wins, except over what is still waiting.
+ *
+ * An anonymous account only gets the curated games. Saved ones stay here until
+ * there is a Jamful account to keep them in.
  */
 import { isJamfulApiError } from "@jamful/extension-api";
-import { SAVED_MAX_BATCH, SAVED_MAX_GAMES, type DiscoverResponse, type SavedGamesResponse } from "@jamful/shared";
+import { DISCOVER_MAX_GAMES, SAVED_MAX_BATCH, SAVED_MAX_GAMES, type DiscoverResponse, type SavedGamesResponse } from "@jamful/shared";
 import type { LikeRecord } from "@jamful/extension-core";
 import { deleteCover } from "../covers";
 import { hasDataConsent } from "../permissions";
 import { isSendable } from "../sendable";
-import type { PendingSave, SavedSync } from "../state";
+import { emptySavedSync, type PendingSave, type SavedSync } from "../state";
 import { apiClient } from "./api";
 import { newLike, readLikes, withLikes, type Items } from "./likes";
 import { BgError, createQueue, getToken } from "./storage";
@@ -37,14 +40,16 @@ export async function hasUnsentSaves(): Promise<boolean> {
   return nextBatch(sync).length > 0;
 }
 
+const outboxOf = (sync: SavedSync) => (sync.anonymous ? "curatedOutbox" : "outbox");
+
 const readSync = () => withLikes(async (_, sync) => ({ result: sync }));
 
 /** Removals first: they make room. */
 function nextBatch(sync: SavedSync): Entry[] {
-  if (!sync.signedIn) return [];
-  const waiting = Object.entries(sync.outbox).map(([url, pending]) => ({ url, pending }));
+  if (!sync.signedIn && !sync.anonymous) return [];
+  const waiting = Object.entries(sync[outboxOf(sync)]).map(([url, pending]) => ({ url, pending }));
   const removals = waiting.filter((e) => e.pending.op === "remove");
-  const batch = removals.length > 0 || sync.full ? removals : waiting;
+  const batch = removals.length > 0 || (sync.full && !sync.anonymous) ? removals : waiting;
   return batch.slice(0, SAVED_MAX_BATCH);
 }
 
@@ -89,7 +94,7 @@ async function sendSaves(accountId: string | null, batch: Entry[]): Promise<void
       if (!(await readSync()).full) await sendSaves(accountId, batch.slice(half));
       return;
     }
-    if (full) await settle(accountId, [], { full: true });
+    if (full && !(await readSync()).anonymous) await settle(accountId, [], { full: true });
     else await settle(accountId, batch, {}, false);
     return;
   }
@@ -100,11 +105,13 @@ async function sendSaves(accountId: string | null, batch: Entry[]): Promise<void
 function settle(accountId: string | null, batch: Entry[], change: Partial<SavedSync>, accepted = true): Promise<void> {
   return withLikes<void>(async (items, sync) => {
     if (sync.accountId !== accountId) return { result: undefined };
-    const saved = new Set(accepted ? batch.filter((e) => e.pending.op === "save").map((e) => e.url) : []);
-    const outbox = { ...sync.outbox };
+    const box = outboxOf(sync);
+    // `inAccount` is about a Jamful account.
+    const saved = new Set(accepted && !sync.anonymous ? batch.filter((e) => e.pending.op === "save").map((e) => e.url) : []);
+    const outbox = { ...sync[box] };
     for (const { url, pending } of batch) if (outbox[url]?.id === pending.id) delete outbox[url];
     return {
-      sync: { ...sync, ...change, outbox },
+      sync: { ...sync, ...(sync.anonymous ? {} : change), [box]: outbox },
       ...(saved.size > 0
         ? { items: mapItems(items, (l) => (saved.has(l.url) && !l.inAccount ? { ...l, inAccount: true } : l)) }
         : {}),
@@ -187,7 +194,13 @@ export async function curate(id: string, curated: boolean, since?: number): Prom
     const like = (await readLikes()).find((l) => l.id === id);
     if (!like) throw new BgError("like_not_found");
     if (!isSendable(like.url)) throw new BgError("not_curatable");
-    const { accountId, outbox } = await readSync();
+    const { accountId, outbox, anonymous } = await readSync();
+    if (anonymous) {
+      if (curated) await apiClient().saveGames([{ url: like.url, title: like.title, saved_at: like.likedAt }]);
+      if (curated) await apiClient().setCurated({ url: like.url, curated, curated_at: since });
+      else await apiClient().removeSavedGames([like.url]);
+      return withStar(id, curated, since);
+    }
     const pending = outbox[like.url];
     if (pending?.op === "save") {
       await sendSaves(accountId, [{ url: like.url, pending }]);
@@ -201,12 +214,18 @@ export async function curate(id: string, curated: boolean, since?: number): Prom
       await takeOver(accountId, (await apiClient().getSaved()).games);
       throw new BgError("like_not_found");
     }
-    return withLikes<LikeRecord>(async (items) => {
-      const current = items[id];
-      if (!current) throw new BgError("like_not_found");
-      const next = { ...current, curatedAt: curated ? (since ?? Date.now()) : null };
-      return { items: { ...items, [id]: next }, result: next };
-    });
+    return withStar(id, curated, since);
+  });
+}
+
+function withStar(id: string, curated: boolean, since?: number): Promise<LikeRecord> {
+  return withLikes<LikeRecord>(async (items, sync) => {
+    const current = items[id];
+    if (!current) throw new BgError("like_not_found");
+    const next = { ...current, curatedAt: curated ? (since ?? Date.now()) : null };
+    // An anonymous account has just been told all it should know about this game.
+    const { [current.url]: _, ...curatedOutbox } = sync.curatedOutbox;
+    return { items: { ...items, [id]: next }, sync: { ...sync, curatedOutbox }, result: next };
   });
 }
 
@@ -216,22 +235,32 @@ export async function getDiscover(): Promise<DiscoverResponse> {
   await flushSaved().catch(() => undefined);
   const { games } = await apiClient().getDiscover();
   const saved = new Set((await readLikes()).map((l) => l.url));
-  return { games: games.filter((g) => !saved.has(g.url)) };
+  return { games: games.filter((g) => !saved.has(g.url)).slice(0, DISCOVER_MAX_GAMES) };
 }
 
 // ---- Signing in and out --------------------------------------------------------------
 
+/** An anonymous account was made. It starts out empty, and so does what it has to hear. */
+export function connectAnonymous(): Promise<void> {
+  return withLikes<void>(async (_, sync) => ({
+    sync: { ...sync, signedIn: false, anonymous: true, curatedOutbox: {} },
+    result: undefined,
+  }));
+}
+
 /**
  * Signed in: everything this browser has that the account may not goes into the
- * outbox. Games that came from someone else's account make way first.
+ * outbox. Games that came from someone else's account make way first, except the
+ * ones curated with an anonymous account, which are in this one now.
  */
 export async function connectSaved(accountId: string): Promise<void> {
   const gone = await withLikes<LikeRecord[]>(async (items, before) => {
     const switched = before.accountId !== null && before.accountId !== accountId;
-    const removed = switched ? Object.values(items).filter((l) => l.inAccount) : [];
-    const kept = switched ? Object.fromEntries(Object.entries(items).filter(([, l]) => !l.inAccount)) : items;
-    const outbox = switched ? {} : { ...before.outbox };
-    const sync: SavedSync = { signedIn: true, accountId, outbox, fetchedAt: null, full: false };
+    const leaves = (l: LikeRecord) => switched && l.inAccount && l.curatedAt == null;
+    const removed = Object.values(items).filter(leaves);
+    const kept = Object.fromEntries(Object.entries(items).filter(([, l]) => !leaves(l)));
+    const outbox = { ...(switched ? {} : before.outbox), ...before.curatedOutbox };
+    const sync: SavedSync = { ...emptySavedSync(), signedIn: true, accountId, outbox };
     for (const like of Object.values(kept)) {
       if (like.inAccount || outbox[like.url] || !isSendable(like.url)) continue;
       outbox[like.url] = { op: "save", id: crypto.randomUUID() };
@@ -244,11 +273,14 @@ export async function connectSaved(accountId: string): Promise<void> {
 /** Signed out: the games stay, without their stars. `deleted`: the account is gone, so none of them are in it. */
 export function disconnectSaved(deleted = false): Promise<void> {
   return withLikes<void>(async (items, sync) => ({
-    items: mapItems(items, (l) => ({ ...l, curatedAt: null, inAccount: l.inAccount && !deleted })),
+    // An anonymous account leaves without a trace of it in what is known about a Jamful one.
+    items: mapItems(items, (l) => ({ ...l, curatedAt: null, inAccount: l.inAccount && (sync.anonymous || !deleted) })),
     sync: {
       ...sync,
       signedIn: false,
-      ...(deleted ? { accountId: null, outbox: {} } : {}),
+      anonymous: false,
+      curatedOutbox: {},
+      ...(deleted && !sync.anonymous ? { accountId: null, outbox: {} } : {}),
     },
     result: undefined,
   }));

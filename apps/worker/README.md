@@ -82,9 +82,10 @@ Tests pin every env value in `vitest.config.ts`, so `.env.local` does not affect
 
 ## Sessions
 
-Every account has a way to sign in: email, Google, X or Bluesky. A token for one without is refused.
+An account without email, Google, X or Bluesky is anonymous. Signing in with its token makes it a Jamful account, or
+moves what it has to the one there already is (`src/sign-in.ts`).
 
-`Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry. `GET /me` returns
+`Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry (two years for an anonymous account). `GET /me` returns
 a fresh 30-day token in the `X-Jamful-Access-Token` response header (exposed via CORS).
 Clients should replace their stored token with it, so active users never expire.
 
@@ -95,11 +96,12 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 
 | Route | Auth | Notes |
 |---|---|---|
+| `POST /auth/anonymous` | none | Makes an anonymous account. 60 an hour per IP. |
 | `GET /me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
 | `DELETE /me` | yes | Deletes the account. |
 | `PUT /me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
 | `PUT /me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
-| `POST /auth/email/start`, `POST /auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
+| `POST /auth/email/start`, `POST /auth/email/verify` | optional | Sign in or sign up by email. A code is always sent. |
 | `POST /auth/oauth/start`, `POST /auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
 | `GET /auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
 | `GET /oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
@@ -261,6 +263,7 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/routes/presence.ts` | presence, feed, dev outbox |
 | `src/routes/usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
+| `src/sign-in.ts` | the end of every way of signing in, and moving an anonymous account into another |
 | `src/oauth.ts`, `src/routes/oauth.ts` | Google, X and Bluesky sign-in |
 | `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/library.ts` | saved and curated games, profiles, Discover, following |
 | `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |

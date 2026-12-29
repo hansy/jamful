@@ -154,6 +154,11 @@ export class JamfulApiClient {
 
   // ---- Sessions ----------------------------------------------------------
 
+  /** `POST /auth/anonymous`: an account without signing up. */
+  createAnonymousAccount(): Promise<SessionResponse> {
+    return this.request("/auth/anonymous", { method: "POST", auth: "none" });
+  }
+
   /** `GET /me`. May carry a refreshed token header. */
   getMe(): Promise<Me> {
     return this.request("/me");
@@ -181,9 +186,9 @@ export class JamfulApiClient {
     await this.request("/auth/email/start", { method: "POST", body: { email }, auth: "none" });
   }
 
-  /** `POST /auth/email/verify`: the email's account, created now if it had none. */
+  /** `POST /auth/email/verify`: the email's account. If it had none, the anonymous one here becomes it, or one is created. */
   verifyEmailSignIn(email: string, code: string): Promise<SessionResponse> {
-    return this.request("/auth/email/verify", { method: "POST", body: { email, code }, auth: "none" });
+    return this.request("/auth/email/verify", { method: "POST", body: { email, code }, auth: "optional" });
   }
 
   // ---- Google, X and Bluesky ----------------------------------------------
@@ -193,9 +198,9 @@ export class JamfulApiClient {
     return this.request("/auth/oauth/start", { method: "POST", body, auth: "optional" });
   }
 
-  /** `POST /auth/oauth/claim`. Works once. `adding`: it was started signed in. */
-  claimOAuth(body: OAuthClaimRequest, adding: boolean): Promise<SessionResponse> {
-    return this.request("/auth/oauth/claim", { method: "POST", body, auth: adding ? "required" : "none" });
+  /** `POST /auth/oauth/claim`. Works once. `withAccount`: it is about the account here, rather than a new session. */
+  claimOAuth(body: OAuthClaimRequest, withAccount: boolean): Promise<SessionResponse> {
+    return this.request("/auth/oauth/claim", { method: "POST", body, auth: withAccount ? "required" : "none" });
   }
 
   /** `DELETE /me/bluesky`. */

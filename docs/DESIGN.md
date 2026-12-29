@@ -1,6 +1,6 @@
 # Jamful design
 
-The approved design for the extension and profile pages, as of 2026-12-27. Where this
+The approved design for the extension and profile pages, as of 2026-12-28. Where this
 file disagrees with the code, `docs/API.md` or `docs/PRD.md` about what
 Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
 except where "Who sees what" below changes them.
@@ -37,7 +37,7 @@ order yet.
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
-- The toolbar icon is amber on a tab where friends can see you playing: a curated game, signed up and Visible.
+- The toolbar icon is amber on a tab where friends can see you playing: a curated game, while Visible.
   Pointing at it says "Playing <game>". On every other tab it is grey with a dark brown
   center: Safari paints an icon with no color in it blue (the Mac's accent color). Three pictures here show the
   browser's toolbar with the icon always amber: Popup closed, and the two pages a sign-in ends on.
@@ -47,7 +47,10 @@ order yet.
 - Random game and squads show only games Jamful itself approved, from a list on the server that keeps growing.
   Players never decide what is on it. What they play, save and curate may point the owner to candidates, and no more.
   The extension carries no list of games.
-- Random game, saving, saved games and the avatar studio need no account. Friends, squads, following and curating do.
+- Nothing needs signing up (owner, 2026-12-28). Nothing is made on install either. The first time someone opens Add
+  friends, curates a game or follows someone, they quietly get an anonymous account with a made-up username, such as
+  `jolly-otter-482`. They are never told or asked, and can do everything with it.
+- A Jamful account is for keeping it all: on a new computer, in every browser, and with a username of your own.
 
 ## Dropped, do not bring back
 
@@ -94,8 +97,8 @@ everything following gives, and two people following each other are not friends.
   server can still remove or block one.
 - How long you have played a game is only ever shown to you.
 
-Private means other players can't see them. For people with an account, Jamful's server stores saved games,
-and Jamful could read them. How they are kept is in `docs/ATPROTO.md`, and the website's privacy page says so.
+Private means other players can't see them. Saved games stay in the browser until someone creates a Jamful account.
+Before that the server only has the curated ones. After it, the server stores them all, and Jamful could read them. How they are kept is in `docs/ATPROTO.md`, and the website's privacy page says so.
 
 ## Messages
 
@@ -162,7 +165,7 @@ token list is `apps/extension/assets/tailwind.css`. The main ones:
   places they stand still with empty hands. On profiles and in squads they hold their gear, and only the squad moves.
 - A green dot on a friend's avatar means they are playing. Friends who are away are faded.
 - Your own status is a dot on the menu icon at the top right, not on your avatar: green for visible, grey for
-  hidden, none if you have not signed up. The icon is a plain person in a circle, because your avatar is already
+  hidden, none before you have friends, follow someone or curate. The icon is a plain person in a circle, because your avatar is already
   on the squad line.
 - The popup is 380 × 572px. Buttons and icons have a 44px target.
 - The squad walks to the right and the ground moves under it. Both stop under
@@ -193,7 +196,7 @@ From top to bottom:
 
 ### Friends
 
-- The icon at the right of the heading opens Add friends, or sign-up first. It is the same with nobody there: no text
+- The icon at the right of the heading opens Add friends. It is the same with nobody there: no text
   and no big button below it (owner, 2026-12-27).
 - Pressing a name opens their profile page in a new tab. Pressing an avatar opens a small menu with Remove, which asks
   first.
@@ -241,8 +244,7 @@ other way in.
   game, and gets its first when everyone is ready.
 - Press + to invite. Inviting someone is what starts a squad. The sheet is titled Invite friend to squad and says:
   "Explore games together with your squad. Everyone in the squad will navigate to the same random game."
-- + always opens the sheet, also signed out. With nobody to invite it has an Add friend button in place of the list
-  (signed out, that goes to sign-up). The X at its top right closes it and stays there while the list scrolls.
+- + always opens the sheet. With nobody to invite it has an Add friend button in place of the list. The X at its top right closes it and stays there while the list scrolls.
 - The invited friend sees Decline and Join in place of Random game, and a badge on the toolbar icon.
 - There is no leader. Leave squad is in the menu at the top right, only while you are in one. You can leave at any
   time.
@@ -291,9 +293,15 @@ People become friends with a code. There are no friend requests, so there is not
 | **Following them**<br>![Add friends: Following them](design/add-friends-7-following-them.webp) | **Wrong username**<br>![Add friends: Wrong username](design/add-friends-8-wrong-username.webp) | **Pointing at ? by Friend's code**<br>![Add friends: Pointing at ? by Friend's code](design/add-friends-9-about-friends.webp) |
 | **Pointing at ? by Follow someone**<br>![Add friends: Pointing at ? by Follow someone](design/add-friends-10-about-following.webp) |     |     |
 
-## Sign up
+## Create Jamful account
 
-Google, X, Bluesky, or email with a six-digit code.
+In the menu, in amber, for as long as someone has none. The page says what an account is for, then offers Google, X,
+Bluesky, or email with a six-digit code. It is also where you sign in.
+
+- Creating one keeps everything: friends, squad, follows, curated games. The saved games are now stored with it too.
+- Signing in to one you already have adds the games, friends and follows from this browser to it. Its own username,
+  avatar and stars stay.
+- "Account created." shows on Home, after the Username screen if that came up. Signing in says nothing.
 
 From X or Bluesky you keep the username you have there and land on Home. The Username screen only comes up when that
 name is taken or doesn't fit, with it filled in. Google and email have no username, so there it always comes up.
@@ -312,7 +320,7 @@ first dot.
 
 |   |   |   |
 | --- | --- | --- |
-| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Another AT Protocol account**<br>![Sign up: Another AT Protocol account](design/sign-up-2-another-account.webp) | **Wrong handle**<br>![Sign up: Wrong handle](design/sign-up-3-wrong-handle.webp) |
+| **Create Jamful account**<br>![Sign up: Create Jamful account](design/sign-up-1-sign-up.webp) | **Another AT Protocol account**<br>![Sign up: Another AT Protocol account](design/sign-up-2-another-account.webp) | **Wrong handle**<br>![Sign up: Wrong handle](design/sign-up-3-wrong-handle.webp) |
 | **Back from Google, X or Bluesky**<br>![Sign up: Back from Google, X or Bluesky](design/sign-up-4-back-from-google-x-or-bluesky.webp) | **Cancelled there**<br>![Sign up: Cancelled there](design/sign-up-5-cancelled-there.webp) | **Wrong email**<br>![Sign up: Wrong email](design/sign-up-6-wrong-email.webp) |
 | **Code**<br>![Sign up: Code](design/sign-up-7-code.webp) | **Wrong code**<br>![Sign up: Wrong code](design/sign-up-8-wrong-code.webp) | **Username**<br>![Sign up: Username](design/sign-up-9-username.webp) |
 | **Taken**<br>![Sign up: Taken](design/sign-up-10-taken.webp) |    |    |
@@ -322,6 +330,10 @@ first dot.
 The icon at the top right opens a small menu. Visible or Hidden is chosen there, and Profile,
 your own page, and Settings are inside it. In a squad it also has Leave squad. Sign out is at the bottom.
 
+Without a Jamful account, Create Jamful account is there instead of Sign out, which would lose everything. Visible,
+Hidden and Profile only appear once there is an anonymous account. Settings then has no Edit name and no
+Bluesky, and says Delete my data.
+
 Edit name changes your username. Your avatar is only changed in the avatar studio.
 
 Bluesky can be connected and disconnected here, with the same small link for accounts hosted elsewhere. It can't be disconnected while it is the only way to sign in.
@@ -329,7 +341,7 @@ Bluesky can be connected and disconnected here, with the same small link for acc
 |   |   |   |
 | --- | --- | --- |
 | **Menu**<br>![Settings: Menu](design/settings-1-menu.webp) | **Settings**<br>![Settings: Settings](design/settings-2-settings.webp) | **Bluesky connected**<br>![Settings: Bluesky connected](design/settings-3-bluesky-connected.webp) |
-| **Delete account**<br>![Settings: Delete account](design/settings-4-delete-account.webp) |    |    |
+| **Delete account**<br>![Settings: Delete account](design/settings-4-delete-account.webp) | **Menu without a Jamful account**<br>![Settings: Menu without a Jamful account](design/settings-5-menu-without-account.webp) | **Settings without a Jamful account**<br>![Settings: Settings without a Jamful account](design/settings-6-settings-without-account.webp) |
 
 ## Games page
 
@@ -382,8 +394,7 @@ the tab it was last on. People has two tabs of its own, Friends and Following, b
 - Remove asks first. Unfollow doesn't, since following again needs no one else.
 - The green dot is for friends playing now. Following never shows it.
 - A name or avatar opens that person's profile page.
-- Without anyone, a description says what friends or following are for, and a button opens Add friends
-  (signed out, Sign up).
+- Without anyone, a description says what friends or following are for, and a button opens Add friends.
 
 ### Friends
 

@@ -58,7 +58,7 @@ another app, Jamful doesn't notice.
 
 For the accounts Jamful runs:
 
-- **When accounts are made:** once a player has signed up and picked a username, or an hour after signing up if
+- **When accounts are made:** never for an anonymous account. Otherwise once a player has signed up and picked a username, or an hour after signing up if
   they haven't.
 - **Handles:** `alice` becomes `alice.<handle domain>`. Usernames follow the rules for handles
   (`USERNAME_PATTERN`), so the two are the same, unless the server has that one taken or reserved. Then it gets
@@ -163,7 +163,7 @@ The steps, in `src/oauth.ts`:
 2. The provider sends the tab to the callback, which checks who it is and moves on to
    `jamful.social/signed-in#flow=…&code=…`, or `#error=cancelled` or `#error=failed`.
 3. The extension reads the code from that page and sends it with its secret to `/auth/oauth/claim`, which
-   signs it in. The code alone is no use to anyone else, and it works once.
+   signs it in. An anonymous account in that browser becomes the Jamful account, or goes into it (`docs/API.md`). The code alone is no use to anyone else, and it works once.
 
 No new browser permission is needed.
 

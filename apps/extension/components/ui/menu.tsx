@@ -44,17 +44,19 @@ const ITEM =
 
 export function MenuItem({
   onSelect,
+  amber,
   danger,
   disabled,
   children,
 }: {
   onSelect: () => void;
+  amber?: boolean;
   danger?: boolean;
   disabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Radix.Item className={cn(ITEM, danger && "text-danger")} disabled={disabled} onSelect={onSelect}>
+    <Radix.Item className={cn(ITEM, danger && "text-danger", amber && "font-semibold text-amber")} disabled={disabled} onSelect={onSelect}>
       {children}
     </Radix.Item>
   );

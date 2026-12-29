@@ -10,7 +10,7 @@ import { IS_FIREFOX } from "./build-flags";
 /**
  * Firefox only (built-in data consent, Firefox 140+): data types the server
  * receives once someone has an account. Declared as optional in the manifest
- * and requested when signing up. Chrome has no equivalent;
+ * and requested before the first thing that makes one. Chrome has no equivalent;
  * these helpers resolve true there.
  */
 export const SOCIAL_DATA_COLLECTION = [
@@ -27,7 +27,7 @@ type PermissionsWithDataCollection = {
 
 /**
  * Ask for social data consent. Call synchronously in the click handler that
- * signs up. Always true on Chrome.
+ * leads to an account. Always true on Chrome.
  */
 export function requestSocialConsent(): Promise<boolean> {
   if (!IS_FIREFOX) return Promise.resolve(true);

@@ -7,13 +7,13 @@ export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 26, 2026">
+    <LegalPage title="Privacy Policy" updated="December 28, 2026">
       <p className="leading-7">
         Jamful is a browser extension for playing web games, saving the ones you like, and playing along with
         friends.
       </p>
 
-      <Section title="Without an account">
+      <Section title="Before you use friends, following or curating">
         <p>
           Your saved games, avatar, play time and settings stay in your browser. Removing the extension removes
           them. About your play, Jamful sends only the anonymous usage report below. For Random game it
@@ -22,7 +22,20 @@ function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="With an account">
+      <Section title="Without a Jamful account">
+        <p>
+          The first time you open Add friends, curate a game or follow someone, Jamful's server gives your browser
+          a made-up username, with no name or email address. It then stores:
+        </p>
+        <ul>
+          <li>that username and your avatar;</li>
+          <li>the games you curated;</li>
+          <li>your friends, your friend code and the people you follow.</li>
+        </ul>
+        <p>The rest of your saved games stay in your browser.</p>
+      </Section>
+
+      <Section title="With a Jamful account">
         <p>Jamful's server stores:</p>
         <ul>
           <li>your username and avatar;</li>
@@ -70,7 +83,7 @@ function PrivacyPage() {
 
       <Section title="AT Protocol">
         <p>
-          Jamful may also keep your account on the AT Protocol, the open network behind Bluesky: either an
+          Jamful may also keep your Jamful account on the AT Protocol, the open network behind Bluesky: either an
           account you already have and sign in with, or one Jamful makes for you.
         </p>
         <ul>
@@ -137,8 +150,10 @@ function PrivacyPage() {
 
       <Section title="Deleting your data">
         <p>
-          You can delete your account in the extension's settings. This deletes everything listed under "With an
-          account", and Jamful's records in your AT Protocol account. See the{" "}
+          You can delete your account, or your data if you have no Jamful account, in the extension's settings.
+          This deletes everything Jamful's server stores about you, and Jamful's records in your AT Protocol
+          account. If you remove the extension without a Jamful account, delete your data first: nobody can get
+          back to it afterwards. See the{" "}
           <Link to="/tos">Terms of Service</Link> for what happens to usernames.
         </p>
       </Section>

@@ -2,6 +2,8 @@ import { SignJWT, jwtVerify } from "jose";
 import type { JWTPayload } from "./types";
 
 export const ACCESS_TOKEN_TTL_SEC = 60 * 60 * 24 * 30;
+/** The token is the only way into an anonymous account, so it outlasts a long time away. */
+export const ANONYMOUS_TOKEN_TTL_SEC = 60 * 60 * 24 * 365 * 2;
 
 export async function signAccessToken(
   payload: JWTPayload,

@@ -1,7 +1,7 @@
 import type { OAuthProvider, OAuthStartResponse, SessionResponse } from "@jamful/shared";
 import { SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BASE, api, env, freshEmail, newUser } from "./helpers";
+import { BASE, anonymousUser, api, env, freshEmail, newUser } from "./helpers";
 
 type Claims = Record<string, unknown>;
 let claims: Claims = {};
@@ -43,9 +43,10 @@ async function challengeOf(verifier: string): Promise<string> {
   return btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function start(provider: OAuthProvider) {
+async function start(provider: OAuthProvider, token?: string) {
   const verifier = crypto.randomUUID() + crypto.randomUUID();
   const res = await api<OAuthStartResponse>("POST", "/auth/oauth/start", {
+    token,
     body: { provider, claim_challenge: await challengeOf(verifier) },
   });
   expect(res.status).toBe(200);
@@ -67,10 +68,11 @@ async function callback(provider: OAuthProvider, query: Record<string, string>) 
 const claim = (flow: string, code: string, claim_verifier: string, token?: string) =>
   api<SessionResponse>("POST", "/auth/oauth/claim", { token, body: { flow, code, claim_verifier } });
 
-async function signIn(provider: OAuthProvider) {
-  const started = await start(provider);
+/** `began` differs when an anonymous account was only made on the way. */
+async function signIn(provider: OAuthProvider, token?: string, began: string | null = token ?? null) {
+  const started = await start(provider, began ?? undefined);
   const done = await callback(provider, { state: started.flow, code: "c" });
-  return claim(started.flow, done.code ?? "", started.verifier);
+  return claim(started.flow, done.code ?? "", started.verifier, token);
 }
 
 describe("signing in with Google or X", () => {
@@ -79,6 +81,20 @@ describe("signing in with Google or X", () => {
     expect(first.status).toBe(200);
     const again = await signIn(provider);
     expect(again.body.user.id).toBe(first.body.user.id);
+  });
+
+  it.each(["google", "x"] as const)("%s signs up an anonymous account, and later ones go into it", async (provider) => {
+    const [first, second, stranger] = [await anonymousUser(), await anonymousUser(), await anonymousUser()];
+    const made = await signIn(provider, first.token);
+    expect(made.body).toMatchObject({ created: true, user: { id: first.id, anonymous: false } });
+    expect(made.body.user.username).toBe(provider === "x" ? xName.replace("_", "-") : first.me.username);
+    const again = await signIn(provider, second.token, null);
+    expect(again.body).toMatchObject({ created: false, user: { id: first.id } });
+    expect((await api("GET", "/me", { token: second.token })).status).toBe(401);
+    // Only whoever started it can finish it.
+    const other = await start(provider, stranger.token);
+    const { code } = await callback(provider, { state: other.flow, code: "c" });
+    expect((await claim(other.flow, code!, other.verifier)).body.error).toBe("sign_in_failed");
   });
 
   it("keeps the X username, and never stores X's tokens", async () => {

@@ -1,4 +1,4 @@
-import type { OkResponse, SavedGamesResponse } from "@jamful/shared";
+import { DISCOVER_ANONYMOUS_GAMES, type OkResponse, type SavedGamesResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
 import { getDiscover, getProfile, setCurated } from "../curated";
 import { follow, listFollows, relationTo, unfollow } from "../follows";
@@ -7,6 +7,7 @@ import { enforceRateLimit, limitIp } from "../rate-limit";
 import type { Router } from "../router";
 import { listSaved, removeSaved, saveGames } from "../saved";
 import { requireUser } from "../session";
+import { isAnonymous } from "../users";
 
 const OK: OkResponse = { ok: true };
 const PRIVATE = { "Cache-Control": "no-store" };
@@ -81,7 +82,7 @@ export function registerLibraryRoutes(router: Router): void {
 
   router.get("/discover", async (c) => {
     const user = await requireUser(c.request, c.env);
-    return json(await getDiscover(c.env.JAMFUL_D1, user.id), 200, PRIVATE);
+    return json(await getDiscover(c.env.JAMFUL_D1, user.id, isAnonymous(user) ? DISCOVER_ANONYMOUS_GAMES : undefined), 200, PRIVATE);
   });
 
   // ---- Following ---------------------------------------------------------------

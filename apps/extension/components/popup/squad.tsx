@@ -17,7 +17,6 @@ import {
 import { useFriends, useOwnAvatar } from "../../lib/hooks";
 import type { SquadSnapshot } from "../../lib/state";
 import { BottomSheet, Button, Check, Close, Dice, Hint, KeyButton, toastFailure, Toaster } from "../ui";
-import type { Go } from "./app";
 import { avatarFor, PersonLink } from "./person-link";
 import { Rows } from "./rows";
 import { showError, showFailure, useWork } from "./work";
@@ -28,13 +27,13 @@ export function SquadPart({
   signedIn,
   squad: { squad, invite },
   friends,
-  go,
+  onAddFriend,
 }: {
   me: Me | null;
   signedIn: boolean;
   squad: SquadSnapshot;
   friends: FriendWithPresence[];
-  go: Go;
+  onAddFriend: () => void;
 }) {
   const packed = useOwnAvatar();
   const [inviting, setInviting] = useState(false);
@@ -78,7 +77,7 @@ export function SquadPart({
         <p className="mb-4 text-sm leading-5 text-muted">
           Explore games together with your squad. Everyone in the squad will navigate to the same random game.
         </p>
-        <InviteList squad={squad} full={full} friends={friends} signedIn={signedIn} onAdd={() => go(signedIn ? "friends" : "sign-up")} />
+        <InviteList squad={squad} full={full} friends={friends} signedIn={signedIn} onAdd={onAddFriend} />
         <Toaster />
       </BottomSheet>
     </>

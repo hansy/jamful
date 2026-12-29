@@ -85,12 +85,17 @@ export async function getProfile(db: D1Database, username: string, after: string
  * before anyone's second. So nobody busy, and no long following list, crowds out the rest. When one
  * side runs out, the other fills its places. Someone who is both counts as a friend.
  *
- * Nobody's game past their newest `DISCOVER_MAX_GAMES` can make the list, so no more of them are read.
+ * Nobody's game past their newest `max` can make the list, so no more of them are read.
  *
  * Only what was curated before today (UTC) counts, so new games arrive once a day. Working that out
  * when Discover is opened gives the same list as a daily job, and costs nothing for people who don't.
  */
-export async function getDiscover(db: D1Database, userId: string, now = Date.now()): Promise<DiscoverResponse> {
+export async function getDiscover(
+  db: D1Database,
+  userId: string,
+  max = DISCOVER_MAX_GAMES,
+  now = Date.now(),
+): Promise<DiscoverResponse> {
   const today = now - (now % DAY_MS);
   const rows = await db
     .prepare(
@@ -107,14 +112,14 @@ export async function getDiscover(db: D1Database, userId: string, now = Date.now
           SELECT key FROM saved_games n
           WHERE n.user_id = p.id AND n.curated_key IS NOT NULL AND n.curated_at < ?2
             AND NOT EXISTS (SELECT 1 FROM saved_games mine WHERE mine.user_id = ?1 AND mine.key = n.key)
-          ORDER BY n.curated_at DESC, n.key LIMIT ${DISCOVER_MAX_GAMES})),
+          ORDER BY n.curated_at DESC, n.key LIMIT ?3)),
       places AS (
         SELECT friend, key,
           ROW_NUMBER() OVER (PARTITION BY friend ORDER BY MIN(turn), MAX(curated_at) DESC, key) AS place
         FROM turns GROUP BY friend, key),
       picks AS (
         SELECT key FROM places
-        GROUP BY key ORDER BY MIN(place), MAX(friend) DESC, key LIMIT ${DISCOVER_MAX_GAMES})
+        GROUP BY key ORDER BY MIN(place), MAX(friend) DESC, key LIMIT ?3)
       SELECT g.key, g.url, g.title, g.curated_at, known.genres, known.cover, ${previewColumns("u")}
       FROM picks k CROSS JOIN people p
       -- The plus keeps this a lookup by key: the index on curated_at would read all of each person's games.
@@ -123,7 +128,7 @@ export async function getDiscover(db: D1Database, userId: string, now = Date.now
       LEFT JOIN games known ON known.url = g.url
       ORDER BY MAX(g.curated_at) OVER (PARTITION BY g.key) DESC, g.key, g.curated_at DESC`,
     )
-    .bind(userId, today)
+    .bind(userId, today, max)
     .all<GameRow & PreviewRow & { key: string }>();
   const games = new Map<string, SharedGame & { people: UserPreview[] }>();
   for (const row of rows.results) {

@@ -1,9 +1,9 @@
 # Jamful
 
 Jamful is a browser extension for playing small web games. Random game opens one on its own site, you can
-save the ones you like, and with an account you can see what friends are playing, move from game to game
-with them in a squad, follow people and curate games on a public profile. Random game, saving and the avatar
-studio need no account.
+save the ones you like, see what friends are playing, move from game to game
+with them in a squad, follow people and curate games on a public profile. Nothing needs signing up. A
+Jamful account keeps it all and brings it to other browsers.
 
 `docs/DESIGN.md` has the approved screens and decisions. Read it before working on Jamful; where other
 documents disagree with it, it wins. `docs/API.md` has the privacy rules and the server, and

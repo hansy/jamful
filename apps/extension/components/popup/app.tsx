@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cancelSignIn } from "../../lib/client";
+import { allowSharing, cancelSignIn } from "../../lib/client";
 import { useAccount, useEmailFlow, useHere, useSquad } from "../../lib/hooks";
-import { cn, dismissToast, toastFailure, Toaster } from "../ui";
+import { hasSignedUp } from "../../lib/state";
+import { cn, dismissToast, toast, toastFailure, Toaster } from "../ui";
 import { AddFriends } from "./friends";
 import { Header } from "./header";
 import { Home } from "./home";
@@ -16,7 +17,7 @@ export type Go = (screen: Exclude<Screen, "home">) => void;
 
 const TITLES: Record<Exclude<Screen, "home">, string> = {
   friends: "Add friends",
-  "sign-up": "Sign up",
+  "sign-up": "Create Jamful account",
   atproto: "AT Protocol",
   username: "Username",
   settings: "Settings",
@@ -37,16 +38,19 @@ export function App({ start }: { start: Promise<Start> }) {
   const [moved, setMoved] = useState<"forward" | "back" | null>(null);
   const account = useAccount();
   const signedIn = account.status === "active";
+  const signedUp = hasSignedUp(account);
   const { me } = account;
   const flow = useEmailFlow();
   const squad = useSquad();
   const here = useHere();
   const [late, setLate] = useState(false);
+  const [created, setCreated] = useState(false);
   const { screen } = path.at(-1)!;
 
   useEffect(() => {
     void start.then((found) => {
       setFirst(found);
+      setCreated(found.created);
       if (found.error) toastFailure(found.error);
       // They may have gone somewhere already.
       if (found.path.length > 1) setPath(found.path.map((s) => ({ screen: s })));
@@ -76,16 +80,29 @@ export function App({ start }: { start: Promise<Start> }) {
     setPath((was) => (was.length > 1 ? was.slice(0, -1) : was));
   }, [atCode]);
 
+  /** The one way to Add friends, where an account is made if there is none. */
+  const openFriends = useCallback(() => void allowSharing().then(() => go("friends"), showError), [go]);
+
   // Signing in, out, or being signed out leaves the screens that were about that.
-  const nameless = !!me?.username_is_generated;
+  const nameless = signedUp && !!me?.username_is_generated;
+  const before = useRef({ signedIn, signedUp });
   useEffect(() => {
     if (!first) return;
-    const over = signedIn ? ["sign-up"] : ["friends", "username", "settings"];
-    setPath((was) => {
-      if (nameless) return [{ screen: "home" }, { screen: "username" }];
-      return was.some((entry) => over.includes(entry.screen)) ? [{ screen: "home" }] : was;
-    });
-  }, [first, signedIn, nameless]);
+    const was = before.current;
+    before.current = { signedIn, signedUp };
+    if (nameless) return setPath([{ screen: "home" }, { screen: "username" }]);
+    const over: Screen[] =
+      signedUp && !was.signedUp ? ["sign-up"] : !signedIn && was.signedIn ? ["friends", "username", "settings"] : [];
+    setPath((path) => (path.some((entry) => over.includes(entry.screen)) ? [{ screen: "home" }] : path));
+  }, [first, signedIn, signedUp, nameless]);
+
+  // Said once they are on Home, after picking a username if they had to.
+  const arrived = created && signedUp && !nameless && screen === "home";
+  useEffect(() => {
+    if (!arrived) return;
+    setCreated(false);
+    toast("Account created.");
+  }, [arrived]);
 
   // Bluesky was added in a tab while this stayed open.
   const bluesky = me?.verified.bluesky ?? null;
@@ -118,6 +135,7 @@ export function App({ start }: { start: Promise<Start> }) {
       <Header
         me={me}
         signedIn={signedIn}
+        signedUp={signedUp}
         inSquad={signedIn && squad.squad != null}
         title={screen === "home" ? null : TITLES[screen]}
         onBack={back}
@@ -133,12 +151,12 @@ export function App({ start }: { start: Promise<Start> }) {
         )}
       >
         {screen === "home" ? (
-          <Home ready={first != null && (here != null || late)} here={here} me={me} signedIn={signedIn} squad={squad} go={go} />
+          <Home ready={first != null && (here != null || late)} here={here} me={me} signedIn={signedIn} squad={squad} onAddFriend={openFriends} />
         ) : (
           <div className="scroll min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-col gap-[22px] px-4 pt-1 pb-4">
               {screen === "friends" ? <AddFriends me={me} /> : null}
-              {screen === "sign-up" ? <SignUp go={go} /> : null}
+              {screen === "sign-up" ? <SignUp go={go} onCreated={() => setCreated(true)} /> : null}
               {screen === "atproto" ? <OtherAccount /> : null}
               {screen === "username" && me ? <Username me={me} onDone={back} /> : null}
               {screen === "settings" ? <Settings me={me} go={go} /> : null}

@@ -1,5 +1,4 @@
 import type { XUser } from "./auth-x";
-import { ApiError } from "./http";
 import { createUser, getUserById, getUserByXId, type UserRow } from "./users";
 
 /** Refreshes the X handle on an X-linked user. */
@@ -19,20 +18,22 @@ async function refreshXProfile(db: D1Database, user: UserRow, xUser: XUser): Pro
 /**
  * X sign-in rules:
  * 1. X already linked to user U: return U.
- * 2. Else: create a user linked to X, with the same username if it is free.
+ * 2. Else: create a user linked to X, with the same username if it is free. `anonymous` becomes that user.
  */
-export async function resolveXUser(db: D1Database, xUser: XUser): Promise<UserRow> {
+export async function resolveXUser(db: D1Database, xUser: XUser, anonymous: UserRow | null): Promise<UserRow> {
   const linked = await getUserByXId(db, xUser.id);
   if (linked) return refreshXProfile(db, linked, xUser);
 
   try {
-    return await createUser(db, { xUserId: xUser.id, xUsername: xUser.username }, xUser.username);
+    return await createUser(
+      db,
+      { xUserId: xUser.id, xUsername: xUser.username },
+      { knownAs: xUser.username, anonymous },
+    );
   } catch (error) {
-    if (error instanceof ApiError && error.code === "x_account_in_use") {
-      // Lost a race with a parallel sign-in for the same X account.
-      const winner = await getUserByXId(db, xUser.id);
-      if (winner) return winner;
-    }
+    // Lost a race with a parallel sign-in for the same X account.
+    const winner = await getUserByXId(db, xUser.id);
+    if (winner) return winner;
     throw error;
   }
 }

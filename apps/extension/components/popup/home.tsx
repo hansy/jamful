@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Me, UserPreview } from "@jamful/shared";
 import { matchLike, playUrlForEntry, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
-import { curate, likeHere, loadMorePeople, openGame, openProfile, refreshSocial, removeFriend, restoreLike, unlike } from "../../lib/client";
+import { curate, likeHere, loadMorePeople, openGame, openOwnProfile, refreshSocial, removeFriend, restoreLike, unlike } from "../../lib/client";
 import { useFriendsWithPresence, useLikes } from "../../lib/hooks";
 import type { Here } from "../../lib/messages";
 import type { SquadSnapshot } from "../../lib/state";
@@ -22,7 +22,6 @@ import {
   useConfirm,
   useProblem,
 } from "../ui";
-import type { Go } from "./app";
 import { avatarFor, ProfileLink } from "./person-link";
 import { Rows } from "./rows";
 import { SquadPart } from "./squad";
@@ -34,7 +33,7 @@ export function Home({
   me,
   signedIn,
   squad,
-  go,
+  onAddFriend,
 }: {
   /** False until it is known what to show. Until then the middle stays empty. */
   ready: boolean;
@@ -42,22 +41,21 @@ export function Home({
   me: Me | null;
   signedIn: boolean;
   squad: SquadSnapshot;
-  go: Go;
+  onAddFriend: () => void;
 }) {
   const { rows, problem } = useFriendsWithPresence();
   useProblem("friends", problem, "Couldn't load friends.", refreshSocial);
-  const openFriends = () => go(signedIn ? "friends" : "sign-up");
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col">
         {ready ? (
           <>
-            {here?.page ? <PageRow here={here} page={here.page} me={me} signedIn={signedIn} go={go} /> : null}
-            <Friends friends={rows} squad={squad} onAdd={openFriends} />
+            {here?.page ? <PageRow here={here} page={here.page} /> : null}
+            <Friends friends={rows} squad={squad} onAdd={onAddFriend} />
           </>
         ) : null}
       </div>
-      <SquadPart me={me} signedIn={signedIn} squad={squad} friends={rows} go={go} />
+      <SquadPart me={me} signedIn={signedIn} squad={squad} friends={rows} onAddFriend={onAddFriend} />
     </>
   );
 }
@@ -65,15 +63,9 @@ export function Home({
 function PageRow({
   here,
   page,
-  me,
-  signedIn,
-  go,
 }: {
   here: Here;
   page: NonNullable<Here["page"]>;
-  me: Me | null;
-  signedIn: boolean;
-  go: Go;
 }) {
   const likes = useLikes();
   const saved = useMemo(() => matchLike(page.url, likes), [page.url, likes]);
@@ -90,7 +82,6 @@ function PageRow({
       if (like) toast("Saved to private list.", { label: "Undo", run: () => void run("page", () => unlike(like.id)) });
     });
   const star = (like: LikeRecord) => {
-    if (!signedIn) return go("sign-up");
     const curated = like.curatedAt == null;
     void run(
       "page",
@@ -100,8 +91,8 @@ function PageRow({
       if (!done) return;
       if (!curated) {
         toast("Removed from your public page.", { label: "Undo", run: () => void run("page", () => curate(like.id, true, like.curatedAt)) });
-      } else if (me) {
-        toast("Curated to your public page.", { label: "View", run: () => void run("view", () => openProfile(me.username)) });
+      } else {
+        toast("Curated to your public page.", { label: "View", run: () => void run("view", openOwnProfile) });
       }
     });
   };

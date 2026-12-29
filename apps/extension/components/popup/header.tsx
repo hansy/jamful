@@ -8,6 +8,7 @@ import { showError, useWork } from "./work";
 export function Header({
   me,
   signedIn,
+  signedUp,
   inSquad,
   title,
   onBack,
@@ -15,6 +16,8 @@ export function Header({
 }: {
   me: Me | null;
   signedIn: boolean;
+  /** Rather than having an anonymous account, or none. */
+  signedUp: boolean;
   inSquad: boolean;
   title: string | null;
   onBack: () => void;
@@ -60,9 +63,7 @@ export function Header({
                 <MenuItem onSelect={() => void openProfile(me.username).catch(showError)}>Profile</MenuItem>
               ) : null}
             </>
-          ) : (
-            <MenuItem onSelect={() => go("sign-up")}>Sign up</MenuItem>
-          )}
+          ) : null}
           <MenuItem onSelect={() => go("settings")}>Settings</MenuItem>
           {inSquad ? (
             <>
@@ -70,12 +71,14 @@ export function Header({
               <MenuItem onSelect={() => void run("leave", leaveSquad)}>Leave squad</MenuItem>
             </>
           ) : null}
-          {signedIn ? (
-            <>
-              <MenuSeparator />
-              <MenuItem onSelect={() => void run("sign-out", signOut)}>Sign out</MenuItem>
-            </>
-          ) : null}
+          <MenuSeparator />
+          {signedUp ? (
+            <MenuItem onSelect={() => void run("sign-out", signOut)}>Sign out</MenuItem>
+          ) : (
+            <MenuItem amber onSelect={() => go("sign-up")}>
+              Create Jamful account
+            </MenuItem>
+          )}
         </Menu>
       </div>
     </header>

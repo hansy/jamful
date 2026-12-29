@@ -1,5 +1,5 @@
 import { ApiError } from "../http";
-import { createUser, getUserByAtprotoDid, getUserById, type UserRow } from "../users";
+import { createUser, getUserByAtprotoDid, getUserById, isAnonymous, type UserRow } from "../users";
 import { accountCreated, accountRemoved, wake } from "./changes";
 import type { OwnAccount } from "./client";
 
@@ -10,7 +10,7 @@ type OwnRow = { did: string | null; session_enc: string | null; space: string | 
 /**
  * 1. The account is already connected to a user: that user.
  * 2. Else, signed in: connect it to the caller.
- * 3. Else: a new user.
+ * 3. Else: a new user, which an anonymous caller becomes.
  * `seal` encrypts the session for the user it ends up with.
  */
 export async function resolveOwnAccount(
@@ -20,7 +20,8 @@ export async function resolveOwnAccount(
   seal: (userId: string, session: string) => Promise<string>,
 ): Promise<UserRow> {
   const { did, handle } = account;
-  let user = (await getUserByAtprotoDid(db, did)) ?? caller;
+  const anonymous = caller && isAnonymous(caller) ? caller : null;
+  let user = (await getUserByAtprotoDid(db, did)) ?? (anonymous ? null : caller);
   if (user?.atproto_did && user.atproto_did !== did) {
     throw new ApiError("bluesky_account_in_use", "Your Jamful account is connected to another Bluesky account.");
   }
@@ -31,7 +32,7 @@ export async function resolveOwnAccount(
   if (taken) throw new ApiError("bluesky_account_in_use", "That Bluesky account is already used by another Jamful account.");
   if (!user) {
     try {
-      user = await createUser(db, { atprotoDid: did }, handle);
+      user = await createUser(db, { atprotoDid: did }, { knownAs: handle, anonymous });
     } catch (error) {
       // Lost a race with the same person signing in twice at once.
       user = await getUserByAtprotoDid(db, did);

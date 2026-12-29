@@ -48,6 +48,11 @@ export type AccountSnapshot =
   | { status: "none"; me: null; sessionExpired: boolean }
   | { status: "active"; me: Me | null; sessionExpired: false };
 
+/** With a Jamful account, rather than none or an anonymous one. */
+export function hasSignedUp(account: AccountSnapshot): boolean {
+  return account.status === "active" && !account.me?.anonymous;
+}
+
 export function accountSnapshot(token: unknown, stored: StoredAccount): AccountSnapshot {
   if (typeof token === "string" && token.length > 0) {
     return { status: "active", me: stored.me, sessionExpired: false };
@@ -103,15 +108,29 @@ export type SavedSync = {
   fetchedAt: number | null;
   /** The account can take no more games (`SAVED_MAX_GAMES`). They are still saved here. */
   full: boolean;
+  /**
+   * There is an anonymous account. It only hears about curated games, through `curatedOutbox`. All of the
+   * above is about a Jamful account, and stays as it was.
+   */
+  anonymous: boolean;
+  curatedOutbox: Record<string, PendingSave>;
 };
 
 export function emptySavedSync(): SavedSync {
-  return { signedIn: false, accountId: null, outbox: {}, fetchedAt: null, full: false };
+  return {
+    signedIn: false,
+    accountId: null,
+    outbox: {},
+    fetchedAt: null,
+    full: false,
+    anonymous: false,
+    curatedOutbox: {},
+  };
 }
 
 export function coerceSavedSync(raw: unknown): SavedSync {
   const v = raw as SavedSync | null | undefined;
-  return v && typeof v === "object" && v.outbox && typeof v.outbox === "object" ? v : emptySavedSync();
+  return v && typeof v === "object" && v.outbox && typeof v.outbox === "object" ? { ...emptySavedSync(), ...v } : emptySavedSync();
 }
 
 // ---- Avatar ------------------------------------------------------------------
@@ -258,7 +277,7 @@ export function coerceFollowedMove(raw: unknown): FollowedMove | null {
 export type OAuthFlow = {
   flow: string;
   verifier: string;
-  /** Started signed in: it adds a way of signing in to that account. */
+  /** Started with an account here, which it gives a way of signing in. */
   adding: boolean;
   expiresAt: number;
   /** Finished. Kept so that the page and the popup, which both report it, both hear that it worked. */
@@ -270,8 +289,11 @@ export function coerceOAuthFlow(raw: unknown, now = Date.now()): OAuthFlow | nul
   return v && typeof v === "object" && typeof v.flow === "string" && v.expiresAt > now ? v : null;
 }
 
-/** What the popup opens on because of a full page or the website: a screen, or why a sign-in there failed. */
-export type PopupStart = "sign-up" | "friends" | { signInError: string };
+/** How signing up or in ended. `created`: there was no Jamful account yet. */
+export type SignedIn = { me: Me; created: boolean };
+
+/** What the popup opens on because of a full page or the website: a screen, or how a sign-in there ended. */
+export type PopupStart = "friends" | { signInError: string } | { created: true };
 
 // ---- Email flow --------------------------------------------------------------
 

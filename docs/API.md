@@ -7,7 +7,7 @@ newer and wins** where the two disagree about what Jamful shows or does. This fi
 
 ## 1. What it is
 
-1. **No account needed.** Random game, saving the page you are on, the games page and the avatar studio.
+1. **No sign-up needed.** For anything. What needs the server gets an anonymous account by itself.
 2. **Friends.** Unique usernames, a permanent friend code each, and what friends are playing.
 3. **Squads, following, curated games, Discover and public profiles**, as in `docs/DESIGN.md`.
 
@@ -25,12 +25,13 @@ Decisions already made by the product owner (do not relitigate):
 ## 2. Privacy rules (apply to every component)
 
 - The extension must not request `tabs`, `<all_urls>`, `scripting`, `history`, or `bookmarks`.
-- Without an account, saved games, avatar, play time and settings never leave the browser. Play activity
+- Until someone opens Add friends, curates or follows, there is no account, and saved games, avatar, play time and settings never leave the browser. Play activity
   leaves only as the anonymous daily usage report (3.9).
-- With an account, the server stores saved games (address, title, when, and whether curated) and the avatar.
+- With an anonymous account, the server stores the curated games and the avatar. It never hears of the other saved games.
+- With a Jamful account, the server stores all saved games (address, title, when, and whether curated) and the avatar.
   Covers, tags, pins, play times and counts stay in the browser. Saved games are private; curated ones are
   public.
-- The server receives a game URL as presence only from a signed-up account that is not Hidden, and it is shown
+- The server receives a game URL as presence only from an account that is not Hidden, and it is shown
   only to friends. A squad's members see the squad's game, and who is ready or away.
 - The usage report has no account, username, install or device identifier, is sent without the
   session token, is never finer than a day, and covers saved games only. Local and private network
@@ -59,18 +60,27 @@ date in a header, as Stripe does, and treat a request without one as the oldest 
 ### 3.2 Sessions
 
 JWT (`auth-jwt.ts`) with `sub` = user id, 30-day expiry. `GET /me` returns a refreshed token in a
-response header. Every account has signed up with an email code, Google, X or Bluesky; a token for one with no
-way to sign in is `unauthorized`.
+response header.
+
+An account with no way to sign in is anonymous (`Me.anonymous`). It can do everything but pick a username. Its token
+lasts two years, since nothing else leads back to it. It has no AT Protocol account.
+
+Signing in with an anonymous account's token (`src/sign-in.ts`):
+- If the email, Google, X or Bluesky account is new to Jamful, the anonymous account gets it, and is a Jamful account
+  from then on. `created` is true.
+- If it already has an account, friends, follows, followers, curated games and the place in a squad move to
+  that one, which keeps its own username, avatar and stars. The anonymous one is deleted.
 
 | Route | Auth | Behavior |
 |---|---|---|
+| `POST /auth/anonymous` | none | Makes an anonymous account. Returns `SessionResponse`. Rate limited per IP. |
 | `GET /me` | yes | Returns `Me`. |
 | `PUT /me/avatar` | yes | Body `{ avatar }`. Returns `Me`. |
 | `PUT /me/hidden` | yes | Body `{ hidden }`. Hidden ends the visit friends see and refuses new ones. Returns `Me`. |
 | `DELETE /me` | yes | Deletes the account and everything attached to it. |
 
-Google, X and Bluesky sign-in in a tab (`/auth/oauth/*`) is in `docs/ATPROTO.md`. Signed in, only Bluesky
-can be added to the account.
+Google, X and Bluesky sign-in in a tab (`/auth/oauth/*`) is in `docs/ATPROTO.md`. With a Jamful account, only
+Bluesky can be added.
 
 X sign-in rules:
 - If the X account is already linked to user U, return a session for U.
@@ -82,7 +92,7 @@ X sign-in rules:
 | Route | Auth | Behavior |
 |---|---|---|
 | `POST /auth/email/start` | none | Body `{ email }`. Always sends a code and returns `{ ok: true }`. |
-| `POST /auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
+| `POST /auth/email/verify` | optional | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
   `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email address and per IP.
@@ -112,6 +122,8 @@ X sign-in rules:
 |---|---|---|
 | `GET /usernames/check?name=` | yes | `UsernameCheckResponse`. Rate limited. |
 | `PUT /me/username` | yes | Body `{ username }`. Returns `Me`. |
+
+Both need a Jamful account.
 
 ### 3.5 Friends, friend codes, blocks
 
@@ -205,8 +217,8 @@ How the background, storage and pages fit together is in `apps/extension/README.
   game someone goes to themselves counts, and shows to friends, only once they click Jamful on it. A game
   that loads another page of its own can drop off until the next click. Play time is counted on the device for everyone.
 - Presence: `POST /presence` after half a minute on a game, renewed every `PRESENCE_RENEW_MS`, and
-  `POST /presence/stop` on leaving. Only on a game the player has curated, signed up and
-  not Hidden.
+  `POST /presence/stop` on leaving. Only on a game the player has curated, and
+  not while Hidden.
 - Random game is picked on the device from a batch of `RANDOM_BATCH` approved games (`GET /random`, the
   same for everyone, no session sent). A new batch is asked for once the old one is an hour old or used up.
 

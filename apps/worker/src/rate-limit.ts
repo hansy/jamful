@@ -22,6 +22,8 @@ export const RATE_LIMITS = {
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
   emailVerifyPerEmail: { limit: 20, windowMs: DAY },
+  /** A school or a phone network can be behind one address. */
+  anonymousPerIp: { limit: 60, windowMs: HOUR },
   oauthPerIp: { limit: 60, windowMs: HOUR },
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },

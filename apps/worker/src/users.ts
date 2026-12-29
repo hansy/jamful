@@ -70,9 +70,12 @@ export async function setHidden(db: D1Database, user: UserRow, hidden: boolean):
   return { ...user, hidden: hidden ? 1 : 0 };
 }
 
-/** There is some way back into this account. */
-export function hasSignIn(user: UserRow): boolean {
-  return Boolean(user.email || user.google_user_id || user.x_user_id || user.atproto_did);
+/** As `isAnonymous`, for a row of `users`. */
+export const IS_ANONYMOUS = `email IS NULL AND google_user_id IS NULL AND x_user_id IS NULL AND atproto_did IS NULL`;
+
+/** There is no way to sign in to it: see `Me`. */
+export function isAnonymous(user: UserRow): boolean {
+  return !(user.email || user.google_user_id || user.x_user_id || user.atproto_did);
 }
 
 export function usernameChangeAvailableAt(user: UserRow, now = Date.now()): number | null {
@@ -86,6 +89,7 @@ export function toMe(user: UserRow, now = Date.now()): Me {
     id: user.id,
     username: user.username,
     username_is_generated: Boolean(user.username_is_generated),
+    anonymous: isAnonymous(user),
     avatar: user.avatar,
     hidden: Boolean(user.hidden),
     verified: {
@@ -138,7 +142,7 @@ export async function getUserByAtprotoDid(db: D1Database, did: string): Promise<
 
 const CREATE_USER_ATTEMPTS = 12;
 
-/** How a new account is signed in to. It has at least one. */
+/** How a new account is signed in to. */
 type SignIn =
   | { xUserId: string; xUsername?: string }
   | { email: string }
@@ -149,13 +153,19 @@ type SignIn =
  * Creates a user, called what they are called on X or Bluesky if that name is free here. Otherwise the username is
  * generated, which has the extension ask for one. A collision on that (or, astronomically unlikely, the id) is
  * retried with a fresh name; after 8 tries the number grows to 4 digits.
+ * With an anonymous account, that one becomes the user instead, with all it has. Without a `signIn` it is anonymous.
  */
-export async function createUser(db: D1Database, signIn: SignIn, knownAs?: string | null): Promise<UserRow> {
+export async function createUser(
+  db: D1Database,
+  signIn: SignIn | null,
+  { knownAs, anonymous }: { knownAs?: string | null; anonymous?: UserRow | null } = {},
+): Promise<UserRow> {
   const options: { xUserId?: string; xUsername?: string; email?: string; googleUserId?: string; atprotoDid?: string } =
-    signIn;
+    signIn ?? {};
   const now = Date.now();
   let own = knownAs ? usernameFrom(knownAs) : null;
   if (own && (customUsernameProblem(own) || (await activeHold(db, own, now)))) own = null;
+  if (anonymous) return signUp(db, anonymous, options, own);
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
     const id = `usr_${crypto.randomUUID()}`;
     const username = own ?? generateUsername(attempt < 8 ? 3 : 4);
@@ -200,12 +210,49 @@ export async function createUser(db: D1Database, signIn: SignIn, knownAs?: strin
   throw new ApiError("internal_error", "Couldn't pick a username. Try again.");
 }
 
+/** Gives an anonymous account its first way of signing in, and the username `own` if that is free. */
+async function signUp(
+  db: D1Database,
+  user: UserRow,
+  signIn: { xUserId?: string; xUsername?: string; email?: string; googleUserId?: string; atprotoDid?: string },
+  own: string | null,
+): Promise<UserRow> {
+  const updated = await db
+    .prepare(
+      `UPDATE users SET x_user_id = ?1, x_username = ?2, email = ?3, google_user_id = ?4, atproto_did = ?5,
+        username = IIF(?6, ?7, username), username_norm = IIF(?6, ?7, username_norm),
+        username_is_generated = IIF(?6, 0, username_is_generated), updated_at = ?8
+      WHERE id = ?9 AND ${IS_ANONYMOUS}
+      RETURNING ${USER_COLUMNS}`,
+    )
+    .bind(
+      signIn.xUserId ?? null,
+      signIn.xUserId ? (signIn.xUsername ?? null) : null,
+      signIn.email ?? null,
+      signIn.googleUserId ?? null,
+      signIn.atprotoDid ?? null,
+      own ? 1 : 0,
+      own ?? "",
+      Date.now(),
+      user.id,
+    )
+    .first<UserRow>()
+    .catch((error: unknown) => {
+      if (own && isUniqueViolation(error) && uniqueViolationColumn(error) === "users.username_norm") return "taken" as const;
+      throw error;
+    });
+  if (updated === "taken") return signUp(db, user, signIn, null);
+  // It was deleted, or signed up in another tab, a moment ago.
+  if (!updated) throw new ApiError("sign_in_failed", "That sign-in didn't work. Try again.");
+  return updated;
+}
+
 /** The account that owns a proven email address, made now if there is none. */
-export async function findOrCreateByEmail(db: D1Database, email: string): Promise<UserRow> {
+export async function findOrCreateByEmail(db: D1Database, email: string, anonymous: UserRow | null): Promise<UserRow> {
   const owner = await getUserByEmail(db, email);
   if (owner) return owner;
   try {
-    return await createUser(db, { email });
+    return await createUser(db, { email }, { anonymous });
   } catch (error) {
     // Someone else claimed the address between the lookup and the insert.
     if (!isUniqueViolation(error)) throw error;

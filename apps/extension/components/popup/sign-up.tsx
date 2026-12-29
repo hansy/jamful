@@ -1,4 +1,4 @@
-/** Signing up and signing in are the same: Google, X, Bluesky, or an email with a code. */
+/** Creating a Jamful account and signing in to one are the same: Google, X, Bluesky, or an email with a code. */
 import { useRef, useState } from "react";
 import type { OAuthProvider } from "@jamful/shared";
 import { isPlausibleEmail } from "@jamful/extension-core";
@@ -6,7 +6,7 @@ import { cancelSignIn, confirmSignIn, startOAuth, startSignIn } from "../../lib/
 import { useEmailFlow } from "../../lib/hooks";
 import type { EmailFlow } from "../../lib/state";
 import { errorCodeOf, isAboutInput, userFriendlyError } from "../../lib/user-facing-errors";
-import { BlueskyLogo, Button, cn, ErrorLine, FIELD, GoogleLogo, toastFailure, XLogo } from "../ui";
+import { BlueskyLogo, Button, Check, cn, ErrorLine, FIELD, GoogleLogo, toastFailure, XLogo } from "../ui";
 import type { Go } from "./app";
 import { showFailure, showFormFailure, useWork } from "./work";
 
@@ -15,20 +15,32 @@ export function showSignInFailure(error: unknown, again: () => void) {
   else showFailure(error, "Couldn't sign in.", again);
 }
 
-export function SignUp({ go }: { go: Go }) {
+const BENEFITS = ["Get them back on a new computer", "Use Jamful in all your browsers", "Choose your own username"];
+
+export function SignUp({ go, onCreated }: { go: Go; onCreated: () => void }) {
   const flow = useEmailFlow();
   // Kept here, so that going back from the code finds it still filled in.
   const [email, setEmail] = useState(flow?.email ?? "");
   return flow ? (
-    <Code flow={flow} />
+    <Code flow={flow} onCreated={onCreated} />
   ) : (
-    <>
+    <div className="flex flex-col">
+      <p className="text-[15px] leading-[22px] font-semibold">An account keeps your games and friends safe.</p>
+      <ul className="mt-1.5 mb-4 text-sm text-ink-soft">
+        {BENEFITS.map((text) => (
+          <li key={text} className="flex h-6 items-center gap-2.5">
+            <Check size={15} strokeWidth={3} className="shrink-0 text-amber" />
+            {text}
+          </li>
+        ))}
+      </ul>
       <Providers go={go} />
-      <div className="flex items-center gap-3 text-[13px] leading-4 text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+      <div className="mt-0.5 mb-3 flex items-center gap-3 text-[13px] leading-4 text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         or
       </div>
       <Email email={email} onChange={setEmail} />
-    </>
+      <p className="mt-3 text-center text-[13px] leading-[18px] text-muted">Already have one? Sign in the same way.</p>
+    </div>
   );
 }
 
@@ -41,7 +53,7 @@ function Providers({ go }: { go: Go }) {
       (e) => showSignInFailure(e, () => start(provider)),
     );
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2">
       <Button size="lg" disabled={busy("start")} onClick={() => start("google")}>
         <GoogleLogo />
         Continue with Google
@@ -54,7 +66,7 @@ function Providers({ go }: { go: Go }) {
         <BlueskyLogo />
         Continue with Bluesky
       </Button>
-      <OtherAccountLink className="self-center" go={go} />
+      <OtherAccountLink className="-mt-1 self-center" go={go} />
     </div>
   );
 }
@@ -136,7 +148,7 @@ function Email({ email, onChange }: { email: string; onChange: (email: string) =
   return (
     <form
       noValidate
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (!isPlausibleEmail(email)) return setError("Check the email address.");
@@ -167,7 +179,7 @@ function Email({ email, onChange }: { email: string; onChange: (email: string) =
 
 const DIGITS = 6;
 
-function Code({ flow }: { flow: EmailFlow }) {
+function Code({ flow, onCreated }: { flow: EmailFlow; onCreated: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, run] = useWork();
@@ -185,7 +197,7 @@ function Code({ flow }: { flow: EmailFlow }) {
         // The next digit starts over.
         input.current?.select();
       },
-    );
+    ).then((signedIn) => signedIn?.created && onCreated());
 
   const again = () =>
     void run(

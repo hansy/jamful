@@ -1,5 +1,4 @@
 import { OAUTH_PROVIDERS, type OAuthProvider } from "@jamful/shared";
-import { wake } from "../atproto/changes";
 import { CLIENT_METADATA_PATH, clientMetadata } from "../atproto/client";
 import { atprotoConfig, loopbackApiUrl } from "../atproto/config";
 import { disconnectOwnAccount } from "../atproto/own";
@@ -8,20 +7,14 @@ import { ApiError, clientIp, json, optionalString, readJsonObject, requireString
 import { claimOAuth, finishOAuth, startOAuth } from "../oauth";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
-import { optionalUser, requireUser, sessionResponse } from "../session";
-import { toMe, touchLogin, type UserRow } from "../users";
+import { callerOf, requireUser } from "../session";
+import { signedIn } from "../sign-in";
+import { isAnonymous, toMe } from "../users";
 
 function providerOf(value: unknown): OAuthProvider {
   const provider = OAUTH_PROVIDERS.find((known) => known === value);
   if (!provider) throw new ApiError("invalid_request", "Unknown provider.");
   return provider;
-}
-
-/** The signed-in user, or null when no token was sent. A token that no longer works is an error. */
-async function callerOf(request: Request, env: Env): Promise<UserRow | null> {
-  const caller = await optionalUser(request, env);
-  if (!caller && request.headers.has("Authorization")) throw new ApiError("unauthorized");
-  return caller;
 }
 
 export function registerOAuthRoutes(router: Router): void {
@@ -34,7 +27,7 @@ export function registerOAuthRoutes(router: Router): void {
     }
     const caller = await callerOf(request, env);
     const provider = providerOf(body.provider);
-    if (caller && provider !== "bluesky") {
+    if (caller && !isAnonymous(caller) && provider !== "bluesky") {
       throw new ApiError("invalid_request", "Only Bluesky can be added to an account.");
     }
     const origin = loopbackApiUrl(env) ?? url.origin;
@@ -71,6 +64,8 @@ export function registerOAuthRoutes(router: Router): void {
     const { request, env } = c;
     await enforceRateLimit(env, request, "oauthPerIp", clientIp(request));
     const body = await readJsonObject(request);
+    const startedAt = Date.now();
+    const caller = await callerOf(request, env);
     const user = await claimOAuth(
       env,
       {
@@ -78,16 +73,15 @@ export function registerOAuthRoutes(router: Router): void {
         code: requireString(body, "code", 64),
         claimVerifier: requireString(body, "claim_verifier", 128),
       },
-      await callerOf(request, env),
+      caller,
     );
-    await touchLogin(env.JAMFUL_D1, user.id);
-    await wake(env.JAMFUL_D1, user.id).run();
+    const session = await signedIn(env, user, caller, startedAt);
     // Connecting an account of their own leaves the one Jamful ran for them to delete.
     if (user.atproto_did) {
       deleteAccountsSoon(c);
       syncSoon(c, user.id);
     }
-    return json(await sessionResponse(env, user));
+    return json(session);
   });
 
   router.delete("/me/bluesky", async (c) => {

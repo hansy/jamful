@@ -58,17 +58,21 @@ export async function getSquad(): Promise<SquadSnapshot> {
   return coerceSquad(await getStored(STORAGE_KEYS.squad));
 }
 
-/** Clear friends and squad, which belong to the account. */
-export async function clearSocialState(): Promise<void> {
+/** Clear friends, and what else is one account's own. */
+export async function clearPeople(): Promise<void> {
   await setStored({
     [STORAGE_KEYS.feedCache]: emptyFeedCache(),
     [STORAGE_KEYS.friendsCache]: emptyFriendsCache(),
-    [STORAGE_KEYS.squad]: emptySquad(),
-    [STORAGE_KEYS.followedMove]: null,
     [STORAGE_KEYS.friendCode]: null,
     // Only that account's token could deliver them.
     [STORAGE_KEYS.unsentEnds]: [],
   });
+}
+
+/** Clear friends and squad, which belong to the account. */
+export async function clearSocialState(): Promise<void> {
+  await clearPeople();
+  await setStored({ [STORAGE_KEYS.squad]: emptySquad(), [STORAGE_KEYS.followedMove]: null });
 }
 
 /** Serialize async work (one at a time, in call order). */

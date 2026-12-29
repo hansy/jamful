@@ -27,8 +27,8 @@ export function Settings({ me, go }: { me: Me | null; go: Go }) {
     <>
       <You me={me} go={go} />
       {stats}
-      <Bluesky handle={me.verified.bluesky} go={go} />
-      <Account />
+      {me.anonymous ? null : <Bluesky handle={me.verified.bluesky} go={go} />}
+      <Account anonymous={me.anonymous} />
     </>
   );
 }
@@ -40,9 +40,11 @@ function You({ me, go }: { me: Me; go: Go }) {
     <div className="flex h-12 items-center gap-3">
       {avatar ? <Person avatar={avatar} size={48} /> : null}
       <div className="min-w-0 flex-1 truncate text-[17px] font-semibold">{me.username}</div>
-      <Button size="sm" data-opens="username" onClick={() => go("username")}>
-        Edit name
-      </Button>
+      {me.anonymous ? null : (
+        <Button size="sm" data-opens="username" onClick={() => go("username")}>
+          Edit name
+        </Button>
+      )}
     </div>
   );
 }
@@ -74,7 +76,7 @@ function Bluesky({ handle, go }: { handle: string | null; go: Go }) {
   );
 }
 
-function Account() {
+function Account({ anonymous }: { anonymous: boolean }) {
   const [busy, run] = useWork();
   const [confirm, confirmNode] = useConfirm();
   return (
@@ -83,9 +85,9 @@ function Account() {
         variant="dangerText"
         className="flex-1"
         disabled={busy("leave")}
-        onClick={() => confirm({ title: "Delete account?", action: "Delete", run: () => void run("leave", deleteAccount) })}
+        onClick={() => confirm({ title: anonymous ? "Delete your data?" : "Delete account?", action: "Delete", run: () => void run("leave", deleteAccount) })}
       >
-        Delete account
+        Delete {anonymous ? "my data" : "account"}
       </Button>
       {confirmNode}
     </div>

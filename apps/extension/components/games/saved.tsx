@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { matchLike, sortLikes, type LikeRecord } from "@jamful/extension-core";
 import type { UserPreview } from "@jamful/shared";
-import { curate, goRandom, openGame, openProfile, openSignUp, restoreLike, unlike, updateLike } from "../../lib/client";
+import { curate, goRandom, openGame, openOwnProfile, openProfile, restoreLike, unlike, updateLike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { likesStore } from "../../lib/stores";
 import { userFriendlyError } from "../../lib/user-facing-errors";
@@ -105,12 +105,10 @@ export function Saved({
   }, [signedIn, feed, likes]);
 
   // The tiles get the same actions every render, so only changed tiles redraw.
-  const latest = useRef({ visible, signedIn, starring, username: null as string | null, curated });
+  const latest = useRef({ visible, starring, curated });
   latest.current = {
     visible,
-    signedIn,
     starring,
-    username: account.me?.username ?? null,
     curated,
   };
 
@@ -119,13 +117,8 @@ export function Saved({
       setStarring((all) => ({ ...all, [like.id]: on }));
       return curate(like.id, on, since)
         .then(() => {
-          const { username } = latest.current;
-          if (on) {
-            toast(
-              "Curated to your public page.",
-              username ? { label: "View", run: () => void openProfile(username) } : undefined,
-            );
-          } else toast("Removed from your public page.", { label: "Undo", run: () => void setStar(like, true, like.curatedAt) });
+          if (on) toast("Curated to your public page.", { label: "View", run: () => void openOwnProfile() });
+          else toast("Removed from your public page.", { label: "Undo", run: () => void setStar(like, true, like.curatedAt) });
         })
         .catch((e) => showFailure(e, on ? "Couldn't curate." : "Couldn't remove.", () => void setStar(like, on, since)))
         .finally(() =>
@@ -145,7 +138,6 @@ export function Saved({
       play: (like) => void openGame(like.url, like.title).catch(failed),
       profile: (username) => void openProfile(username),
       star: (like) => {
-        if (!latest.current.signedIn) return void openSignUp();
         if (like.id in latest.current.starring) return;
         void setStar(like, !latest.current.curated(like));
       },

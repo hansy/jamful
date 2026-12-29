@@ -15,7 +15,7 @@ function TermsPage() {
         <Section title="Using Jamful">
           <p>
             You may use Jamful to play and save web games, curate some of them, follow people, add friends, and
-            play along with them in squads. Playing and saving games works without an account.
+            play along with them in squads. All of it works without a Jamful account.
           </p>
           <p>
             You are responsible for your browser, your Jamful account, any email address you connect to it, and
@@ -25,11 +25,11 @@ function TermsPage() {
 
         <Section title="Accounts">
           <p>
-            You sign up, and sign back in, with Google, X, Bluesky or a code sent to your email address. You choose a
+            You create a Jamful account, and sign back in, with Google, X, Bluesky or a code sent to your email address. You choose a
             username, which you can change.
           </p>
           <p>
-            You can delete your account at any time from the extension. See the{" "}
+            You can delete your account, or your data if you have none, at any time from the extension. See the{" "}
             <Link to="/privacy">Privacy Policy</Link> for what is removed.
           </p>
         </Section>

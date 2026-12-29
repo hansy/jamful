@@ -16,7 +16,7 @@ import type {
   UsernameCheckResponse,
 } from "@jamful/shared";
 import type { LikePatch, LikeRecord } from "@jamful/extension-core";
-import type { EmailFlow, PeopleList, PeoplePage } from "./state";
+import type { EmailFlow, PeopleList, PeoplePage, SignedIn } from "./state";
 
 /** What the tab under the popup is on. */
 export type Here = {
@@ -62,12 +62,12 @@ export type BackgroundApi = {
   "jamful:refresh-me": [Record<string, never>, Me | null];
   /** Signing up and signing in are the same: an emailed code. */
   "jamful:sign-in": [{ email: string }, EmailFlow];
-  "jamful:sign-in-code": [{ code: string }, Me];
+  "jamful:sign-in-code": [{ code: string }, SignedIn];
   "jamful:sign-in-cancel": [Record<string, never>, null];
   /** Opens the provider in a tab. Signed in, it adds that way of signing in. */
   "jamful:oauth-start": [{ provider: OAuthProvider; handle?: string }, null];
   /** The popup was opened on the page a sign-in ends on: finish it. Null when it is not that page. */
-  "jamful:oauth-claim": [{ tabId: number }, Me | null];
+  "jamful:oauth-claim": [{ tabId: number }, SignedIn | null];
   "jamful:disconnect-bluesky": [Record<string, never>, Me];
   "jamful:sign-out": [Record<string, never>, null];
   "jamful:delete-account": [Record<string, never>, null];

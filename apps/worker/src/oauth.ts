@@ -9,7 +9,7 @@ import { isUniqueViolation } from "./db";
 import { normalizeEmail } from "./email";
 import { ApiError, optionalVar, requireVar } from "./http";
 import { logWorkerError } from "./public-errors";
-import { createUser, getUserByEmail, getUserByGoogleId, getUserById, type UserRow } from "./users";
+import { createUser, getUserByEmail, getUserByGoogleId, getUserById, isAnonymous, type UserRow } from "./users";
 import { resolveXUser } from "./x-account";
 
 /** Signing in with Google, X or Bluesky in an ordinary tab. The steps are in packages/shared/src/social.ts. */
@@ -238,12 +238,17 @@ export async function claimOAuth(
     )
     .bind(input.flow, await sha256(input.code), await sha256(input.claimVerifier), Date.now())
     .first<Flow>();
-  if (!flow?.identity || flow.link_user_id !== (caller?.id ?? null)) {
+  const anonymous = caller && isAnonymous(caller) ? caller : null;
+  // An anonymous account may have been made since this began. `claim_verifier` shows it is the same browser.
+  const theirs = flow && (flow.link_user_id === (caller?.id ?? null) || (anonymous && !flow.link_user_id));
+  // They signed up some other way since. Only Bluesky can be added after that.
+  const late = caller && !anonymous && flow?.provider !== "bluesky";
+  if (!flow?.identity || !theirs || late) {
     throw new ApiError("sign_in_failed", "That sign-in didn't work. Try again.");
   }
   const identity = JSON.parse(flow.identity) as Identity;
-  if (identity.provider === "x") return resolveXUser(db, identity.user);
-  if (identity.provider === "google") return resolveGoogleUser(db, identity);
+  if (identity.provider === "x") return resolveXUser(db, identity.user, anonymous);
+  if (identity.provider === "google") return resolveGoogleUser(db, identity, anonymous);
   const { accountKey } = ownAccounts(env);
   const session = await open(accountKey, flow.id, identity.session);
   return resolveOwnAccount(db, { ...identity, session }, caller, (userId, text) => seal(accountKey, userId, text));
@@ -252,9 +257,13 @@ export async function claimOAuth(
 /**
  * 1. Google already connected to an account: that account.
  * 2. Else, an account has the same Google-run email address: connect it to that one.
- * 3. Else: a new account.
+ * 3. Else: a new account, which `anonymous` becomes.
  */
-async function resolveGoogleUser(db: D1Database, identity: Extract<Identity, { provider: "google" }>): Promise<UserRow> {
+async function resolveGoogleUser(
+  db: D1Database,
+  identity: Extract<Identity, { provider: "google" }>,
+  anonymous: UserRow | null,
+): Promise<UserRow> {
   const linked = await getUserByGoogleId(db, identity.id);
   if (linked) return linked;
   const owner = identity.email ? await getUserByEmail(db, identity.email) : null;
@@ -280,7 +289,7 @@ async function resolveGoogleUser(db: D1Database, identity: Extract<Identity, { p
     throw new ApiError("email_in_use", "An account already uses that email. Sign in with an email code.");
   }
   try {
-    return await createUser(db, { googleUserId: identity.id, email: identity.email ?? undefined });
+    return await createUser(db, { googleUserId: identity.id, email: identity.email ?? undefined }, { anonymous });
   } catch (error) {
     // Lost a race with the same person signing in twice at once.
     const winner = await getUserByGoogleId(db, identity.id);

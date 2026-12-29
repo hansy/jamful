@@ -1,5 +1,6 @@
 import { claimOAuth, takePopupStart } from "../../lib/client";
 import { accountStore, avatarStore, emailFlowStore, friendsStore, likesStore, settingsStore, squadStore } from "../../lib/stores";
+import { hasSignedUp } from "../../lib/state";
 import { userFriendlyError } from "../../lib/user-facing-errors";
 import type { Screen } from "./app";
 
@@ -7,6 +8,8 @@ export type Start = {
   path: Screen[];
   /** What went wrong with a sign-in that ended in the tab under the popup. */
   error: string | null;
+  /** Their Jamful account was made just now. */
+  created: boolean;
 };
 
 /** Which screen to open on. Finishes a sign-in first, and reads everything kept in this browser. */
@@ -27,12 +30,14 @@ export async function findStart(): Promise<Start> {
     avatarStore.load(),
     settingsStore.load(),
   ]);
-  if (typeof asked === "object" && asked && !claimed) error ??= asked.signInError;
+  const ended = typeof asked === "object" && !claimed ? asked : null;
+  if (ended && "signInError" in ended) error ??= ended.signInError;
+  const created = claimed?.created ?? (ended != null && "created" in ended);
   // It was to add a way of signing in, which is in Settings.
-  if (before.status === "active") {
+  if (hasSignedUp(before)) {
     const next: Screen[] = claimed || error ? ["settings"] : asked === "friends" ? ["friends"] : [];
-    return { path: ["home", ...next], error };
+    return { path: ["home", ...(created ? [] : next)], error, created };
   }
-  if (claimed || account.status === "active") return { path: ["home"], error: null };
-  return { path: error || asked === "sign-up" || flow ? ["home", "sign-up"] : ["home"], error };
+  if (claimed || hasSignedUp(account)) return { path: ["home"], error: null, created };
+  return { path: error || flow ? ["home", "sign-up"] : asked === "friends" ? ["home", "friends"] : ["home"], error, created: false };
 }

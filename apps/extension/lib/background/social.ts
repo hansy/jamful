@@ -103,7 +103,6 @@ export async function hasFriends(): Promise<boolean> {
 }
 
 const NOBODY: Relation = {
-  signed_up: false,
   self: false,
   friend: false,
   following: false,
@@ -114,8 +113,8 @@ const NOBODY: Relation = {
 export async function relationTo(username: string): Promise<Relation> {
   if (!(await getToken())) return NOBODY;
   const name = normalizeUsernameInput(username);
-  if ((await getAccount()).me?.username.toLowerCase() === name) return { ...NOBODY, signed_up: true, self: true };
-  return { signed_up: true, self: false, ...(await apiClient().getRelation(name)) };
+  if ((await getAccount()).me?.username.toLowerCase() === name) return { ...NOBODY, self: true };
+  return { self: false, ...(await apiClient().getRelation(name)) };
 }
 
 /** Someone by exact username. They need not be anyone you know. */

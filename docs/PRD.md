@@ -7,7 +7,7 @@ in `docs/API.md`.
 ## Principles
 
 - Works with any web game, with nothing to integrate for its developer.
-- Useful with no account: random game, saving, saved games and the avatar studio.
+- Everything works without signing up. A Jamful account keeps it, and brings it to other browsers.
 - Privacy first: no site access at install, no browsing history, saved games private, presence only for
   friends and only while visible.
 - Works from the popup alone, with the popup closed for presence. Chrome, Firefox and Safari.

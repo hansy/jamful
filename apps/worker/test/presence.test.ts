@@ -1,6 +1,6 @@
 import { PRESENCE_LEASE_MS, type FeedResponse } from "@jamful/shared";
 import { describe, expect, it } from "vitest";
-import { api, befriend, env, freshIp, anonymousUser, newUser, type TestUser } from "./helpers";
+import { api, befriend, env, freshIp, newUser, type TestUser } from "./helpers";
 
 const newSid = () => crypto.randomUUID();
 
@@ -77,14 +77,11 @@ describe("presence", () => {
     expect(await feed()).toHaveLength(1);
   });
 
-  it("is for accounts that signed up", async () => {
+  it("needs an account", async () => {
     const body = { url: "https://example.com/v", sid: newSid() };
     expect((await arrive(null, body)).status).toBe(401);
     expect((await api("POST", "/presence", { token: "junk", body })).status).toBe(401);
     expect((await api("POST", "/presence/stop", { body: { sid: body.sid } })).status).toBe(401);
-    const anon = await anonymousUser();
-    expect((await arrive(anon, body)).body.error).toBe("unauthorized");
-    expect(await rows(anon.id)).toEqual([]);
   });
 
   it("validates the body and the host", async () => {

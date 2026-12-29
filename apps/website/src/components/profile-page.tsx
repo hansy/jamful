@@ -43,8 +43,6 @@ const ERRORS: Record<string, string> = {
 };
 const failed = (code?: string) => toast((code && ERRORS[code]) || "Something went wrong. Try again.");
 
-const signUp = () => void send({ type: "jamful:sign-up" });
-
 /** `undefined` while asking, null when the extension could not say. Asked again on coming back. */
 function useRelation(extension: ExtensionState, username: string | undefined) {
   const [state, setState] = useState<{ username?: string; relation?: Relation | null }>({});
@@ -127,7 +125,6 @@ function Profile({ load, retry }: { load: Load; retry: () => void }) {
   const playing = friend ? relation!.playing : null;
 
   function follow(before: Relation) {
-    if (!before.signed_up) return signUp();
     const next = !before.following;
     void run(async () => {
       // Shown at once, and taken back if it did not happen.
@@ -137,11 +134,7 @@ function Profile({ load, retry }: { load: Load; retry: () => void }) {
       const after = reply?.ok ? reply.relation : null;
       set(after ?? before);
       if (after) toast(next ? `Following ${name}.` : `Unfollowed ${name}.`);
-      else {
-        const error = reply && !reply.ok ? reply.error : undefined;
-        if (error === "no_account") signUp();
-        else failed(error);
-      }
+      else failed(reply && !reply.ok ? reply.error : undefined);
       const settled = (after ?? before).following;
       setGained((n) => n + Number(settled) - Number(next));
     });

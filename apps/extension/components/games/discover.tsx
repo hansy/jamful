@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { matchLike } from "@jamful/extension-core";
-import { getDiscover, likeGame, openGame, openProfile, openSignUp, unlike } from "../../lib/client";
+import { getDiscover, likeGame, openGame, openProfile, unlike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { accountStore, likesStore } from "../../lib/stores";
 import { errorCodeOf, userFriendlyError } from "../../lib/user-facing-errors";
 import { showFailure } from "../popup/work";
-import { Button, Logo, toast } from "../ui";
+import { Logo, toast } from "../ui";
 import { Empty, NoMatches } from "./empty";
 import { hasFocusInTile, useFocusRequest } from "./focus";
 import { Grid } from "./grid";
@@ -147,13 +147,7 @@ export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: G
         <Empty
           icon={<Logo size={64} />}
           title={!games && error && OFFLINE.has(error) ? "No connection" : "No games yet"}
-        >
-          {signedIn ? null : (
-            <Button variant="amber" size="lg" onClick={() => void openSignUp().catch(failed)}>
-              Sign up
-            </Button>
-          )}
-        </Empty>
+        />
       ) : (
         <>
           <Genres genres={genres} value={genre} onChange={setGenre} />

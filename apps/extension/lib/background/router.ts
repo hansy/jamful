@@ -19,6 +19,7 @@ import {
   confirmSignIn,
   deleteAccount,
   disconnectBluesky,
+  ensureAccount,
   ME_LOOKING_STALE_MS,
   refreshMe,
   refreshMeIfStale,
@@ -97,6 +98,11 @@ async function here(tabId: number): Promise<Here> {
   };
 }
 
+async function withAccount<T>(work: () => Promise<T>): Promise<T> {
+  await ensureAccount();
+  return work();
+}
+
 const handlers: Handlers = {
   "jamful:here": async (m) => here(requireTabId(m.tabId)),
   "jamful:random": async (m) => goRandom(tabIdOrNull(m.tabId), m.fromPopup === true),
@@ -109,7 +115,9 @@ const handlers: Handlers = {
   "jamful:restore-like": async (m) => savedChanged(restoreLike(m.removed)),
   "jamful:update-like": async (m) => savedChanged(updateLike(requireString(m.id), m.patch)),
   "jamful:curate": async (m) =>
-    savedChanged(curate(requireString(m.id), requireBoolean(m.curated), typeof m.since === "number" ? m.since : undefined)),
+    savedChanged(
+      withAccount(() => curate(requireString(m.id), requireBoolean(m.curated), typeof m.since === "number" ? m.since : undefined)),
+    ),
   "jamful:refresh-saved": async () => done(refreshSaved(GAMES_PAGE_FRESH_MS)),
   "jamful:get-discover": async () => getDiscover(),
 
@@ -141,11 +149,11 @@ const handlers: Handlers = {
   "jamful:search-people": async (m) =>
     pageOf(requirePeopleList(m.list), m.after === undefined ? undefined : requireString(m.after, 64), requireString(m.words, 64)),
   "jamful:find-person": async (m) => findPerson(requireString(m.username, 64)),
-  "jamful:follow": async (m) => changing(apiClient().follow(requireString(m.username, 64))),
+  "jamful:follow": async (m) => changing(withAccount(() => apiClient().follow(requireString(m.username, 64)))),
   "jamful:unfollow": async (m) => done(removing("following", m.userId, apiClient().unfollow(requireString(m.userId)))),
-  "jamful:add-friend": async (m) => changing(apiClient().addFriend(requireString(m.code, 256))),
+  "jamful:add-friend": async (m) => changing(withAccount(() => apiClient().addFriend(requireString(m.code, 256)))),
   "jamful:remove-friend": async (m) => done(removing("friends", m.userId, apiClient().removeFriend(requireString(m.userId)))),
-  "jamful:get-friend-code": async () => getFriendCode(),
+  "jamful:get-friend-code": async () => withAccount(getFriendCode),
 
   "jamful:squad-sync": async (m) => syncSquad(m.fromPopup === true),
   "jamful:squad-invite": async (m) => inviteToSquad(requireString(m.userId), tabIdOrNull(m.tabId)),

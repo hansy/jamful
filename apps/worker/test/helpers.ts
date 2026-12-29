@@ -1,7 +1,6 @@
 import type { Me, SessionResponse } from "@jamful/shared";
 import { SELF, env } from "cloudflare:test";
 import { expect } from "vitest";
-import { signAccessToken } from "../src/auth-jwt";
 
 export const BASE = "http://localhost";
 
@@ -49,17 +48,11 @@ export async function newUser(email = freshEmail()): Promise<TestUser> {
   return { token: res.body.access_token, me: res.body.user, id: res.body.user.id };
 }
 
-/** An account with no way to sign in, as `POST /auth/anonymous` once made, and its token. */
+/** Someone who has not signed up. */
 export async function anonymousUser(): Promise<TestUser> {
-  const id = `usr_${crypto.randomUUID()}`;
-  const name = uniqueName("anon");
-  await env.JAMFUL_D1.prepare(
-    `INSERT INTO users (id, username, username_norm, created_at, updated_at, last_login_at) VALUES (?, ?, ?, 1, 1, 1)`,
-  )
-    .bind(id, name, name)
-    .run();
-  const token = await signAccessToken({ sub: id }, env.JWT_SECRET);
-  return { token, me: { id, username: name } as Me, id };
+  const res = await api<SessionResponse>("POST", "/auth/anonymous");
+  expect(res.status).toBe(200);
+  return { token: res.body.access_token, me: res.body.user, id: res.body.user.id };
 }
 
 let emailCounter = 0;

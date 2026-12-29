@@ -1,8 +1,8 @@
 import type { SessionResponse } from "@jamful/shared";
-import { signAccessToken, verifyAccessToken } from "./auth-jwt";
+import { ACCESS_TOKEN_TTL_SEC, ANONYMOUS_TOKEN_TTL_SEC, signAccessToken, verifyAccessToken } from "./auth-jwt";
 import { ApiError, requireVar } from "./http";
 import type { JWTPayload } from "./types";
-import { getUserById, hasSignIn, toMe, type UserRow } from "./users";
+import { getUserById, isAnonymous, toMe, type UserRow } from "./users";
 
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get("Authorization");
@@ -17,15 +17,11 @@ export async function verifyRequestToken(request: Request, env: Env): Promise<JW
   return verifyAccessToken(token, requireVar(env, "JWT_SECRET"));
 }
 
-/**
- * Resolves the signed-in user, or null when there is no valid token for an account that can be
- * signed in to. Every account has signed up, so a token for one with no sign-in is refused.
- */
+/** Resolves whose token it is, or null when there is no valid one. */
 export async function optionalUser(request: Request, env: Env): Promise<UserRow | null> {
   const payload = await verifyRequestToken(request, env);
   if (!payload) return null;
-  const user = await getUserById(env.JAMFUL_D1, payload.sub);
-  return user && hasSignIn(user) ? user : null;
+  return getUserById(env.JAMFUL_D1, payload.sub);
 }
 
 /** Resolves the signed-in user or throws `unauthorized`. Deleted users are rejected. */
@@ -35,14 +31,30 @@ export async function requireUser(request: Request, env: Env): Promise<UserRow> 
   return user;
 }
 
-export async function issueAccessToken(env: Env, userId: string): Promise<string> {
-  return signAccessToken({ sub: userId }, requireVar(env, "JWT_SECRET"));
+/** The caller, when they have a Jamful account. */
+export async function requireSignedUp(request: Request, env: Env): Promise<UserRow> {
+  const user = await requireUser(request, env);
+  if (isAnonymous(user)) throw new ApiError("invalid_request", "Create a Jamful account first.");
+  return user;
 }
 
-export async function sessionResponse(env: Env, user: UserRow): Promise<SessionResponse> {
+/** The caller, or null when no token was sent. A token that no longer works is an error. */
+export async function callerOf(request: Request, env: Env): Promise<UserRow | null> {
+  const caller = await optionalUser(request, env);
+  if (!caller && request.headers.has("Authorization")) throw new ApiError("unauthorized");
+  return caller;
+}
+
+export async function issueAccessToken(env: Env, user: UserRow): Promise<string> {
+  const ttl = isAnonymous(user) ? ANONYMOUS_TOKEN_TTL_SEC : ACCESS_TOKEN_TTL_SEC;
+  return signAccessToken({ sub: user.id }, requireVar(env, "JWT_SECRET"), ttl);
+}
+
+export async function sessionResponse(env: Env, user: UserRow, created: boolean): Promise<SessionResponse> {
   return {
-    access_token: await issueAccessToken(env, user.id),
+    access_token: await issueAccessToken(env, user),
     token_type: "Bearer",
     user: toMe(user),
+    created,
   };
 }

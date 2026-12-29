@@ -19,6 +19,11 @@ export type Me = {
   username: string;
   /** True until the user claims a custom username. */
   username_is_generated: boolean;
+  /**
+   * No Jamful account yet: made without asking the first time someone needed the server, and there is
+   * no way to sign in to it. The username can't be changed.
+   */
+  anonymous: boolean;
   /** As in `UserPreview`. */
   avatar: string | null;
   /** Friends don't see them playing. Set with `PUT /me/hidden` `{ hidden }`, which returns `Me`. */
@@ -38,6 +43,8 @@ export type SessionResponse = {
   access_token: string;
   token_type: "Bearer";
   user: Me;
+  /** This made the Jamful account, rather than sign in to one there already was. */
+  created: boolean;
 };
 export type UsernameUnavailableReason = "invalid" | "reserved" | "taken" | "held";
 
@@ -177,17 +184,13 @@ export type ExternalMessage =
   /** Opens a game in a new tab, so Jamful knows which game that tab is on. */
   | { type: "jamful:play"; url: string; title: string }
   /** Opens your saved games. */
-  | { type: "jamful:open-games" }
-  /** Opens the popup on the sign-up screen, or a tab with it where a browser won't open the popup. */
-  | { type: "jamful:sign-up" };
+  | { type: "jamful:open-games" };
 
 export type ExternalPingResponse = { ok: true; version: string };
 export type ExternalError = { ok: false; error: string };
 
 /** What you are to the person whose profile is open. */
 export type Relation = {
-  /** False: nothing below means anything, and actions answer `no_account`. */
-  signed_up: boolean;
   self: boolean;
   friend: boolean;
   following: boolean;
@@ -401,6 +404,8 @@ export type ProfileResponse = { user: UserPreview; followers: number; games: Sha
 export type RelationResponse = Pick<Relation, "friend" | "following" | "playing">;
 
 export const DISCOVER_MAX_GAMES = 20;
+/** What an anonymous account gets. The server doesn't know what they have saved, so the extension leaves that out. */
+export const DISCOVER_ANONYMOUS_GAMES = 100;
 
 /**
  * `GET /discover`: at most `DISCOVER_MAX_GAMES` games, balanced between your friends and the people

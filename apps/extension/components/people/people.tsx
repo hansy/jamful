@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeUsernameInput } from "@jamful/extension-core";
 import type { UserPreview } from "@jamful/shared";
-import { loadMorePeople, openAddFriends, openSignUp, removeFriend, searchPeople, unfollow } from "../../lib/client";
+import { loadMorePeople, openAddFriends, removeFriend, searchPeople, unfollow } from "../../lib/client";
 import { useAccount, useFeed, useFreshPeople, useFriends, useStoreLoaded } from "../../lib/hooks";
 import type { PeopleList, PeoplePage } from "../../lib/state";
 import { accountStore, friendsStore } from "../../lib/stores";
@@ -147,7 +147,7 @@ export function People({ list, onTab, hidden }: { list: PeopleList; onTab: (tab:
       </div>
       {!read ? null : !signedIn || nobody ? (
         <Empty title={title} text={text}>
-          <Button variant="amber" size="lg" onClick={() => void (signedIn ? openAddFriends() : openSignUp()).catch(showError)}>
+          <Button variant="amber" size="lg" onClick={() => void openAddFriends().catch(showError)}>
             {action}
           </Button>
         </Empty>

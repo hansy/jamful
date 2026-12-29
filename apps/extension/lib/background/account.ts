@@ -1,6 +1,8 @@
 /**
- * Account and session (background only). Signing up and signing in are the same
- * thing: an emailed code here, or Google, X or Bluesky in oauth.ts.
+ * Account and session (background only). The first time someone needs the server
+ * they get an anonymous account, without being asked anything. Signing up, which
+ * makes it a Jamful account, and signing in are the same thing: an emailed code
+ * here, or Google, X or Bluesky in oauth.ts.
  */
 import { browser } from "wxt/browser";
 import {
@@ -12,13 +14,13 @@ import {
 import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateCustomUsername } from "@jamful/extension-core";
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
-import { coerceEmailFlow, emptyStoredAccount, type EmailFlow } from "../state";
+import { coerceEmailFlow, emptyStoredAccount, type EmailFlow, type SignedIn } from "../state";
 import { apiClient, onSessionLost } from "./api";
 import { adoptAvatar, avatarChanges } from "./avatar";
-import { connectSaved, disconnectSaved, refreshSaved } from "./saved";
+import { connectAnonymous, connectSaved, disconnectSaved, flushSaved, refreshSaved } from "./saved";
 import { refreshSocial } from "./social";
 import { leaveQuietly } from "./squad";
-import { BgError, clearSocialState, getAccount, getAccountId, getStored, getToken, setAccount, setStored } from "./storage";
+import { BgError, clearPeople, clearSocialState, createQueue, getAccount, getAccountId, getStored, getToken, setAccount, setStored } from "./storage";
 import { endVisit, evaluate } from "./visit";
 
 /** Refresh `Me` at most this often, when the background starts. */
@@ -32,25 +34,49 @@ async function storeMe(me: Me): Promise<void> {
   await setAccount({ me, sessionExpired: false, meFetchedAt: Date.now() });
 }
 
-export async function installSession(session: SessionResponse): Promise<Me> {
+/** One new session at a time, so that two never both make an account, or replace each other's. */
+export const sessions = createQueue();
+
+/** Before anything that needs the server. Does nothing when there is an account. */
+export async function ensureAccount(): Promise<void> {
+  if (await getToken()) return;
+  await sessions(async () => {
+    if (await getToken()) return;
+    if (!(await hasDataConsent("personallyIdentifyingInfo"))) throw new BgError("consent_required");
+    await installSession(await apiClient().createAnonymousAccount());
+  });
+}
+
+export async function hasAnonymousAccount(): Promise<boolean> {
+  return (await getToken()) != null && (await getAccount()).me?.anonymous === true;
+}
+
+/** Run it in `sessions`. */
+export async function installSession(session: SessionResponse): Promise<SignedIn> {
   if (!session || typeof session.access_token !== "string" || !session.access_token || !session.user) {
     throw new BgError("auth_failed");
   }
   const me = session.user;
+  const signedIn = { me, created: session.created === true };
   const before = await getAccountId();
-  if (before && before !== me.id) await signOut();
+  const wasAnonymous = await hasAnonymousAccount();
+  if (before && before !== me.id) {
+    // The server put what the anonymous account had into this one, its place in a squad too.
+    if (wasAnonymous) await clearPeople();
+    else await signOut();
+  }
   await setStored({
     [STORAGE_KEYS.accessToken]: session.access_token,
     [STORAGE_KEYS.account]: { me, sessionExpired: false, meFetchedAt: Date.now() },
   });
   // Another way of signing in was added to the account already here.
-  if (before === me.id) return me;
-  await connectSaved(me.id);
+  if (before === me.id && !wasAnonymous) return signedIn;
+  await (me.anonymous ? connectAnonymous() : connectSaved(me.id));
   await adoptAvatar(me.avatar, "signing-in");
   void refreshSaved(0).catch(() => undefined);
   void evaluate({ resend: true });
   void refreshSocial(0);
-  return me;
+  return signedIn;
 }
 
 /** Fetch `/me` (also picks up a refreshed token). Null when there is no account. */
@@ -82,16 +108,15 @@ export async function refreshMeIfStale(staleMs = ME_STALE_MS): Promise<void> {
 /** Forget the session on this browser. Saved games, the avatar and settings stay. */
 export async function signOut(deleted = false): Promise<void> {
   if (!deleted) await Promise.all([endVisit(), leaveQuietly()]);
-  await forgetSession(false);
-  if (deleted) await disconnectSaved(true);
+  await forgetSession(false, deleted);
   void evaluate();
 }
 
-async function forgetSession(expired: boolean): Promise<void> {
+async function forgetSession(expired: boolean, deleted = false): Promise<void> {
   await browser.storage.local.remove([STORAGE_KEYS.accessToken, STORAGE_KEYS.emailFlow]);
   await setAccount({ ...emptyStoredAccount(), sessionExpired: expired });
   await clearSocialState();
-  await disconnectSaved();
+  await disconnectSaved(deleted);
 }
 
 onSessionLost(() => forgetSession(true));
@@ -143,14 +168,20 @@ export async function startSignIn(rawEmail: string): Promise<EmailFlow> {
   return flow;
 }
 
-export async function confirmSignIn(rawCode: string): Promise<Me> {
+/** To do before signing in, which may put the anonymous account's games in another one. */
+export async function beforeSigningIn(): Promise<void> {
+  if (await hasAnonymousAccount()) await flushSaved().catch(() => undefined);
+}
+
+export async function confirmSignIn(rawCode: string): Promise<SignedIn> {
   const flow = coerceEmailFlow(await getStored(STORAGE_KEYS.emailFlow));
   if (!flow) throw new BgError("email_flow_missing");
   const code = normalizeEmailCode(String(rawCode ?? ""));
   if (!code) throw new BgError("code_invalid");
-  const me = await installSession(await apiClient().verifyEmailSignIn(flow.email, code));
+  await beforeSigningIn();
+  const signedIn = await sessions(async () => installSession(await apiClient().verifyEmailSignIn(flow.email, code)));
   await cancelSignIn();
-  return me;
+  return signedIn;
 }
 
 export async function cancelSignIn(): Promise<void> {

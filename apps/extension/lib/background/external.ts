@@ -12,11 +12,12 @@ import { openExtensionPage } from "../pages";
 import type { PopupStart } from "../state";
 import { SESSION_KEYS } from "../storage-keys";
 import { errorCodeOf, userFriendlyError } from "../user-facing-errors";
+import { ensureAccount } from "./account";
 import { apiClient } from "./api";
 import { openGame } from "./go";
 import { claimOAuth, isWaitingFor } from "./oauth";
 import { personNamed, refreshSocial, relationTo } from "./social";
-import { BgError, getToken } from "./storage";
+import { BgError } from "./storage";
 
 type Reply = ExternalPingResponse | ExternalRelationResponse | ExternalOkResponse;
 
@@ -40,38 +41,23 @@ function username(value: unknown): string {
   return name.username;
 }
 
-async function requireAccount(): Promise<void> {
-  if (!(await getToken())) throw new BgError("no_account");
-}
-
 /** Do something about a person, then say how things are with them now. */
 async function change(name: string, action: () => Promise<unknown>): Promise<ExternalRelationResponse> {
-  await requireAccount();
+  await ensureAccount();
   await action();
   void refreshSocial(0);
   return { ok: true, relation: await relationTo(name) };
 }
 
-/** The page only says that it failed. The popup says why, when it is opened next. */
+/** The page only says whether it worked. The popup says the rest, when it is opened next. */
 async function finishSignIn(flow: string, code: string): Promise<void> {
   const ours = await isWaitingFor(flow);
-  await claimOAuth(flow, code).catch(async (error: unknown) => {
-    if (ours) {
-      const start: PopupStart = { signInError: userFriendlyError(error, SIGN_IN_FAILED) };
-      await browser.storage.session.set({ [SESSION_KEYS.popupStart]: start });
-    }
+  const tellPopup = (start: PopupStart) => browser.storage.session.set({ [SESSION_KEYS.popupStart]: start });
+  const signedIn = await claimOAuth(flow, code).catch(async (error: unknown) => {
+    if (ours) await tellPopup({ signInError: userFriendlyError(error, SIGN_IN_FAILED) });
     throw error;
   });
-}
-
-async function askToSignUp(): Promise<void> {
-  const start: PopupStart = "sign-up";
-  await browser.storage.session.set({ [SESSION_KEYS.popupStart]: start });
-  try {
-    await browser.action.openPopup();
-  } catch {
-    await openExtensionPage("popup.html");
-  }
+  if (signedIn?.created) await tellPopup({ created: true });
 }
 
 async function answer(msg: ExternalMessage): Promise<Reply | undefined> {
@@ -98,9 +84,6 @@ async function answer(msg: ExternalMessage): Promise<Reply | undefined> {
     }
     case "jamful:open-games":
       await openExtensionPage("library.html");
-      return OK;
-    case "jamful:sign-up":
-      await askToSignUp();
       return OK;
     default:
       return undefined;

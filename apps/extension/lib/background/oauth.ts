@@ -4,17 +4,14 @@
  */
 import { browser } from "wxt/browser";
 import { isJamfulApiError } from "@jamful/extension-api";
-import { OAUTH_DONE_PATH, OAUTH_FLOW_TTL_MS, OAUTH_PROVIDERS, type Me, type OAuthProvider } from "@jamful/shared";
+import { OAUTH_DONE_PATH, OAUTH_FLOW_TTL_MS, OAUTH_PROVIDERS, type OAuthProvider } from "@jamful/shared";
 import { SITE_ORIGIN } from "../build-flags";
 import { hasDataConsent } from "../permissions";
-import { coerceOAuthFlow } from "../state";
+import { coerceOAuthFlow, type SignedIn } from "../state";
 import { STORAGE_KEYS } from "../storage-keys";
-import { cancelSignIn, installSession } from "./account";
+import { beforeSigningIn, cancelSignIn, hasAnonymousAccount, installSession, sessions } from "./account";
 import { apiClient } from "./api";
-import { BgError, createQueue, getStored, getToken, setStored } from "./storage";
-
-/** The website and the popup can report the same sign-in at the same time. */
-const queue = createQueue();
+import { BgError, getStored, getToken, setStored } from "./storage";
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -42,17 +39,21 @@ export async function isWaitingFor(flowId: string): Promise<boolean> {
 }
 
 /** Finish a sign-in this browser started. Null when that already happened. */
-export function claimOAuth(flowId: string, code: string): Promise<Me | null> {
-  return queue(async () => {
+export async function claimOAuth(flowId: string, code: string): Promise<SignedIn | null> {
+  await beforeSigningIn();
+  // The website and the popup can report the same sign-in at the same time.
+  return sessions(async () => {
     const flow = coerceOAuthFlow(await getStored(STORAGE_KEYS.oauthFlow));
     if (flow?.flow !== flowId) throw new BgError("sign_in_failed");
     if (flow.done) return null;
     try {
-      const session = await apiClient().claimOAuth({ flow: flow.flow, code, claim_verifier: flow.verifier }, flow.adding);
+      // An anonymous account may have been made since it was started.
+      const withAccount = flow.adding || (await hasAnonymousAccount());
+      const session = await apiClient().claimOAuth({ flow: flow.flow, code, claim_verifier: flow.verifier }, withAccount);
       await setStored({ [STORAGE_KEYS.oauthFlow]: { ...flow, verifier: "", done: true } });
-      const me = await installSession(session);
+      const signedIn = await installSession(session);
       await cancelSignIn(); // an email code they were waiting for before choosing this
-      return me;
+      return signedIn;
     } catch (error) {
       // A code works once, whatever came of it. Only when the server never got to it is it worth another try.
       if (isJamfulApiError(error) && error.status < 500 && error.status !== 429) {
@@ -64,7 +65,7 @@ export function claimOAuth(flowId: string, code: string): Promise<Me | null> {
 }
 
 /** The popup was opened on this tab. If it is where a sign-in ended, finish that sign-in. */
-export async function claimOAuthFromTab(tabId: number): Promise<Me | null> {
+export async function claimOAuthFromTab(tabId: number): Promise<SignedIn | null> {
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
   if (!tab?.url) return null;
   const url = new URL(tab.url);

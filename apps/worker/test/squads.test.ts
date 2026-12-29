@@ -6,7 +6,7 @@ import {
   type SquadState,
 } from "@jamful/shared";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { api, approveGames, befriend, env, anonymousUser, newUser, type TestUser } from "./helpers";
+import { api, approveGames, befriend, env, newUser, type TestUser } from "./helpers";
 
 const GAME = { url: "https://example.com/start", title: "Start" };
 const db = () => env.JAMFUL_D1;
@@ -82,14 +82,12 @@ describe("getting together", () => {
     expect(joined.body).toMatchObject({ invite: null, squad: { invited: [] } });
   });
 
-  it("is for signed-up friends only", async () => {
+  it("is for friends only", async () => {
     const [a] = await group(0);
     const stranger = await newUser();
     expect((await invite(a, stranger)).body.error).toBe("not_friends");
     expect((await invite(a, a)).body.error).toBe("not_friends");
-    const anon = await anonymousUser();
     for (const path of ["sync", "invite", "join", "decline", "ready", "leave"]) {
-      expect((await post(anon, path, {})).body.error, path).toBe("unauthorized");
       expect((await api("POST", `/squad/${path}`, { body: {} })).status, path).toBe(401);
     }
   });

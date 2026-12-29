@@ -1,7 +1,7 @@
 import type { DiscoverResponse, FollowsResponse, ProfileResponse, SavedGamesResponse } from "@jamful/shared";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { anonymousUser, api, befriend, newUser, type TestUser } from "./helpers";
+import { api, befriend, newUser, type TestUser } from "./helpers";
 
 async function signedUp(): Promise<TestUser> {
   const user = await newUser();
@@ -27,9 +27,8 @@ describe("saved games", () => {
     expect(await saved(a)).toEqual([]);
   });
 
-  it("refuses strangers, anonymous accounts and bad games", async () => {
+  it("refuses strangers and bad games", async () => {
     expect((await api("GET", "/saved")).status).toBe(401);
-    expect((await save(await anonymousUser(), [{ url: "https://a.example" }])).body.error).toBe("unauthorized");
     const user = await signedUp();
     expect((await save(user, [{ url: "javascript:alert(1)" }])).body.error).toBe("invalid_request");
     expect((await save(user, [])).body.error).toBe("invalid_request");

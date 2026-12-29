@@ -58,20 +58,31 @@ export function withLikes<T>(
 
 /**
  * Note that the account has to hear about this game. Signed out only a removal is noted, for signing in to the
- * same account again: what was saved in the meantime is found then.
+ * same account again: what was saved in the meantime is found then. An anonymous account only hears of curated games.
  */
-export function withPending(sync: SavedSync, url: string, op: PendingSave["op"], curated?: boolean): SavedSync {
+export function withPending(sync: SavedSync, like: LikeRecord, op: PendingSave["op"], curated?: boolean): SavedSync {
+  const { url } = like;
   const { [url]: _, ...others } = sync.outbox;
-  if (!(sync.signedIn || (op === "remove" && sync.accountId)) || !isSendable(url)) return { ...sync, outbox: others };
-  const pending: PendingSave = { op, id: crypto.randomUUID(), ...(curated === undefined ? {} : { curated }) };
-  return { ...sync, outbox: { ...others, [url]: pending } };
+  if (!isSendable(url)) return { ...sync, outbox: others };
+  const pending = (curated?: boolean): PendingSave => ({
+    op,
+    id: crypto.randomUUID(),
+    ...(curated === undefined ? {} : { curated }),
+  });
+  return {
+    ...sync,
+    outbox: sync.signedIn || (op === "remove" && sync.accountId) ? { ...others, [url]: pending(curated) } : others,
+    ...(sync.anonymous && like.curatedAt != null
+      ? { curatedOutbox: { ...sync.curatedOutbox, [url]: pending(op === "save" ? true : undefined) } }
+      : {}),
+  };
 }
 
 /** The same for a game just saved. Saved again before its removal got through, it may still have its star there. */
 function withPendingSave(sync: SavedSync, like: LikeRecord): SavedSync {
   const before = sync.outbox[like.url];
   const curated = like.curatedAt != null ? true : before?.op === "remove" ? false : before?.curated;
-  return withPending(sync, like.url, "save", curated);
+  return withPending(sync, like, "save", curated);
 }
 
 /** A saved game with nothing known yet but its address, its name and what is in `fields`. */
@@ -139,7 +150,7 @@ async function addLike(like: LikeRecord): Promise<LikeRecord> {
   const { record, added } = await withLikes<{ record: LikeRecord; added: boolean }>(async (items, sync) => {
     const existing = Object.values(items).find((l) => l.url === like.url);
     if (existing) return { result: { record: existing, added: false } };
-    const record = { ...like, inAccount: false, curatedAt: sync.signedIn ? like.curatedAt : null };
+    const record = { ...like, inAccount: false, curatedAt: sync.signedIn || sync.anonymous ? like.curatedAt : null };
     return {
       items: { ...items, [record.id]: record },
       sync: withPendingSave(sync, record),
@@ -162,7 +173,7 @@ export async function unlike(id: string): Promise<RemovedLike | null> {
       cover = blob ? await blobToDataUrl(blob) : null;
       await deleteCover(record.coverId).catch(() => undefined);
     }
-    return { items: others, sync: withPending(sync, record.url, "remove"), result: { record, cover } };
+    return { items: others, sync: withPending(sync, record, "remove"), result: { record, cover } };
   });
   if (removed) void recordUsageUnlike(removed.record.url);
   return removed;
@@ -192,7 +203,7 @@ export async function updateLike(id: string, patch: LikePatch): Promise<LikeReco
       // Of what can be edited, the account keeps only the title.
       ...(next.title === record.title
         ? {}
-        : { sync: withPending(sync, record.url, "save", sync.outbox[record.url]?.curated) }),
+        : { sync: withPending(sync, next, "save", sync.outbox[record.url]?.curated) }),
       result: next,
     };
   });

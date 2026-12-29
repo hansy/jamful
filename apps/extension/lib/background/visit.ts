@@ -1,7 +1,7 @@
 /**
  * The visit: being on a game, with the popup open or not (background only).
  *
- * It is kept on this browser for everyone. On a game they curated, signed up and
+ * It is kept on this browser for everyone. On a game they curated, with an account and
  * not Hidden, the server hears about it too, so friends can see it: when it starts, when it ends, and
  * every `PRESENCE_RENEW_MS` in between. Nothing is sent for the first half
  * minute, so skipping through games costs nothing.

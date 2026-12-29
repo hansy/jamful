@@ -31,8 +31,9 @@ import type {
 } from "./messages";
 import { openExtensionPage } from "./pages";
 import { requestSocialConsent } from "./permissions";
-import type { EmailFlow, PeopleList, PeoplePage, PopupStart } from "./state";
+import type { EmailFlow, PeopleList, PeoplePage, PopupStart, SignedIn } from "./state";
 import { SESSION_KEYS } from "./storage-keys";
+import { accountStore } from "./stores";
 import { JamfulClientError } from "./user-facing-errors";
 
 /**
@@ -116,6 +117,12 @@ export async function openProfile(username: string): Promise<void> {
   await callBackground("jamful:open", { url: profileUrl(username), fromPopup: false });
 }
 
+/** Your own. The username may have only just been made. */
+export async function openOwnProfile(): Promise<void> {
+  const { me } = await accountStore.load();
+  if (me) await openProfile(me.username);
+}
+
 /** The Games and People page. It reads which tab to show from `location.hash`, also on `hashchange`. */
 export function openGames(tab?: "saved" | "discover"): Promise<void> {
   return openExtensionPage("library.html", tab);
@@ -132,13 +139,20 @@ export async function takePopupStart(): Promise<PopupStart | null> {
   return (start as PopupStart | undefined) ?? null;
 }
 
-/** The popup on one of its screens, for pages that have none of their own for it. */
-async function openPopupOn(screen: "sign-up" | "friends"): Promise<void> {
-  await browser.storage.session.set({ [SESSION_KEYS.popupStart]: screen satisfies PopupStart });
+/** The popup's Add friends, for pages that have none of their own. Call synchronously from the click handler. */
+export async function openAddFriends(): Promise<void> {
+  await allowSharing();
+  await browser.storage.session.set({ [SESSION_KEYS.popupStart]: "friends" satisfies PopupStart });
   await openExtensionPage("popup.html");
 }
-export const openSignUp = () => openPopupOn("sign-up");
-export const openAddFriends = () => openPopupOn("friends");
+
+/**
+ * Friends, curating and following make an account on the server, without signing up. Firefox wants a yes
+ * for that. Call synchronously from the click handler that leads to it. Rejects with `consent_required`.
+ */
+export async function allowSharing(): Promise<void> {
+  if (!(await requestSocialConsent())) throw new JamfulClientError("consent_required", "Allow data sharing first.");
+}
 
 // ---- Saved games ("likes" in code) -----------------------------------------------------
 
@@ -167,8 +181,9 @@ export function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {
   return callBackground("jamful:update-like", { id, patch });
 }
 
-/** The star. Rejects with `no_account` signed out. Resolves once the server has it. */
-export function curate(id: string, curated: boolean, since?: number | null): Promise<LikeRecord> {
+/** The star. Resolves once the server has it. Call synchronously from the click handler. */
+export async function curate(id: string, curated: boolean, since?: number | null): Promise<LikeRecord> {
+  await allowSharing();
   return callBackground("jamful:curate", { id, curated, since });
 }
 
@@ -194,11 +209,11 @@ export function refreshMe(): Promise<Me | null> {
  * so it survives the popup closing. Call synchronously from the submit handler.
  */
 export async function startSignIn(email: string): Promise<EmailFlow> {
-  if (!(await requestSocialConsent())) throw new JamfulClientError("consent_required", "Allow Jamful to share account data.");
+  await allowSharing();
   return callBackground("jamful:sign-in", { email });
 }
 
-export function confirmSignIn(code: string): Promise<Me> {
+export function confirmSignIn(code: string): Promise<SignedIn> {
   return callBackground("jamful:sign-in-code", { code });
 }
 
@@ -211,7 +226,7 @@ export function cancelSignIn(): Promise<null> {
  * `handle` is for an account that isn't on Bluesky's own host. Call synchronously from the click handler.
  */
 export async function startOAuth(provider: OAuthProvider, handle?: string): Promise<null> {
-  if (!(await requestSocialConsent())) throw new JamfulClientError("consent_required", "Allow Jamful to share account data.");
+  await allowSharing();
   return callBackground("jamful:oauth-start", { provider, handle });
 }
 
@@ -219,7 +234,7 @@ export async function startOAuth(provider: OAuthProvider, handle?: string): Prom
  * Finish a sign-in when the popup is opened on the page it ended on. Call when
  * the popup opens. Null when there is nothing to finish.
  */
-export async function claimOAuth(): Promise<Me | null> {
+export async function claimOAuth(): Promise<SignedIn | null> {
   const tabId = await tabUnderPopup();
   return tabId == null ? null : callBackground("jamful:oauth-claim", { tabId });
 }

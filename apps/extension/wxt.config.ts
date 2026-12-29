@@ -115,7 +115,7 @@ export default defineConfig({
           gecko: {
             id: "extension@jamful.social",
             strict_min_version: "140.0",
-            // Nothing is collected until someone signs up; then the extension asks
+            // Nothing is collected until something needs an account; then the extension asks
             // for these at runtime (lib/permissions.ts requestSocialConsent).
             // Anonymous daily usage reports are sent only once "browsingActivity" is
             // granted that way (lib/background/usage.ts); they are never asked for on their own.
