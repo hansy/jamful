@@ -11,7 +11,7 @@ import { useFocusRequest } from "../games/focus";
 import { Grid } from "../games/grid";
 import { Search, Tabs } from "../games/toolbar";
 import { avatarFor, ProfileLink } from "../popup/person-link";
-import { showError, useWork } from "../popup/work";
+import { showError, showFailure, useWork } from "../popup/work";
 import { Button, Logo, Person, toast, useConfirm } from "../ui";
 
 const TABS: { id: PeopleList; label: string }[] = [
@@ -103,7 +103,7 @@ export function People({ list, onTab, hidden }: { list: PeopleList; onTab: (tab:
   const signedIn = useAccount().status === "active";
   const active = signedIn && !hidden;
   const read = [useStoreLoaded(accountStore), useStoreLoaded(friendsStore)].every(Boolean);
-  const offline = useFreshPeople(active) != null;
+  const offline = useFreshPeople(active);
   const { feed } = useFeed();
   const [query, setQuery] = useState("");
   const { nobody, loaded, people, waiting, failed, more, drop } = useFound(list, normalizeUsernameInput(query).slice(0, 64), active);
@@ -118,10 +118,11 @@ export function People({ list, onTab, hidden }: { list: PeopleList; onTab: (tab:
 
   if (hidden) return null;
 
-  const takeOff = ({ id, username }: UserPreview) => {
-    const at = people.findIndex((user) => user.id === id);
+  const takeOff = (user: UserPreview) => {
+    const { id, username } = user;
+    const at = people.findIndex((other) => other.id === id);
     const next = people[at + 1] ?? people[at - 1];
-    void run(id, async () => {
+    const start = async () => {
       await (list === "friends" ? removeFriend(id) : unfollow(id));
       drop(id);
       toast(list === "friends" ? `Removed ${username} as a friend.` : `Unfollowed ${username}.`);
@@ -129,7 +130,8 @@ export function People({ list, onTab, hidden }: { list: PeopleList; onTab: (tab:
       setTimeout(() => {
         if (next && document.activeElement === document.body) setFocus({ key: next.id, act: "remove" });
       }, SHEET_CLOSED_MS);
-    });
+    };
+    void run(id, start, (e) => showFailure(e, list === "friends" ? "Couldn't remove." : "Couldn't unfollow.", () => takeOff(user)));
   };
   const press = (user: UserPreview) =>
     list === "friends"

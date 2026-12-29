@@ -1,41 +1,104 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "./cn";
+import { Close } from "./icons";
 
-/** The short message after an action (DESIGN.md "Messages"). */
+/** A short message (DESIGN.md "Messages"), with one button at most. */
 export type ToastMessage = { message: string; action?: { label: string; run: () => void } };
+type Shown = ToastMessage & { id: number; failed?: boolean; close?: () => void };
 
-let current: (ToastMessage & { id: number }) | null = null;
+/** After something was done. One at a time: a new one replaces the old. */
+let current: Shown | null = null;
+/** A problem that is still there (`useProblem`). It waits while there is a `current`. */
+let problem: Shown | null = null;
 let count = 0;
 const listeners = new Set<() => void>();
 
-function set(next: typeof current) {
-  current = next;
-  listeners.forEach((listener) => listener());
-}
+const changed = () => listeners.forEach((listener) => listener());
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
 
-/** One at a time: a new one replaces the old. */
 export function toast(message: string, action?: ToastMessage["action"]) {
-  set({ id: ++count, message, action });
+  current = { id: ++count, message, action };
+  changed();
 }
-export const dismissToast = () => set(null);
+/** Something did not work. It goes as soon as something else is tried (`dismissFailure`). */
+export function toastFailure(message: string, action?: ToastMessage["action"]) {
+  current = { id: ++count, message, action, failed: true };
+  changed();
+}
+export function dismissFailure() {
+  if (current?.failed) dismissToast();
+}
+export function dismissToast() {
+  current = null;
+  changed();
+}
+
+const closedKey = (name: string) => `jamful:closed:${name}`;
+
+/**
+ * Shows `message` while there is a problem, with a button to try again. Closing it is remembered on this browser
+ * until the problem is over, so it never comes back for the same one.
+ *
+ * `state`: "there" shows it, "over" forgets that it was closed, and null does neither.
+ */
+export function useProblem(name: string, state: "there" | "over" | null, message: string, again: () => Promise<unknown>) {
+  const [closed, setClosed] = useState(() => localStorage.getItem(closedKey(name)) != null);
+  const [trying, setTrying] = useState(false);
+  const retry = useRef(again);
+  retry.current = again;
+
+  useEffect(() => {
+    if (state !== "over") return;
+    localStorage.removeItem(closedKey(name));
+    setClosed(false);
+  }, [name, state]);
+
+  const shown = state === "there" && !closed && !trying;
+  useEffect(() => {
+    if (!shown) return;
+    const mine: Shown = {
+      id: ++count,
+      message,
+      action: {
+        label: "Try again",
+        run: () => {
+          setTrying(true);
+          const done = () => setTrying(false);
+          void retry.current().then(done, done);
+        },
+      },
+      close: () => {
+        localStorage.setItem(closedKey(name), "1");
+        setClosed(true);
+      },
+    };
+    problem = mine;
+    changed();
+    return () => {
+      if (problem !== mine) return;
+      problem = null;
+      changed();
+    };
+  }, [shown, name, message]);
+}
 
 const SHOWN_MS = 5000;
 
 /**
- * Render once per page. In the popup it spans the width, `bottom` px up (186 on Home, above the squad
+ * Render once per page, and again in a sheet that shows messages of its own, which covers the page's. In the popup it spans the width, `bottom` px up (186 on Home, above the squad
  * line). On full pages (`page`) it is a centred pill, at the bottom of the window or of the box it is `inside`.
  */
 export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: boolean; bottom?: number; inside?: boolean }) {
-  const shown = useSyncExternalStore(subscribe, () => current, () => null);
+  const shown = useSyncExternalStore(subscribe, () => current ?? problem, () => null);
   const [held, setHeld] = useState(false);
 
   useEffect(() => setHeld(false), [shown?.id]);
   useEffect(() => {
-    if (!shown || held) return;
+    // A problem stays until it is closed or over.
+    if (!shown || shown.close || held) return;
     const timer = setTimeout(dismissToast, SHOWN_MS);
     return () => clearTimeout(timer);
   }, [shown, held]);
@@ -45,6 +108,8 @@ export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: bool
   useEffect(() => {
     if (action?.label !== "Undo") return;
     const onKey = (e: KeyboardEvent) => {
+      // With two of these on the page, the other one took it.
+      if (e.defaultPrevented) return;
       if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
       if ((e.target as Element).closest?.("input, textarea")) return;
       e.preventDefault();
@@ -65,22 +130,30 @@ export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: bool
           onPointerLeave={() => setHeld(false)}
           onFocus={() => setHeld(true)}
           onBlur={() => setHeld(false)}
-          className="toast flex min-h-11 items-center rounded-full border border-line bg-raised px-4 text-sm font-semibold text-ink shadow-pop"
+          className="toast flex min-h-[46px] items-center rounded-full border border-line bg-raised pr-0.5 pl-4 text-sm font-semibold text-ink shadow-pop"
         >
           <span className="min-w-0 flex-1 py-2">{shown.message}</span>
           {shown.action ? (
             <button
               type="button"
-              className="-mr-2 ml-6 h-10 shrink-0 rounded-full px-2 text-amber"
+              className="ml-4 h-11 shrink-0 rounded-full px-1.5 text-amber"
               onClick={() => {
                 const { run } = shown.action!;
-                dismissToast();
+                if (!shown.close) dismissToast();
                 run();
               }}
             >
               {shown.action.label}
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-label="Close"
+            className={cn("flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink", !shown.action && "ml-3")}
+            onClick={shown.close ?? dismissToast}
+          >
+            <Close />
+          </button>
         </div>
       ) : null}
     </div>

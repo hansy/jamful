@@ -1,16 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Me } from "@jamful/shared";
 import { unpackAvatar } from "@jamful/avatar";
 import { deleteAccount, disconnectBluesky, setUsageSharing, startOAuth } from "../../lib/client";
 import { useOwnAvatar, useSettings } from "../../lib/hooks";
-import { userFriendlyError } from "../../lib/user-facing-errors";
-import { BlueskyLogo, Button, ErrorLine, Person, Switch, useConfirm } from "../ui";
+import { BlueskyLogo, Button, Person, Switch, useConfirm } from "../ui";
 import type { Go } from "./app";
-import { oauthError, OtherAccountLink } from "./sign-up";
-import { useWork } from "./work";
+import { OtherAccountLink, showSignInFailure } from "./sign-up";
+import { showFailure, useWork } from "./work";
 
-/** `error`: adding Bluesky in a tab did not work out. */
-export function Settings({ me, error, go }: { me: Me | null; error: string | null; go: Go }) {
+export function Settings({ me, go }: { me: Me | null; go: Go }) {
   const { usageSharing } = useSettings();
   const [busy, run] = useWork();
   const stats = (
@@ -29,7 +27,7 @@ export function Settings({ me, error, go }: { me: Me | null; error: string | nul
     <>
       <You me={me} go={go} />
       {stats}
-      <Bluesky handle={me.verified.bluesky} failed={error} go={go} />
+      <Bluesky handle={me.verified.bluesky} go={go} />
       <Account />
     </>
   );
@@ -49,21 +47,16 @@ function You({ me, go }: { me: Me; go: Go }) {
   );
 }
 
-function Bluesky({ handle, failed, go }: { handle: string | null; failed: string | null; go: Go }) {
+function Bluesky({ handle, go }: { handle: string | null; go: Go }) {
   const [busy, run] = useWork();
-  const [error, setError] = useState(failed);
-  const disconnect = () => {
-    setError(null);
-    void run("change", disconnectBluesky, (e) => setError(userFriendlyError(e, "Couldn't disconnect. Try again.")));
-  };
-  const connect = () => {
-    setError(null);
+  const disconnect = () =>
+    void run("change", disconnectBluesky, (e) => showFailure(e, "Couldn't disconnect.", disconnect));
+  const connect = () =>
     void run(
       "change",
       () => startOAuth("bluesky"),
-      (e) => setError(oauthError(e)),
+      (e) => showSignInFailure(e, connect),
     );
-  };
   return (
     <div>
       <div className="flex min-h-11 items-center gap-3">
@@ -76,7 +69,6 @@ function Bluesky({ handle, failed, go }: { handle: string | null; failed: string
           {handle ? "Disconnect" : "Connect"}
         </Button>
       </div>
-      <ErrorLine className="mt-1 px-0.5!">{error}</ErrorLine>
       {handle ? null : <OtherAccountLink go={go} />}
     </div>
   );

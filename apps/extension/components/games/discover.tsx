@@ -4,6 +4,7 @@ import { getDiscover, likeGame, openGame, openProfile, openSignUp, unlike } from
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { accountStore, likesStore } from "../../lib/stores";
 import { errorCodeOf, userFriendlyError } from "../../lib/user-facing-errors";
+import { showFailure } from "../popup/work";
 import { Button, Logo, toast } from "../ui";
 import { Empty, NoMatches } from "./empty";
 import { hasFocusInTile, useFocusRequest } from "./focus";
@@ -109,8 +110,8 @@ export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: G
   const latest = useRef({ visible, saving: new Set<string>() });
   latest.current.visible = visible;
 
-  const actions = useMemo<DiscoverActions>(
-    () => ({
+  const actions = useMemo<DiscoverActions>(() => {
+    const actions: DiscoverActions = {
       play: (game) => void openGame(game.url, game.title).catch(failed),
       profile: (username) => void openProfile(username),
       save: (game) => {
@@ -129,12 +130,12 @@ export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: G
             // The next one in.
             load();
           })
-          .catch(failed)
+          .catch((e) => showFailure(e, "Couldn't save.", () => actions.save(game)))
           .finally(() => saving.delete(game.url));
       },
-    }),
-    [load, setFocus],
-  );
+    };
+    return actions;
+  }, [load, setFocus]);
 
   if (hidden) return null;
 

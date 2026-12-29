@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SQUAD_MAX, type Me, type UserPreview } from "@jamful/shared";
 import type { FriendWithPresence } from "@jamful/extension-core";
 import { unpackAvatar } from "@jamful/avatar";
@@ -10,17 +10,17 @@ import {
   joinSquad,
   loadMorePeople,
   openAvatar,
+  refreshSocial,
   setReady,
   syncSquad,
 } from "../../lib/client";
 import { useFriends, useOwnAvatar } from "../../lib/hooks";
 import type { SquadSnapshot } from "../../lib/state";
-import { userFriendlyError } from "../../lib/user-facing-errors";
-import { BottomSheet, Button, Check, Close, Dice, ErrorLine, Hint, KeyButton } from "../ui";
+import { BottomSheet, Button, Check, Close, Dice, Hint, KeyButton, toastFailure, Toaster } from "../ui";
 import type { Go } from "./app";
 import { avatarFor, PersonLink } from "./person-link";
 import { Rows } from "./rows";
-import { showError, useWork } from "./work";
+import { showError, showFailure, useWork } from "./work";
 
 /** The bottom of Home: the squad line, and the bar with Random game. */
 export function SquadPart({
@@ -79,6 +79,7 @@ export function SquadPart({
           Explore games together with your squad. Everyone in the squad will navigate to the same random game.
         </p>
         <InviteList squad={squad} full={full} friends={friends} signedIn={signedIn} onAdd={() => go(signedIn ? "friends" : "sign-up")} />
+        <Toaster />
       </BottomSheet>
     </>
   );
@@ -157,7 +158,6 @@ function InviteList({
 }) {
   const { data, error: notLoaded } = useFriends();
   const [busy, run] = useWork();
-  const [error, setError] = useState<string | null>(null);
   // In the order they were in when this opened, so that nobody moves away from under the pointer.
   const [order] = useState(() => new Map(friends.map(({ friend }, i) => [friend.id, i])));
   const others = useMemo(() => {
@@ -167,7 +167,20 @@ function InviteList({
   }, [friends, squad, order]);
   const invited = new Set<string>(squad?.invited.map((u) => u.id));
 
-  if (signedIn && !data) return <ErrorLine className="px-0!">{notLoaded}</ErrorLine>;
+  // Said again when this opens, even if it was closed on Home: they came here for the list.
+  const missing = signedIn && !data;
+  const failed = missing && notLoaded != null;
+  useEffect(() => {
+    if (failed) toastFailure("Couldn't load friends.", { label: "Try again", run: () => void refreshSocial().catch(showError) });
+  }, [failed]);
+
+  if (missing) return null;
+  const ask = (id: string): void =>
+    void run(
+      id,
+      () => inviteToSquad(id),
+      (e) => showFailure(e, "Couldn't invite.", () => ask(id)),
+    );
   // Nobody to invite: no friends, or all of them are in the squad.
   if (others.length === 0) {
     return (
@@ -179,12 +192,11 @@ function InviteList({
   return (
     // The last row's gap is taken back.
     <div className="-mb-2">
-      <ErrorLine className="mb-2 px-0!">{error}</ErrorLine>
       <Rows
         items={others}
         pitch={52}
         idOf={(row) => row.friend.id}
-        onEnd={() => void loadMorePeople("friends").catch((e) => setError(userFriendlyError(e, "Couldn't load friends. Try again.")))}
+        onEnd={() => void loadMorePeople("friends").catch(() => undefined)}
       >
         {({ friend }) => (
           <div className="flex h-11 items-center gap-3">
@@ -196,14 +208,7 @@ function InviteList({
                 variant="raised"
                 aria-label={`Invite ${friend.username}`}
                 disabled={full || busy(friend.id)}
-                onClick={() => {
-                  setError(null);
-                  void run(
-                    friend.id,
-                    () => inviteToSquad(friend.id),
-                    (e) => setError(userFriendlyError(e, "Couldn't invite. Try again.")),
-                  );
-                }}
+                onClick={() => ask(friend.id)}
               >
                 Invite
               </Button>

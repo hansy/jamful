@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelSignIn } from "../../lib/client";
 import { useAccount, useEmailFlow, useHere, useSquad } from "../../lib/hooks";
-import { cn, Toaster } from "../ui";
+import { cn, dismissToast, toastFailure, Toaster } from "../ui";
 import { AddFriends } from "./friends";
 import { Header } from "./header";
 import { Home } from "./home";
@@ -47,6 +47,7 @@ export function App({ start }: { start: Promise<Start> }) {
   useEffect(() => {
     void start.then((found) => {
       setFirst(found);
+      if (found.error) toastFailure(found.error);
       // They may have gone somewhere already.
       if (found.path.length > 1) setPath(found.path.map((s) => ({ screen: s })));
     });
@@ -56,6 +57,8 @@ export function App({ start }: { start: Promise<Start> }) {
 
   const go = useCallback<Go>((next) => {
     const left = document.activeElement?.closest<HTMLElement>("[data-opens]")?.dataset.opens ?? "menu";
+    // It was about the screen that is left.
+    dismissToast();
     setMoved("forward");
     setPath((was) => {
       const at = was.findIndex((entry) => entry.screen === next);
@@ -68,6 +71,7 @@ export function App({ start }: { start: Promise<Start> }) {
   const back = useCallback(() => {
     // From the code to the address it was sent to.
     if (atCode) return void cancelSignIn().catch(showError);
+    dismissToast();
     setMoved("back");
     setPath((was) => (was.length > 1 ? was.slice(0, -1) : was));
   }, [atCode]);
@@ -134,10 +138,10 @@ export function App({ start }: { start: Promise<Start> }) {
           <div className="scroll min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-col gap-[22px] px-4 pt-1 pb-4">
               {screen === "friends" ? <AddFriends me={me} /> : null}
-              {screen === "sign-up" ? <SignUp error={first?.error ?? null} go={go} /> : null}
+              {screen === "sign-up" ? <SignUp go={go} /> : null}
               {screen === "atproto" ? <OtherAccount /> : null}
               {screen === "username" && me ? <Username me={me} onDone={back} /> : null}
-              {screen === "settings" ? <Settings me={me} error={first?.error ?? null} go={go} /> : null}
+              {screen === "settings" ? <Settings me={me} go={go} /> : null}
             </div>
           </div>
         )}

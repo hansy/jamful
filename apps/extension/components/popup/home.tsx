@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Me, UserPreview } from "@jamful/shared";
 import { matchLike, playUrlForEntry, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
-import { curate, likeHere, loadMorePeople, openGame, openProfile, removeFriend, restoreLike, unlike } from "../../lib/client";
+import { curate, likeHere, loadMorePeople, openGame, openProfile, refreshSocial, removeFriend, restoreLike, unlike } from "../../lib/client";
 import { useFriendsWithPresence, useLikes } from "../../lib/hooks";
 import type { Here } from "../../lib/messages";
 import type { SquadSnapshot } from "../../lib/state";
@@ -9,8 +9,6 @@ import {
   Bookmark,
   Button,
   Cover,
-  dismissToast,
-  ErrorLine,
   IconButton,
   Menu,
   MenuItem,
@@ -22,12 +20,13 @@ import {
   Star,
   toast,
   useConfirm,
+  useProblem,
 } from "../ui";
 import type { Go } from "./app";
 import { avatarFor, ProfileLink } from "./person-link";
 import { Rows } from "./rows";
 import { SquadPart } from "./squad";
-import { useWork } from "./work";
+import { showFailure, useWork } from "./work";
 
 export function Home({
   ready,
@@ -45,7 +44,8 @@ export function Home({
   squad: SquadSnapshot;
   go: Go;
 }) {
-  const { rows, error } = useFriendsWithPresence();
+  const { rows, problem } = useFriendsWithPresence();
+  useProblem("friends", problem, "Couldn't load friends.", refreshSocial);
   const openFriends = () => go(signedIn ? "friends" : "sign-up");
   return (
     <>
@@ -53,7 +53,7 @@ export function Home({
         {ready ? (
           <>
             {here?.page ? <PageRow here={here} page={here.page} me={me} signedIn={signedIn} go={go} /> : null}
-            <Friends friends={rows} error={error} squad={squad} onAdd={openFriends} />
+            <Friends friends={rows} squad={squad} onAdd={openFriends} />
           </>
         ) : null}
       </div>
@@ -81,21 +81,22 @@ function PageRow({
   const working = busy("page");
   const title = saved?.title ?? page.title;
 
-  const remove = (id: string) =>
-    run("page", () => unlike(id)).then((removed) => {
+  const remove = (id: string): Promise<void> =>
+    run("page", () => unlike(id), (e) => showFailure(e, "Couldn't remove.", () => void remove(id))).then((removed) => {
       if (removed) toast("Removed from private list.", { label: "Undo", run: () => void run("page", () => restoreLike(removed)) });
     });
-  const save = () =>
-    run("page", () => likeHere(here)).then((like) => {
+  const save = (): Promise<void> =>
+    run("page", () => likeHere(here), (e) => showFailure(e, "Couldn't save.", () => void save())).then((like) => {
       if (like) toast("Saved to private list.", { label: "Undo", run: () => void run("page", () => unlike(like.id)) });
     });
   const star = (like: LikeRecord) => {
-    if (!signedIn) {
-      dismissToast();
-      return go("sign-up");
-    }
+    if (!signedIn) return go("sign-up");
     const curated = like.curatedAt == null;
-    void run("page", () => curate(like.id, curated)).then((done) => {
+    void run(
+      "page",
+      () => curate(like.id, curated),
+      (e) => showFailure(e, curated ? "Couldn't curate." : "Couldn't remove.", () => star(like)),
+    ).then((done) => {
       if (!done) return;
       if (!curated) {
         toast("Removed from your public page.", { label: "Undo", run: () => void run("page", () => curate(like.id, true, like.curatedAt)) });
@@ -164,12 +165,10 @@ const PITCH = 54;
 
 function Friends({
   friends,
-  error,
   squad: { squad, invite },
   onAdd,
 }: {
   friends: FriendWithPresence[];
-  error: string | null;
   squad: SquadSnapshot;
   onAdd: () => void;
 }) {
@@ -184,17 +183,22 @@ function Friends({
     return friends.filter(({ friend }) => !walking.has(friend.id));
   }, [friends, squad, invite]);
 
-  const askToRemove = ({ id, username }: UserPreview) =>
+  const remove = (user: UserPreview): void =>
+    void run(
+      user.id,
+      async () => {
+        await removeFriend(user.id);
+        toast(`Removed ${user.username} as a friend.`);
+      },
+      (e) => showFailure(e, "Couldn't remove.", () => remove(user)),
+    );
+  const askToRemove = (user: UserPreview) =>
     setTimeout(
       () =>
         confirm({
-          title: `Remove ${username} as a friend?`,
+          title: `Remove ${user.username} as a friend?`,
           action: "Remove",
-          run: () =>
-            void run(id, async () => {
-              await removeFriend(id);
-              toast(`Removed ${username} as a friend.`);
-            }),
+          run: () => remove(user),
         }),
       MENU_CLOSED_MS,
     );
@@ -208,7 +212,6 @@ function Friends({
             <PersonPlus />
           </IconButton>
         </div>
-        <ErrorLine className="mb-2 px-[18px]!">{error}</ErrorLine>
         <div className="px-2">
           <Rows
             items={others}

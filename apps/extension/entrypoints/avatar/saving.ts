@@ -1,7 +1,7 @@
 /** The avatar being edited. It stays on this page until Save. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { packAvatar, unpackAvatar, type Avatar } from "@jamful/avatar";
-import { toast } from "../../components/ui";
+import { toast, toastFailure } from "../../components/ui";
 import { setAvatar } from "../../lib/client";
 import { avatarStore } from "../../lib/stores";
 
@@ -36,7 +36,7 @@ export function useSavedAvatar(initial: Avatar) {
   }, [pending]);
 
   const saving = useRef(false);
-  const save = async () => {
+  const save = async (): Promise<void> => {
     if (saving.current) return;
     saving.current = true;
     try {
@@ -45,7 +45,7 @@ export function useSavedAvatar(initial: Avatar) {
       toast("Avatar saved.");
     } catch {
       setUnsent(true);
-      toast("Couldn't save. Try again.");
+      toastFailure("Couldn't save.", { label: "Try again", run: () => void save() });
     } finally {
       saving.current = false;
     }

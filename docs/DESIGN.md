@@ -100,8 +100,17 @@ and Jamful could read them. How they are kept is in `docs/ATPROTO.md`, and the w
 ## Messages
 
 A message says whether the action worked, in as few words as are clear. It never explains how Jamful works or
-who can see what (owner, 2026-12-26). It is a sentence with a full stop, and stays for a moment with one button
+who can see what (owner, 2026-12-26). It is a sentence with a full stop, with one button
 at most. The website and the extension use the same words.
+
+In the extension every message shows in one place (owner, 2026-12-28): just above the squad line on Home, and at
+the bottom everywhere else, also inside the Invite friend to squad sheet. Each has a × to close it.
+
+- **After an action** it always shows, and goes after 5 seconds. One about a failure also goes as soon as
+  something else is tried or the screen is left.
+- **When friends can't load** it shows only if there are none to show, and stays until it is closed or they load.
+  Closed, it stays away for as long as the problem lasts, also when the popup is opened again.
+- **About something typed**, such as a wrong code or a taken username, it is a line under that field instead.
 
 | After | Message | Button |
 | --- | --- | --- |
@@ -113,10 +122,11 @@ at most. The website and the extension use the same words.
 | Becoming friends | Added gus as a friend. | |
 | Remove a friend | Removed gus as a friend. | |
 | Save in the avatar studio | Avatar saved. | |
-| The same, when it fails | Couldn't save. Try again. | |
+| Friends can't load | Couldn't load friends. | Try again |
+| An action that fails | Couldn't save. / Couldn't remove. / Couldn't invite. | Try again |
 
 Questions before removing or deleting are the question alone, such as "Remove gus as a friend?". Errors
-say what failed, then what to do if anything helps: "Couldn't copy. Try again." The list is in
+say what failed. A button does it again where that may help. The list is in
 `apps/extension/lib/user-facing-errors.ts`.
 
 ## In the code

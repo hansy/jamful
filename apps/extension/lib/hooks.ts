@@ -110,21 +110,20 @@ export function useHere(): Here | null {
 export type FriendsWithPresence = {
   /** The friends loaded so far, those playing now first (with `playing` set), then the rest; each group by username. */
   rows: FriendWithPresence[];
-  /** User-facing error from the last friends or feed refresh, or null. */
-  error: string | null;
+  /** "there": friends can't load and there are none to show. "over": they loaded. Null: neither, or not known yet. */
+  problem: "there" | "over" | null;
 };
 
 /**
  * Refreshes `friendsStore` and `feedStore` when `active`, and polls only while that fails.
- * Returns why it did, for the user, or null.
+ * Returns whether it does.
  */
-export function useFreshPeople(active: boolean): string | null {
+export function useFreshPeople(active: boolean): boolean {
   const friends = useFriends();
   const feed = useFeed();
   // An error from the last time the popup was open says nothing about now.
   const [asked, setAsked] = useState(false);
-  const failed = friends.error ?? feed.error;
-  const error = active && asked ? failed : null;
+  const failed = active && asked && (friends.error ?? feed.error) != null;
   useEffect(() => {
     if (!active) return setAsked(false);
     let live = true;
@@ -136,7 +135,7 @@ export function useFreshPeople(active: boolean): string | null {
     };
   }, [active]);
   useEffect(() => {
-    if (!error) return;
+    if (!failed) return;
     const again = () => void refreshSocial().catch(() => undefined);
     const timer = window.setInterval(again, RETRY_MS);
     window.addEventListener("online", again);
@@ -144,8 +143,8 @@ export function useFreshPeople(active: boolean): string | null {
       window.clearInterval(timer);
       window.removeEventListener("online", again);
     };
-  }, [error]);
-  return error;
+  }, [failed]);
+  return failed;
 }
 
 /** The popup's single friends list. While it can't be refreshed, nobody is shown as playing. */
@@ -153,10 +152,11 @@ export function useFriendsWithPresence(): FriendsWithPresence {
   const active = useAccount().status === "active";
   const friends = useFriends();
   const feed = useFeed();
-  const error = useFreshPeople(active);
+  const failed = useFreshPeople(active);
   const rows = useMemo(
-    () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], error ? [] : (feed.feed?.entries ?? [])) : []),
-    [active, friends.data, feed.feed, error],
+    () => (active ? mergeFriendsWithFeed(friends.data?.friends ?? [], failed ? [] : (feed.feed?.entries ?? [])) : []),
+    [active, friends.data, feed.feed, failed],
   );
-  return { rows, error };
+  const problem = friends.data ? (friends.error == null ? "over" : null) : failed ? "there" : null;
+  return { rows, problem };
 }

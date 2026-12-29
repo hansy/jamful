@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { readFriendCode, type Me, type UserPreview } from "@jamful/shared";
 import { addFriend, findPerson, follow, getFriendCode, unfollow } from "../../lib/client";
-import { userFriendlyError } from "../../lib/user-facing-errors";
-import { Button, Check, Close, cn, ErrorLine, FIELD, Help, Hint, SectionLabel, toast } from "../ui";
+import { Button, Check, Close, cn, ErrorLine, FIELD, Help, Hint, SectionLabel, toast, toastFailure } from "../ui";
 import { PersonLink } from "./person-link";
-import { useWork } from "./work";
+import { showFailure, showFormFailure, useWork } from "./work";
 
 const WRONG_CODE = "That code doesn't work.";
 
@@ -72,14 +71,12 @@ function About({ label, title, means }: { label: string; title: string; /** Whic
 
 function YourCode() {
   const [mine, setMine] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(0);
   const [busy, run] = useWork();
 
-  const load = useCallback(async () => {
-    const found = await run("load", getFriendCode, (e) => setError(userFriendlyError(e, "Couldn't load your code. Try again.")));
+  const load = useCallback(async (): Promise<string | null> => {
+    const found = await run("load", getFriendCode, (e) => showFailure(e, "Couldn't load your code.", () => void load()));
     if (!found) return null;
-    setError(null);
     setMine(found);
     return found;
   }, [run]);
@@ -91,12 +88,12 @@ function YourCode() {
   }, [copied]);
 
   // Without a code yet, pressing it asks for one again.
-  const copy = async () => {
+  const copy = async (): Promise<void> => {
     const code = mine ?? (await load());
     if (!code) return;
     await navigator.clipboard.writeText(code).then(
       () => setCopied((n) => n + 1),
-      () => setError("Couldn't copy. Try again."),
+      () => toastFailure("Couldn't copy.", { label: "Try again", run: () => void copy() }),
     );
   };
 
@@ -114,7 +111,6 @@ function YourCode() {
       <span role="status" className="sr-only">
         {copied ? "Copied" : ""}
       </span>
-      <ErrorLine className="px-0.5!">{error}</ErrorLine>
     </section>
   );
 }
@@ -206,7 +202,7 @@ function FriendsCode() {
     void run(
       "add",
       () => addFriend(code),
-      (e) => still(asked) && setError(userFriendlyError(e, "Couldn't add them. Try again.")),
+      (e) => still(asked) && showFormFailure(e, setError, "Couldn't add them.", add),
     ).then((result) => {
       if (!result) return;
       if (!result.added) return still(asked) && setError("Already friends.");
@@ -245,7 +241,7 @@ function FollowSomeone({ me }: { me: Me | null }) {
     void run(
       "find",
       () => findPerson(asked),
-      (e) => still(asked) && setError(userFriendlyError(e, "Couldn't search. Try again.")),
+      (e) => still(asked) && showFormFailure(e, setError, "Couldn't search.", find),
     ).then((result) => {
       if (!result || !still(asked)) return;
       if (result.user.id === me?.id) return setError("That's you.");
@@ -254,6 +250,16 @@ function FollowSomeone({ me }: { me: Me | null }) {
   };
   const setFollowed = (user: UserPreview, followed: boolean) =>
     setFound((now) => (now?.user.id === user.id ? { user, followed } : now));
+  const press = ({ user, followed }: { user: UserPreview; followed: boolean }): void =>
+    void run(
+      "follow",
+      async () => {
+        await (followed ? unfollow(user.id) : follow(user.username));
+        setFollowed(user, !followed);
+        toast(followed ? `Unfollowed ${user.username}.` : `Following ${user.username}.`);
+      },
+      (e) => showFailure(e, followed ? "Couldn't unfollow." : "Couldn't follow.", () => press({ user, followed })),
+    );
 
   return (
     <Section label="Follow someone" about={<About label="About following" title="Followings" means={[false, false, true]} />}>
@@ -276,14 +282,7 @@ function FollowSomeone({ me }: { me: Me | null }) {
             variant={found.followed ? "soft" : "field"}
             aria-pressed={found.followed}
             disabled={busy("follow")}
-            onClick={() =>
-              void run("follow", async () => {
-                const { user, followed } = found;
-                await (followed ? unfollow(user.id) : follow(user.username));
-                setFollowed(user, !followed);
-                toast(followed ? `Unfollowed ${user.username}.` : `Following ${user.username}.`);
-              })
-            }
+            onClick={() => press(found)}
           >
             {found.followed ? <Check size={15} /> : null}
             {found.followed ? "Following" : "Follow"}

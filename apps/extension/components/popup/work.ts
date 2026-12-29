@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { userFriendlyError } from "../../lib/user-facing-errors";
-import { toast } from "../ui";
+import { isAboutInput, isWorthAnotherTry, userFriendlyError } from "../../lib/user-facing-errors";
+import { dismissFailure, toastFailure } from "../ui";
 
 export type Run = <T>(
   key: string,
@@ -9,7 +9,19 @@ export type Run = <T>(
   failed?: (error: unknown) => void,
 ) => Promise<T | undefined>;
 
-export const showError = (error: unknown) => toast(userFriendlyError(error, "Something went wrong. Try again."));
+export const showError = (error: unknown) => toastFailure(userFriendlyError(error, "Something went wrong. Try again."));
+
+/** `what` failed, such as "Couldn't save.", with a button that does it `again` where that may help. */
+export function showFailure(error: unknown, what: string, again: () => void) {
+  if (isWorthAnotherTry(error)) toastFailure(what, { label: "Try again", run: again });
+  else toastFailure(userFriendlyError(error, what));
+}
+
+/** For a form: under the field when it is about what was typed, otherwise as `showFailure`. */
+export function showFormFailure(error: unknown, setError: (message: string) => void, what: string, again: () => void) {
+  if (isAboutInput(error)) setError(userFriendlyError(error, what));
+  else showFailure(error, what, again);
+}
 
 /**
  * `const [busy, run] = useWork()`. One thing at a time per key: pressing again while it is under way
@@ -23,6 +35,7 @@ export function useWork(): readonly [(key: string) => boolean, Run] {
   const run = useCallback<Run>(async (key, start, failed = showError) => {
     if (started.current.has(key)) return undefined;
     started.current.add(key);
+    dismissFailure();
     const promise = start();
     pressed.current = document.activeElement as HTMLElement | null;
     setWorking(new Set(started.current));

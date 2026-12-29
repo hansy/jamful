@@ -77,6 +77,29 @@ function codeExpiredMessage(serverMessage: string | null | undefined): string {
   return "That code no longer works. Send a new one.";
 }
 
+/** About what someone typed. These show under the field, everything else in the toast. */
+const ABOUT_INPUT = new Set([
+  "username_invalid",
+  "username_reserved",
+  "username_taken",
+  "username_change_too_soon",
+  "user_not_found",
+  "cannot_add_self",
+  "cannot_follow_self",
+  "friend_code_not_found",
+  "email_invalid",
+  "email_in_use",
+  "handle_not_found",
+  "code_invalid",
+  "code_expired",
+  "rate_limited",
+]);
+export const isAboutInput = (error: unknown) => ABOUT_INPUT.has(errorCodeOf(error));
+
+/** These say nothing useful by themselves, and trying again may help. */
+const WORTH_ANOTHER_TRY = new Set(["network_error", "timeout", "invalid_request", "not_found", "sign_in_failed", "auth_failed", "unknown_error"]);
+export const isWorthAnotherTry = (error: unknown) => WORTH_ANOTHER_TRY.has(errorCodeOf(error));
+
 /** Friendly message for an error code, or null if the code is unknown. */
 export function messageForErrorCode(code: string | null | undefined): string | null {
   return (code && CODE_MESSAGES[code]) || null;

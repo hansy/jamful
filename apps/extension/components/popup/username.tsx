@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { validateCustomUsername, type UsernameValidation } from "@jamful/extension-core";
 import { USERNAME_MAX_LENGTH, usernameFrom, type Me } from "@jamful/shared";
 import { checkUsername, claimUsername } from "../../lib/client";
-import { errorCodeOf, messageForErrorCode, userFriendlyError } from "../../lib/user-facing-errors";
+import { errorCodeOf, messageForErrorCode } from "../../lib/user-facing-errors";
 import { Button, cn, ErrorLine, FIELD } from "../ui";
-import { useWork } from "./work";
+import { showFormFailure, useWork } from "./work";
 
 const CHECK_AFTER_MS = 300;
 const TAKEN = "Username taken.";
@@ -67,6 +67,16 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
         ? invalid
         : null);
 
+  const save = (username: string) =>
+    void run(
+      "save",
+      () => claimUsername(username),
+      (failure) =>
+        TAKEN_CODES.includes(errorCodeOf(failure))
+          ? setError(TAKEN)
+          : showFormFailure(failure, setError, "Couldn't save.", () => save(username)),
+    ).then((saved) => saved && onDone());
+
   return (
     <form
       className="flex flex-col gap-2.5"
@@ -77,12 +87,7 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
           if (name.trim()) setError(invalid);
           return input.current?.focus();
         }
-        void run(
-          "save",
-          () => claimUsername(free),
-          (failure) =>
-            setError(TAKEN_CODES.includes(errorCodeOf(failure)) ? TAKEN : userFriendlyError(failure, "Couldn't save. Try again.")),
-        ).then((saved) => saved && onDone());
+        save(free);
       }}
     >
       <input

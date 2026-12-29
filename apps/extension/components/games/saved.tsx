@@ -5,6 +5,7 @@ import { curate, goRandom, openGame, openProfile, openSignUp, restoreLike, unlik
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { likesStore } from "../../lib/stores";
 import { userFriendlyError } from "../../lib/user-facing-errors";
+import { showFailure } from "../popup/work";
 import { Dice, KeyButton, Logo, Star, Switch, toast } from "../ui";
 import { Empty, NoMatches } from "./empty";
 import { hasFocusInTile, useFocusRequest } from "./focus";
@@ -126,7 +127,7 @@ export function Saved({
             );
           } else toast("Removed from your public page.", { label: "Undo", run: () => void setStar(like, true, like.curatedAt) });
         })
-        .catch(failed)
+        .catch((e) => showFailure(e, on ? "Couldn't curate." : "Couldn't remove.", () => void setStar(like, on, since)))
         .finally(() =>
           setStarring((all) => {
             const { [like.id]: _, ...rest } = all;
@@ -140,7 +141,7 @@ export function Saved({
       const at = list.findIndex((l) => l.id === id);
       return (list[at + 1] ?? list[at - 1])?.id;
     };
-    return {
+    const actions: SavedActions = {
       play: (like) => void openGame(like.url, like.title).catch(failed),
       profile: (username) => void openProfile(username),
       star: (like) => {
@@ -169,9 +170,10 @@ export function Saved({
                   .catch(failed),
             });
           })
-          .catch(failed);
+          .catch((e) => showFailure(e, "Couldn't remove.", () => actions.remove(like)));
       },
     };
+    return actions;
   }, [setFocus]);
 
   // Kept mounted while Discover shows, so the search and filters are still there.
