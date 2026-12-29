@@ -101,7 +101,8 @@ X sign-in rules:
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
   `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Sends and tries are rate limited per email
-  address and per IP. All of Jamful sends at most 500 codes an hour (`emailSendTotal`).
+  address and per IP. There is no limit on all of Jamful
+  together (owner, 2026-12-29): only if it turns out to be needed.
 - Production sending uses Cloudflare Email Service (load the `cloudflare-email-service` skill and
   follow current docs). Sender domain is `jamful.social`.
 - Dev mode: when the var `EMAIL_DEV_OUTBOX=1` is set (only ever in `.env.local`, written by

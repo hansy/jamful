@@ -23,8 +23,6 @@ export const RATE_LIMITS = {
   friendCodesPerIp: { limit: 60, windowMs: HOUR },
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
   emailSendPerIp: { limit: 60, windowMs: HOUR },
-  /** All of Jamful together, far above normal use. Many computers at once could otherwise send any number. */
-  emailSendTotal: { limit: 500, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
   emailVerifyPerEmail: { limit: 20, windowMs: DAY },
