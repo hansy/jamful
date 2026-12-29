@@ -283,21 +283,26 @@ People become friends with a code. There are no friend requests, so there is not
 
 ## Sign up
 
-Google, X, Bluesky, or email with a six-digit code. Then a username.
+Google, X, Bluesky, or email with a six-digit code.
+
+From X or Bluesky you keep the username you have there and land on Home. The Username screen only comes up when that
+name is taken or doesn't fit, with it filled in. Google and email have no username, so there it always comes up.
 
 They open in a tab of their own, because a popup closes as soon as it loses focus. The tab ends on
 a page saying it worked or didn't. Opening Jamful from there carries on, which works the same in every
 browser, Safari included.
 
-Bluesky asks for the handle first, because the person's own host does the signing in. Any AT Protocol account
-works, not only ones on bsky.social. The username starts out as the first part of the handle.
+Bluesky goes straight to Bluesky's own page, like Google. The few whose account is hosted elsewhere use the small
+link under it, Use another AT Protocol account. That asks for the handle, which says where they sign in.
 
 Usernames are 3 to 18 letters, numbers or hyphens, with no hyphen at either end. Those are the rules for AT
 Protocol handles, so a username and its handle match. Names that are taken, reserved or on hold all say "Username taken."
+X names can have underscores. Each becomes a hyphen, so `cool_guy` is `cool-guy` here, and ones at either end are dropped. A Bluesky handle counts up to its
+first dot.
 
 |   |   |   |
 | --- | --- | --- |
-| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Bluesky**<br>![Sign up: Bluesky](design/sign-up-2-bluesky.webp) | **Wrong handle**<br>![Sign up: Wrong handle](design/sign-up-3-wrong-handle.webp) |
+| **Sign up**<br>![Sign up: Sign up](design/sign-up-1-sign-up.webp) | **Another AT Protocol account**<br>![Sign up: Another AT Protocol account](design/sign-up-2-another-account.webp) | **Wrong handle**<br>![Sign up: Wrong handle](design/sign-up-3-wrong-handle.webp) |
 | **Back from Google, X or Bluesky**<br>![Sign up: Back from Google, X or Bluesky](design/sign-up-4-back-from-google-x-or-bluesky.webp) | **Cancelled there**<br>![Sign up: Cancelled there](design/sign-up-5-cancelled-there.webp) | **Wrong email**<br>![Sign up: Wrong email](design/sign-up-6-wrong-email.webp) |
 | **Code**<br>![Sign up: Code](design/sign-up-7-code.webp) | **Wrong code**<br>![Sign up: Wrong code](design/sign-up-8-wrong-code.webp) | **Username**<br>![Sign up: Username](design/sign-up-9-username.webp) |
 | **Taken**<br>![Sign up: Taken](design/sign-up-10-taken.webp) |    |    |
@@ -309,7 +314,7 @@ your own page, and Settings are inside it. In a squad it also has Leave squad. S
 
 Edit name changes your username. Your avatar is only changed in the avatar studio.
 
-Bluesky can be connected and disconnected here. It can't be disconnected while it is the only way to sign in.
+Bluesky can be connected and disconnected here, with the same small link for accounts hosted elsewhere. It can't be disconnected while it is the only way to sign in.
 
 |   |   |   |
 | --- | --- | --- |

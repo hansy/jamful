@@ -145,6 +145,20 @@ export const USERNAME_MAX_LENGTH = 18;
  * allows before its domain, so `alice` can be `alice.jamful.social`. Matched case-insensitively.
  */
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,16}[a-z0-9]$/;
+
+/**
+ * The username an X name or an AT Protocol handle becomes here. X allows underscores, which handles don't, so
+ * each turns into a hyphen, or is dropped at either end. A custom domain counts up to its first dot. The result
+ * can still be too long, too short or taken.
+ */
+export function usernameFrom(name: string): string {
+  return name
+    .split(".")[0]!
+    .toLowerCase()
+    .replace(/_/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export const USERNAME_RENAME_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 export const USERNAME_HOLD_MS = 30 * 24 * 60 * 60 * 1000;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
@@ -349,7 +363,7 @@ export type OAuthStartRequest = {
   provider: OAuthProvider;
   /** base64url SHA-256 of `claim_verifier`. */
   claim_challenge: string;
-  /** Bluesky only: whose account it is, such as `juno.bsky.social`. */
+  /** Bluesky only, for an account on another host: whose it is, such as `juno.example.com`. */
   handle?: string;
 };
 

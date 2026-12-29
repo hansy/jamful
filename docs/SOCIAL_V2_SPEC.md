@@ -14,8 +14,8 @@ newer and wins** where the two disagree about what Jamful shows or does. This fi
 Decisions already made by the product owner (do not relitigate):
 
 - No X follow-graph import, no Discord. AT Protocol: see `docs/ATPROTO.md`.
-- Signing up is by emailed code, Google, X or Bluesky. A new account gets a generated username such as
-  `swift-otter-482`, and can then claim its own.
+- Signing up is by emailed code, Google, X or Bluesky. A new account from X or Bluesky keeps its username there
+  if it is free. Any other gets a generated one such as `swift-otter-482`, and can then claim its own.
 - Usernames are unique, with no numeric discriminator.
 - Giving someone your friend code is consent: entering it makes both friends at once. There are no requests.
 - "Play" is a plain link to the game's URL. `join_url` exists in the contract but is always empty until a
@@ -76,7 +76,7 @@ can be added to the account.
 
 X sign-in rules:
 - If the X account is already linked to user U, return a session for U.
-- Else create a new user linked to X, with a generated username.
+- Else create a new user linked to X, with the same username if it is free, or a generated one.
 - Never store X access or refresh tokens.
 
 ### 3.3 Signing in by email (6-digit codes, no links)
@@ -100,6 +100,9 @@ X sign-in rules:
 - All match `USERNAME_PATTERN`, the rules for an AT Protocol handle: 3 to 18 letters, digits or hyphens, with
   a letter or digit at each end. A username and its handle are then the same.
 - Generated: `adjective-noun-NNN`. Retry on collision.
+- From X or Bluesky: `usernameFrom` makes the name fit the rules (each underscore becomes a
+  hyphen, or is dropped at either end; a handle counts up to its first dot). If it is valid and free the account is created with it, as if claimed, and it can still be
+  renamed right away. Otherwise the username is generated.
 - Custom: stored with a lowercased `username_norm` under a unique
   index, not in the reserved list (`jamful`, `admin`, `support`, `official`, `mod`, `moderator`,
   `staff`, `help`, `system`, `root`, `null`, `undefined`, `me`, `you`, `everyone`, `here`, close

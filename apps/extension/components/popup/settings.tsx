@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Me } from "@jamful/shared";
 import { unpackAvatar } from "@jamful/avatar";
-import { deleteAccount, disconnectBluesky, setUsageSharing } from "../../lib/client";
+import { deleteAccount, disconnectBluesky, setUsageSharing, startOAuth } from "../../lib/client";
 import { useOwnAvatar, useSettings } from "../../lib/hooks";
 import { userFriendlyError } from "../../lib/user-facing-errors";
 import { BlueskyLogo, Button, ErrorLine, Person, Switch, useConfirm } from "../ui";
 import type { Go } from "./app";
+import { oauthError, OtherAccountLink } from "./sign-up";
 import { useWork } from "./work";
 
 /** `error`: adding Bluesky in a tab did not work out. */
@@ -53,7 +54,15 @@ function Bluesky({ handle, failed, go }: { handle: string | null; failed: string
   const [error, setError] = useState(failed);
   const disconnect = () => {
     setError(null);
-    void run("disconnect", disconnectBluesky, (e) => setError(userFriendlyError(e, "Couldn't disconnect. Try again.")));
+    void run("change", disconnectBluesky, (e) => setError(userFriendlyError(e, "Couldn't disconnect. Try again.")));
+  };
+  const connect = () => {
+    setError(null);
+    void run(
+      "change",
+      () => startOAuth("bluesky"),
+      (e) => setError(oauthError(e)),
+    );
   };
   return (
     <div>
@@ -63,17 +72,12 @@ function Bluesky({ handle, failed, go }: { handle: string | null; failed: string
           <div className="text-[15px] leading-[22px] font-semibold">Bluesky</div>
           {handle ? <div className="truncate text-[13px] leading-[19px] text-muted">{handle}</div> : null}
         </div>
-        <Button
-          key="bluesky"
-          size="sm"
-          data-opens="bluesky"
-          disabled={busy("disconnect")}
-          onClick={() => (handle ? disconnect() : go("bluesky"))}
-        >
+        <Button size="sm" disabled={busy("change")} onClick={handle ? disconnect : connect}>
           {handle ? "Disconnect" : "Connect"}
         </Button>
       </div>
       <ErrorLine className="mt-1 px-0.5!">{error}</ErrorLine>
+      {handle ? null : <OtherAccountLink go={go} />}
     </div>
   );
 }

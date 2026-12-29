@@ -208,7 +208,7 @@ export function cancelSignIn(): Promise<null> {
 
 /**
  * Sign in with Google, X or Bluesky in a tab; signed in, add it to the account.
- * Bluesky needs the handle. Call synchronously from the click handler.
+ * `handle` is for an account that isn't on Bluesky's own host. Call synchronously from the click handler.
  */
 export async function startOAuth(provider: OAuthProvider, handle?: string): Promise<null> {
   if (!(await requestSocialConsent())) throw new JamfulClientError("consent_required", "Allow Jamful to share account data.");

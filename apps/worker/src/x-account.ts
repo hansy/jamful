@@ -66,17 +66,14 @@ async function refreshXProfile(db: D1Database, user: UserRow, xUser: XUser): Pro
 /**
  * X sign-in rules:
  * 1. X already linked to user U: return U.
- * 2. Else: create a user linked to X with a generated username.
+ * 2. Else: create a user linked to X, with the same username if it is free.
  */
 export async function resolveXUser(db: D1Database, xUser: XUser): Promise<UserRow> {
   const linked = await getUserByXId(db, xUser.id);
   if (linked) return refreshXProfile(db, linked, xUser);
 
   try {
-    return await createUser(db, {
-      xUserId: xUser.id,
-      xUsername: xUser.username,
-    });
+    return await createUser(db, { xUserId: xUser.id, xUsername: xUser.username }, xUser.username);
   } catch (error) {
     if (error instanceof ApiError && error.code === "x_account_in_use") {
       // Lost a race with a parallel sign-in for the same X account.

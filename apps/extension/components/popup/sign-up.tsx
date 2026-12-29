@@ -10,7 +10,7 @@ import { BlueskyLogo, Button, cn, ErrorLine, FIELD, GoogleLogo, XLogo } from "..
 import type { Go } from "./app";
 import { useWork } from "./work";
 
-const oauthError = (error: unknown) =>
+export const oauthError = (error: unknown) =>
   errorCodeOf(error) === "misconfigured" ? "Not available yet." : userFriendlyError(error, "Couldn't sign in. Try again.");
 
 /** `error`: a sign-in in a tab that did not work out. */
@@ -46,7 +46,7 @@ function Providers({
 }) {
   const [busy, run] = useWork();
   const [error, setError] = useState<{ provider: OAuthProvider; message: string } | null>(null);
-  const start = (provider: "google" | "x") => {
+  const start = (provider: OAuthProvider) => {
     onTry();
     setError(null);
     void run(
@@ -68,17 +68,33 @@ function Providers({
         Continue with X
       </Button>
       {under("x")}
-      <Button size="lg" data-opens="bluesky" onClick={() => go("bluesky")}>
+      <Button size="lg" disabled={busy("start")} onClick={() => start("bluesky")}>
         <BlueskyLogo />
         Continue with Bluesky
       </Button>
+      {under("bluesky")}
       <ErrorLine>{error ? null : failed}</ErrorLine>
+      <OtherAccountLink className="self-center" go={go} />
     </div>
   );
 }
 
-/** Also from Settings, to add it to the account. */
-export function Bluesky() {
+/** For the few whose account isn't on Bluesky's own host. */
+export function OtherAccountLink({ className, go }: { className?: string; go: Go }) {
+  return (
+    <button
+      type="button"
+      data-opens="atproto"
+      className={cn("h-8 text-[13px] font-medium text-muted hover:text-ink", className)}
+      onClick={() => go("atproto")}
+    >
+      Use another AT Protocol account
+    </button>
+  );
+}
+
+/** Asks for the handle, which says where the account signs in. Also from Settings, to add it to the account. */
+export function OtherAccount() {
   const [handle, setHandle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, run] = useWork();
@@ -101,7 +117,7 @@ export function Bluesky() {
       <input
         ref={input}
         autoFocus
-        aria-label="Bluesky handle"
+        aria-label="AT Protocol handle"
         aria-invalid={!!error}
         placeholder="Handle"
         value={handle}

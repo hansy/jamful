@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { validateCustomUsername, type UsernameValidation } from "@jamful/extension-core";
-import { USERNAME_MAX_LENGTH, type Me } from "@jamful/shared";
+import { USERNAME_MAX_LENGTH, usernameFrom, type Me } from "@jamful/shared";
 import { checkUsername, claimUsername } from "../../lib/client";
 import { errorCodeOf, messageForErrorCode, userFriendlyError } from "../../lib/user-facing-errors";
 import { Button, cn, ErrorLine, FIELD } from "../ui";
@@ -11,16 +11,12 @@ const TAKEN = "Username taken.";
 const HYPHEN = "It can't start or end with a hyphen.";
 const TAKEN_CODES = ["username_taken", "username_reserved"];
 
-/** The name someone has now, or for a new account the first part of their Bluesky handle. */
+/** The name someone has now, or for a new account the one from X or Bluesky, which was not free or does not fit. */
 function firstName(me: Me): string {
   if (!me.username_is_generated) return me.username;
-  const handle = me.verified.bluesky;
-  if (!handle || handle.startsWith("did:")) return "";
-  return handle
-    .split(".")[0]!
-    .toLowerCase()
-    .slice(0, USERNAME_MAX_LENGTH)
-    .replace(/-+$/, "");
+  const { bluesky, x_username } = me.verified;
+  const name = bluesky && !bluesky.startsWith("did:") ? bluesky : x_username;
+  return usernameFrom(name ?? "").slice(0, USERNAME_MAX_LENGTH).replace(/-+$/, "");
 }
 
 const messageFor = (name: UsernameValidation) =>

@@ -3,6 +3,7 @@ import {
   PEOPLE_PAGE,
   USERNAME_HOLD_MS,
   USERNAME_RENAME_COOLDOWN_MS,
+  usernameFrom,
   type Me,
   type UserPreview,
   type UsernameCheckResponse,
@@ -145,17 +146,19 @@ type SignIn =
   | { atprotoDid: string };
 
 /**
- * Creates a user with a generated username. A collision on the username (or,
- * astronomically unlikely, the id) is retried with a fresh name; after 8 tries
- * the number grows to 4 digits.
+ * Creates a user, called what they are called on X or Bluesky if that name is free here. Otherwise the username is
+ * generated, which has the extension ask for one. A collision on that (or, astronomically unlikely, the id) is
+ * retried with a fresh name; after 8 tries the number grows to 4 digits.
  */
-export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRow> {
+export async function createUser(db: D1Database, signIn: SignIn, knownAs?: string | null): Promise<UserRow> {
   const options: { xUserId?: string; xUsername?: string; email?: string; googleUserId?: string; atprotoDid?: string } =
     signIn;
   const now = Date.now();
+  let own = knownAs ? usernameFrom(knownAs) : null;
+  if (own && (customUsernameProblem(own) || (await activeHold(db, own, now)))) own = null;
   for (let attempt = 0; attempt < CREATE_USER_ATTEMPTS; attempt += 1) {
     const id = `usr_${crypto.randomUUID()}`;
-    const username = generateUsername(attempt < 8 ? 3 : 4);
+    const username = own ?? generateUsername(attempt < 8 ? 3 : 4);
     try {
       await db
         .prepare(
@@ -163,12 +166,13 @@ export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRo
             id, username, username_norm, username_is_generated, username_changed_at,
             x_user_id, x_username, email, google_user_id, atproto_did,
             created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
           username,
           username,
+          own ? 0 : 1,
           options.xUserId ?? null,
           options.xUserId ? (options.xUsername ?? null) : null,
           options.email ?? null,
@@ -186,6 +190,7 @@ export async function createUser(db: D1Database, signIn: SignIn): Promise<UserRo
         throw new ApiError("x_account_in_use", "That X account is already linked to another Jamful account.");
       }
       if (column && column !== "users.username_norm" && column !== "users.id") throw error;
+      own = null;
       continue; // username (or id) collision: retry with another name
     }
     const user = await getUserById(db, id);

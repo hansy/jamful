@@ -33,6 +33,9 @@ const PRIVATE_SCOPE =
 
 const TIMEOUT_MS = 15_000;
 
+/** Where nearly every account signs in. The page there asks which one. */
+const BLUESKY_HOST = "https://bsky.social";
+
 async function signingKeyOf(client: ClientConfig): Promise<JoseKey | null> {
   return client.signingKey ? JoseKey.fromImportable(client.signingKey, "jamful") : null;
 }
@@ -137,7 +140,10 @@ async function unpack<T extends { dpopKey: Session["dpopKey"] }>(text: string): 
 
 // ---- Signing in ----------------------------------------------------------------
 
-/** Where to send the person, and what has to be kept until they come back. */
+/**
+ * Where to send the person, and what has to be kept until they come back. Without a handle
+ * that is Bluesky's own host. Accounts hosted elsewhere need it, to find where they sign in.
+ */
 export async function beginOwnAccount(
   config: AtprotoConfig & { client: ClientConfig },
   rawHandle: string,
@@ -147,20 +153,23 @@ export async function beginOwnAccount(
   const wellFormed = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
   // Accounts Jamful runs aren't anyone's own: nobody has their password.
   const ours = config.pds && handle.endsWith(`.${config.pds.handleDomain}`);
-  if (!wellFormed.test(handle) || ours) throw unknown();
+  if (handle && (!wellFormed.test(handle) || ours)) throw unknown();
   let kept: { key: string; data: InternalStateData } | undefined;
   const client = await buildClient(config.client, {
     state: { get: () => undefined, set: (key, data) => void (kept = { key, data }) },
   });
-  await client.identityResolver.resolve(handle).catch(() => {
-    throw unknown();
-  });
+  if (handle) {
+    await client.identityResolver.resolve(handle).catch(() => {
+      throw unknown();
+    });
+  }
+  const account = handle || BLUESKY_HOST;
   let url: URL;
   try {
-    url = await client.authorize(handle).catch((error: unknown) => {
+    url = await client.authorize(account).catch((error: unknown) => {
       // A host without private storage. Curated games and follows still work there.
       if (error instanceof OAuthResponseError && error.error === "invalid_scope") {
-        return client.authorize(handle, { scope: PUBLIC_SCOPE });
+        return client.authorize(account, { scope: PUBLIC_SCOPE });
       }
       throw error;
     });

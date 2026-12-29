@@ -6,18 +6,18 @@ import { AddFriends } from "./friends";
 import { Header } from "./header";
 import { Home } from "./home";
 import { Settings } from "./settings";
-import { Bluesky, SignUp } from "./sign-up";
+import { OtherAccount, SignUp } from "./sign-up";
 import type { Start } from "./start";
 import { Username } from "./username";
 import { showError } from "./work";
 
-export type Screen = "home" | "friends" | "sign-up" | "bluesky" | "username" | "settings";
+export type Screen = "home" | "friends" | "sign-up" | "atproto" | "username" | "settings";
 export type Go = (screen: Exclude<Screen, "home">) => void;
 
 const TITLES: Record<Exclude<Screen, "home">, string> = {
   friends: "Add friends",
   "sign-up": "Sign up",
-  bluesky: "Bluesky",
+  atproto: "AT Protocol",
   username: "Username",
   settings: "Settings",
 };
@@ -86,7 +86,7 @@ export function App({ start }: { start: Promise<Start> }) {
   // Bluesky was added in a tab while this stayed open.
   const bluesky = me?.verified.bluesky ?? null;
   useEffect(() => {
-    if (bluesky && screen === "bluesky") back();
+    if (bluesky && screen === "atproto") back();
   }, [bluesky, screen, back]);
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export function App({ start }: { start: Promise<Start> }) {
             <div className="flex flex-col gap-[22px] px-4 pt-1 pb-4">
               {screen === "friends" ? <AddFriends me={me} /> : null}
               {screen === "sign-up" ? <SignUp error={first?.error ?? null} go={go} /> : null}
-              {screen === "bluesky" ? <Bluesky /> : null}
+              {screen === "atproto" ? <OtherAccount /> : null}
               {screen === "username" && me ? <Username me={me} onDone={back} /> : null}
               {screen === "settings" ? <Settings me={me} error={first?.error ?? null} go={go} /> : null}
             </div>

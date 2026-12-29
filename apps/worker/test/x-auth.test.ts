@@ -33,12 +33,12 @@ async function xToken() {
 }
 
 describe("X sign-in and linking", () => {
-  it("creates a new X-linked user with a generated username, then signs back in", async () => {
+  it("creates a new X-linked user with their X username, then signs back in", async () => {
     xProfile = { ...xProfile, id: `x-${crypto.randomUUID()}` };
     const first = await xToken();
     expect(first.status).toBe(200);
     const me = await api("GET", "/v2/me", { token: first.body.access_token });
-    expect(me.body).toMatchObject({ id: first.body.user.id, username_is_generated: true, avatar: null, verified: { x_username: "XOne_Handle" } });
+    expect(me.body).toMatchObject({ id: first.body.user.id, username: "xone-handle", username_is_generated: false, avatar: null, verified: { x_username: "XOne_Handle" } });
     expect(tokenRequests).toHaveLength(1);
 
     const again = await xToken();

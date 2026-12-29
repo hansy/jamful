@@ -157,7 +157,7 @@ Leave the settings empty to keep one of them off.
 
 The steps, in `src/oauth.ts`:
 
-1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start` (for Bluesky, with the handle), and opens the address it gets back
+1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start` (with the handle, for an AT Protocol account that isn't on Bluesky's own host), and opens the address it gets back
    in a tab.
 2. The provider sends the tab to the callback, which checks who it is and moves on to
    `jamful.social/signed-in#flow=…&code=…`, or `#error=cancelled` or `#error=failed`.

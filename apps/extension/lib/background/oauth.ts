@@ -21,7 +21,6 @@ const base64url = (bytes: Uint8Array) =>
 
 export async function startOAuth(provider: OAuthProvider, handle: string | undefined): Promise<void> {
   if (!OAUTH_PROVIDERS.includes(provider)) throw new BgError("invalid_request");
-  if (provider === "bluesky" && !handle) throw new BgError("handle_not_found");
   if (!(await hasDataConsent("authenticationInfo"))) throw new BgError("consent_required");
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -29,7 +28,7 @@ export async function startOAuth(provider: OAuthProvider, handle: string | undef
   const { flow, authorization_url } = await apiClient().startOAuth({
     provider,
     claim_challenge: base64url(new Uint8Array(digest)),
-    ...(provider === "bluesky" ? { handle } : {}),
+    ...(provider === "bluesky" && handle ? { handle } : {}),
   });
   await setStored({
     [STORAGE_KEYS.oauthFlow]: { flow, verifier, adding, expiresAt: Date.now() + OAUTH_FLOW_TTL_MS },

@@ -31,7 +31,7 @@ export async function resolveOwnAccount(
   if (taken) throw new ApiError("bluesky_account_in_use", "That Bluesky account is already used by another Jamful account.");
   if (!user) {
     try {
-      user = await createUser(db, { atprotoDid: did });
+      user = await createUser(db, { atprotoDid: did }, handle);
     } catch (error) {
       // Lost a race with the same person signing in twice at once.
       user = await getUserByAtprotoDid(db, did);
