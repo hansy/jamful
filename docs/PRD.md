@@ -2,7 +2,7 @@
 
 A browser extension for playing small web games, alone or with friends. Screens, wording and behavior are in
 `docs/DESIGN.md`, which wins over this file. The server, the privacy rules and the extension's permissions are
-in `docs/SOCIAL_V2_SPEC.md`.
+in `docs/API.md`.
 
 ## Principles
 

@@ -1,5 +1,5 @@
 /**
- * Typed client for the Jamful `/v2` API.
+ * Typed client for the Jamful API.
  * Request and response types come from `@jamful/shared` (social.ts).
  */
 import {
@@ -154,152 +154,152 @@ export class JamfulApiClient {
 
   // ---- Sessions ----------------------------------------------------------
 
-  /** `GET /v2/me`. May carry a refreshed token header. */
+  /** `GET /me`. May carry a refreshed token header. */
   getMe(): Promise<Me> {
-    return this.request("/v2/me");
+    return this.request("/me");
   }
 
-  /** `DELETE /v2/me`: delete the account and everything attached to it. */
+  /** `DELETE /me`: delete the account and everything attached to it. */
   async deleteAccount(): Promise<void> {
-    await this.request("/v2/me", { method: "DELETE" });
+    await this.request("/me", { method: "DELETE" });
   }
 
-  /** `PUT /v2/me/avatar`, with a string from `packAvatar`. */
+  /** `PUT /me/avatar`, with a string from `packAvatar`. */
   setAvatar(avatar: string): Promise<Me> {
-    return this.request("/v2/me/avatar", { method: "PUT", body: { avatar } });
+    return this.request("/me/avatar", { method: "PUT", body: { avatar } });
   }
 
-  /** `PUT /v2/me/hidden`. Friends stop seeing them play at once. */
+  /** `PUT /me/hidden`. Friends stop seeing them play at once. */
   setHidden(hidden: boolean): Promise<Me> {
-    return this.request("/v2/me/hidden", { method: "PUT", body: { hidden } });
+    return this.request("/me/hidden", { method: "PUT", body: { hidden } });
   }
 
   // ---- Email -------------------------------------------------------------
 
-  /** `POST /v2/auth/email/start`: always sends a code, whether or not the email has an account. */
+  /** `POST /auth/email/start`: always sends a code, whether or not the email has an account. */
   async startEmailSignIn(email: string): Promise<void> {
-    await this.request("/v2/auth/email/start", { method: "POST", body: { email }, auth: "none" });
+    await this.request("/auth/email/start", { method: "POST", body: { email }, auth: "none" });
   }
 
-  /** `POST /v2/auth/email/verify`: the email's account, created now if it had none. */
+  /** `POST /auth/email/verify`: the email's account, created now if it had none. */
   verifyEmailSignIn(email: string, code: string): Promise<SessionResponse> {
-    return this.request("/v2/auth/email/verify", { method: "POST", body: { email, code }, auth: "none" });
+    return this.request("/auth/email/verify", { method: "POST", body: { email, code }, auth: "none" });
   }
 
   // ---- Google, X and Bluesky ----------------------------------------------
 
-  /** `POST /v2/auth/oauth/start`. Signed in, it adds that way of signing in to the account. */
+  /** `POST /auth/oauth/start`. Signed in, it adds that way of signing in to the account. */
   startOAuth(body: OAuthStartRequest): Promise<OAuthStartResponse> {
-    return this.request("/v2/auth/oauth/start", { method: "POST", body, auth: "optional" });
+    return this.request("/auth/oauth/start", { method: "POST", body, auth: "optional" });
   }
 
-  /** `POST /v2/auth/oauth/claim`. Works once. `adding`: it was started signed in. */
+  /** `POST /auth/oauth/claim`. Works once. `adding`: it was started signed in. */
   claimOAuth(body: OAuthClaimRequest, adding: boolean): Promise<SessionResponse> {
-    return this.request("/v2/auth/oauth/claim", { method: "POST", body, auth: adding ? "required" : "none" });
+    return this.request("/auth/oauth/claim", { method: "POST", body, auth: adding ? "required" : "none" });
   }
 
-  /** `DELETE /v2/me/bluesky`. */
+  /** `DELETE /me/bluesky`. */
   disconnectBluesky(): Promise<Me> {
-    return this.request("/v2/me/bluesky", { method: "DELETE" });
+    return this.request("/me/bluesky", { method: "DELETE" });
   }
 
   // ---- Usernames ---------------------------------------------------------
 
-  /** `GET /v2/usernames/check?name=`. */
+  /** `GET /usernames/check?name=`. */
   checkUsername(name: string): Promise<UsernameCheckResponse> {
-    return this.request("/v2/usernames/check", { query: { name } });
+    return this.request("/usernames/check", { query: { name } });
   }
 
-  /** `PUT /v2/me/username`. */
+  /** `PUT /me/username`. */
   setUsername(username: string): Promise<Me> {
-    return this.request("/v2/me/username", { method: "PUT", body: { username } });
+    return this.request("/me/username", { method: "PUT", body: { username } });
   }
 
   // ---- Friends -----------------------------------------------------------
 
-  /** `GET /v2/friends`. `words`: only those with this in their username. */
+  /** `GET /friends`. `words`: only those with this in their username. */
   getFriends(after?: string, words?: string): Promise<FriendsResponse> {
-    return this.request(`/v2/friends${page(after, words)}`);
+    return this.request(`/friends${page(after, words)}`);
   }
 
-  /** `GET /v2/friend-code`: your own. */
+  /** `GET /friend-code`: your own. */
   getFriendCode(): Promise<FriendCodeResponse> {
-    return this.request("/v2/friend-code");
+    return this.request("/friend-code");
   }
 
-  /** `POST /v2/friends`, with someone else's code. */
+  /** `POST /friends`, with someone else's code. */
   addFriend(code: string): Promise<AddFriendResponse> {
-    return this.request("/v2/friends", { method: "POST", body: { code } });
+    return this.request("/friends", { method: "POST", body: { code } });
   }
 
-  /** `DELETE /v2/friends/:userId`: unfriend. */
+  /** `DELETE /friends/:userId`: unfriend. */
   async removeFriend(userId: string): Promise<void> {
-    await this.request(`/v2/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
+    await this.request(`/friends/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
   // ---- Following and profiles ---------------------------------------------
 
-  /** `GET /v2/following`. `words`: only those with this in their username. */
+  /** `GET /following`. `words`: only those with this in their username. */
   async getFollowing(after?: string, words?: string): Promise<FollowsResponse> {
-    return checked(await this.request(`/v2/following${page(after, words)}`), isFollows);
+    return checked(await this.request(`/following${page(after, words)}`), isFollows);
   }
 
-  /** `POST /v2/following`. Returns the person followed. */
+  /** `POST /following`. Returns the person followed. */
   follow(username: string): Promise<UserPreview> {
-    return this.request("/v2/following", { method: "POST", body: { username } });
+    return this.request("/following", { method: "POST", body: { username } });
   }
 
-  /** `DELETE /v2/following/:userId`. */
+  /** `DELETE /following/:userId`. */
   async unfollow(userId: string): Promise<void> {
-    await this.request(`/v2/following/${encodeURIComponent(userId)}`, { method: "DELETE" });
+    await this.request(`/following/${encodeURIComponent(userId)}`, { method: "DELETE" });
   }
 
-  /** `GET /v2/people/:username` (public). */
+  /** `GET /people/:username` (public). */
   async getProfile(username: string): Promise<ProfileResponse> {
-    return checked(await this.request(`/v2/people/${encodeURIComponent(username)}`, { auth: "none" }), isProfile);
+    return checked(await this.request(`/people/${encodeURIComponent(username)}`, { auth: "none" }), isProfile);
   }
 
-  /** `GET /v2/people/:username/relation`. */
+  /** `GET /people/:username/relation`. */
   getRelation(username: string): Promise<RelationResponse> {
-    return this.request(`/v2/people/${encodeURIComponent(username)}/relation`);
+    return this.request(`/people/${encodeURIComponent(username)}/relation`);
   }
 
   // ---- Saved games ---------------------------------------------------------
 
-  /** `GET /v2/saved`. Rejects unless every game in the answer is whole: what is missing from it gets removed. */
+  /** `GET /saved`. Rejects unless every game in the answer is whole: what is missing from it gets removed. */
   async getSaved(): Promise<SavedGamesResponse> {
-    return checked(await this.request("/v2/saved"), isSavedGames);
+    return checked(await this.request("/saved"), isSavedGames);
   }
 
-  /** `POST /v2/saved`: at most `SAVED_MAX_BATCH`. */
+  /** `POST /saved`: at most `SAVED_MAX_BATCH`. */
   async saveGames(games: SavedGame[]): Promise<void> {
-    await this.request("/v2/saved", { method: "POST", body: { games } });
+    await this.request("/saved", { method: "POST", body: { games } });
   }
 
-  /** `POST /v2/saved/remove`: at most `SAVED_MAX_BATCH`. */
+  /** `POST /saved/remove`: at most `SAVED_MAX_BATCH`. */
   async removeSavedGames(urls: string[]): Promise<void> {
-    await this.request("/v2/saved/remove", { method: "POST", body: { urls } });
+    await this.request("/saved/remove", { method: "POST", body: { urls } });
   }
 
-  /** `PUT /v2/saved/curated`. */
+  /** `PUT /saved/curated`. */
   async setCurated(body: SetCuratedRequest): Promise<void> {
-    await this.request("/v2/saved/curated", { method: "PUT", body });
+    await this.request("/saved/curated", { method: "PUT", body });
   }
 
-  /** `GET /v2/random`. The same for everyone, so it doesn't say who is asking. */
+  /** `GET /random`. The same for everyone, so it doesn't say who is asking. */
   async getRandomGames(): Promise<RandomGame[]> {
-    return checked(await this.request("/v2/random", { auth: "none" }), isRandomGames).games;
+    return checked(await this.request("/random", { auth: "none" }), isRandomGames).games;
   }
 
-  /** `GET /v2/discover`. */
+  /** `GET /discover`. */
   async getDiscover(): Promise<DiscoverResponse> {
-    return checked(await this.request("/v2/discover"), isDiscover);
+    return checked(await this.request("/discover"), isDiscover);
   }
 
   // ---- Squads --------------------------------------------------------------
 
   private async squad(action: string, body: object): Promise<SquadState> {
-    return checked(await this.request(`/v2/squad/${action}`, { method: "POST", body }), isSquadState);
+    return checked(await this.request(`/squad/${action}`, { method: "POST", body }), isSquadState);
   }
 
   /** `present`: the squad's game is open in a tab, or there is none yet. */
@@ -329,28 +329,28 @@ export class JamfulApiClient {
 
   // ---- Presence and feed ---------------------------------------------------
 
-  /** `POST /v2/presence`: start or renew a visit to a game. */
+  /** `POST /presence`: start or renew a visit to a game. */
   async arrive(body: PresenceRequest): Promise<void> {
-    await this.request("/v2/presence", { method: "POST", body });
+    await this.request("/presence", { method: "POST", body });
   }
 
-  /** `POST /v2/presence/stop`: end a visit. */
+  /** `POST /presence/stop`: end a visit. */
   async leave(body: PresenceStopRequest): Promise<void> {
-    await this.request("/v2/presence/stop", { method: "POST", body });
+    await this.request("/presence/stop", { method: "POST", body });
   }
 
-  /** `GET /v2/feed`: friends playing now. */
+  /** `GET /feed`: friends playing now. */
   getFeed(): Promise<FeedResponse> {
-    return this.request("/v2/feed");
+    return this.request("/feed");
   }
 
   // ---- Usage --------------------------------------------------------------
 
   /**
-   * `POST /v2/usage`: one anonymous daily usage report. `auth: "none"` means the
+   * `POST /usage`: one anonymous daily usage report. `auth: "none"` means the
    * token is never read, so no `Authorization` header can be attached.
    */
   async sendUsageReport(report: UsageReportRequest): Promise<void> {
-    await this.request("/v2/usage", { method: "POST", body: report, auth: "none" });
+    await this.request("/usage", { method: "POST", body: report, auth: "none" });
   }
 }

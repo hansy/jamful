@@ -29,7 +29,7 @@ neither if the defaults are right.
 | Path | What it is |
 |---|---|
 | `/` | Home. `public/popup.webp` is a stand-in for a real screenshot. |
-| `/u/$username` | Public profile, from `GET /v2/people/:username`. |
+| `/u/$username` | Public profile, from `GET /people/:username`. |
 | `/signed-in` | Where a Google, X or Bluesky sign-in ends (`OAUTH_DONE_PATH`). |
 
 `src/components/profile-page.tsx` holds the profile page. It is

@@ -51,13 +51,13 @@ export type SquadState = {
 };
 
 /**
- * `POST /v2/squad/invite`. Starts a squad when you have none. `url`: the page you are on. If it is one of
+ * `POST /squad/invite`. Starts a squad when you have none. `url`: the page you are on. If it is one of
  * the games Jamful approved, a squad without a game takes it.
  */
 export type SquadInviteRequest = { user_id: string; url?: string };
 /**
- * `POST /v2/squad/ready`. When it makes everyone ready, the reply already has the next game.
+ * `POST /squad/ready`. When it makes everyone ready, the reply already has the next game.
  * `moves` as the player saw it: a press that arrives after the squad has moved on does nothing.
  */
 export type SquadReadyRequest = { ready: boolean; moves: number };
-/* `POST /v2/squad/leave` has an empty object as body. */
+/* `POST /squad/leave` has an empty object as body. */

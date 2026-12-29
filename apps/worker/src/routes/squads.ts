@@ -18,7 +18,7 @@ export function registerSquadRoutes(router: Router): void {
     path: string,
     handle: (c: RouteContext, userId: string, body: Record<string, unknown>) => Promise<unknown>,
   ) =>
-    router.post(`/v2/squad/${path}`, async (c) => {
+    router.post(`/squad/${path}`, async (c) => {
       const user = await requireUser(c.request, c.env);
       return json(await handle(c, user.id, await readJsonObject(c.request)), 200, PRIVATE);
     });

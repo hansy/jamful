@@ -36,7 +36,7 @@ function play(overrides: Record<string, unknown> = {}) {
 }
 
 async function send(body: unknown, options: { token?: string; ip?: string } = {}) {
-  return api("POST", "/v2/usage", { body, ...options });
+  return api("POST", "/usage", { body, ...options });
 }
 
 async function gameRows(day: string) {
@@ -61,7 +61,7 @@ async function storedFor(day: string) {
 
 const EMPTY = { games: [], install: null, dims: [] };
 
-describe("POST /v2/usage", () => {
+describe("POST /usage", () => {
   it("adds a valid report to the game, install and dimension counters", async () => {
     const day = daysAgo(3);
     const res = await send(
@@ -178,7 +178,7 @@ describe("POST /v2/usage", () => {
       expect(res.status, JSON.stringify(body).slice(0, 120)).toBe(400);
       expect(res.body.error).toBe("invalid_request");
     }
-    const notJson = await api("POST", "/v2/usage", { headers: { "Content-Type": "text/plain" } });
+    const notJson = await api("POST", "/usage", { headers: { "Content-Type": "text/plain" } });
     expect(notJson.status).toBe(400);
 
     for (const d of [today, tooOld, day]) expect(await storedFor(d)).toEqual(EMPTY);

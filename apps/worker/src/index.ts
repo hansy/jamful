@@ -1,16 +1,15 @@
 import { resolveHandle, syncDue } from "./atproto/sync";
-import { ApiError, corsHeaders, errorResponse, withCors } from "./http";
+import { ApiError, corsHeaders, errorResponse, json, withCors } from "./http";
 import { logWorkerError } from "./public-errors";
 import { Router } from "./router";
-import { registerV1Routes } from "./routes/v1";
-import { registerAccountRoutes } from "./routes/v2-account";
-import { registerGamesRoutes } from "./routes/v2-games";
-import { registerLibraryRoutes } from "./routes/v2-library";
-import { registerOAuthRoutes } from "./routes/v2-oauth";
-import { registerDevRoutes, registerPresenceRoutes } from "./routes/v2-presence";
-import { registerSocialRoutes } from "./routes/v2-social";
-import { registerSquadRoutes } from "./routes/v2-squads";
-import { registerUsageRoutes } from "./routes/v2-usage";
+import { registerAccountRoutes } from "./routes/account";
+import { registerGamesRoutes } from "./routes/games";
+import { registerLibraryRoutes } from "./routes/library";
+import { registerOAuthRoutes } from "./routes/oauth";
+import { registerDevRoutes, registerPresenceRoutes } from "./routes/presence";
+import { registerSocialRoutes } from "./routes/social";
+import { registerSquadRoutes } from "./routes/squads";
+import { registerUsageRoutes } from "./routes/usage";
 import { pruneUsage } from "./usage";
 
 /** As in `triggers.crons`. */
@@ -18,7 +17,7 @@ const CRON_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const router = new Router();
-registerV1Routes(router);
+router.get("/health", () => json({ ok: true }));
 registerAccountRoutes(router);
 registerOAuthRoutes(router);
 registerSocialRoutes(router);

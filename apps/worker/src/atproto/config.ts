@@ -34,7 +34,7 @@ export type ClientConfig = {
   signingKey: string | null;
 };
 
-/** In local dev, the plain address that Google and AT Protocol hosts accept: they refuse `*.localhost`. */
+/** In local dev, the plain address that Google, X and AT Protocol hosts send people back to. They refuse `*.localhost`. */
 export function loopbackApiUrl(env: Env): string | null {
   const url = optionalVar(env, "API_URL")?.replace(/\/+$/, "");
   return url && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(url) ? url : null;

@@ -45,13 +45,13 @@ async function call<T>(path: string, token?: string, body?: unknown): Promise<T>
 
 async function signIn(name: string): Promise<SessionResponse> {
   // Signing in by email makes an account when there is none, so look first.
-  await call(`/v2/people/${encodeURIComponent(name)}`).catch(() => {
+  await call(`/people/${encodeURIComponent(name)}`).catch(() => {
     throw new Error(`No one called ${name}. Run \`bun run seed:local\` first.`);
   });
   const email = `${name}@example.test`;
-  await call("/v2/auth/email/start", undefined, { email });
-  const { code } = await call<{ code: string }>(`/v2/dev/outbox?email=${encodeURIComponent(email)}`);
-  return call<SessionResponse>("/v2/auth/email/verify", undefined, { email, code });
+  await call("/auth/email/start", undefined, { email });
+  const { code } = await call<{ code: string }>(`/dev/outbox?email=${encodeURIComponent(email)}`);
+  return call<SessionResponse>("/auth/email/verify", undefined, { email, code });
 }
 
 /** True once `key` has been around for long enough to answer it. */
@@ -73,25 +73,25 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
 
   /** Friends see it only when this player curated the game. */
   const show = (game: { url: string; title: string }, sid: string) =>
-    call("/v2/presence", token, { sid, url: game.url, title: game.title }).catch(() => undefined);
+    call("/presence", token, { sid, url: game.url, title: game.title }).catch(() => undefined);
 
   async function tick(): Promise<void> {
     const present = !closed;
-    let state = await call<SquadState>("/v2/squad/sync", token, { present });
+    let state = await call<SquadState>("/squad/sync", token, { present });
 
     if (state.invite && waited(seen, `squad:${state.invite.squad_id}`)) {
       say(`joins ${state.invite.from.username}`);
-      state = await call<SquadState>("/v2/squad/join", token, { squad_id: state.invite.squad_id });
+      state = await call<SquadState>("/squad/join", token, { squad_id: state.invite.squad_id });
       seen.clear();
     }
 
     if (invite && waited(seen, "invite")) {
-      const { friends } = await call<FriendsResponse>(`/v2/friends?after=${invite.slice(0, -1)}`, token);
+      const { friends } = await call<FriendsResponse>(`/friends?after=${invite.slice(0, -1)}`, token);
       const target = friends.find((friend) => friend.username === invite);
       if (target) {
         const own = CAST.find((member) => member.name === name)?.playing;
         const url = own && pictured(own).url;
-        state = await call<SquadState>("/v2/squad/invite", token, { user_id: target.id, ...(url ? { url } : {}) });
+        state = await call<SquadState>("/squad/invite", token, { user_id: target.id, ...(url ? { url } : {}) });
         say(`invites ${invite}`);
       } else {
         say(`can't invite ${invite}: they aren't friends`);
@@ -118,7 +118,7 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
     if (open && !closed) {
       if (values.closes && Date.now() - open.at >= CLOSES_AFTER_MS) {
         closed = true;
-        await call("/v2/presence/stop", token, { sid: open.sid });
+        await call("/presence/stop", token, { sid: open.sid });
         say(`closes ${open.title}`);
       } else if (Date.now() - open.renewed >= PRESENCE_RENEW_MS) {
         open.renewed = Date.now();
@@ -130,7 +130,7 @@ async function play(name: string, bots: Set<string>, invites: string | undefined
     const me = squad.members.find((member) => member.user.id === user.id);
     const asked = squad.members.some((member) => member.ready && !bots.has(member.user.username));
     if (me && !me.ready && asked && !closed && waited(seen, `ready:${move}`)) {
-      await call("/v2/squad/ready", token, { ready: true, moves: squad.moves });
+      await call("/squad/ready", token, { ready: true, moves: squad.moves });
       seen.delete(`ready:${move}`);
       say("is ready");
     }

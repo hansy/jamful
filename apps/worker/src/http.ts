@@ -17,7 +17,6 @@ const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   email_in_use: 409,
   code_invalid: 400,
   code_expired: 400,
-  x_auth_failed: 400,
   x_account_in_use: 409,
   google_account_in_use: 409,
   bluesky_account_in_use: 409,
@@ -130,28 +129,17 @@ export function withCors(response: Response, request: Request, env: Env): Respon
   return next;
 }
 
-function isV2Request(request: Request): boolean {
-  try {
-    return new URL(request.url).pathname.startsWith("/v2/");
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Parses a JSON object body or throws `invalid_request`.
  *
- * `/v2` routes also require `Content-Type: application/json`. That makes a
+ * It also requires `Content-Type: application/json`. That makes a
  * cross-site caller send a CORS preflight, so another site can't fire a
- * "simple" text/plain POST at routes such as `/v2/auth/email/start`. The
- * legacy v1 routes keep accepting any content type for old installs.
+ * "simple" text/plain POST at routes such as `/auth/email/start`.
  */
 export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
-  if (isV2Request(request)) {
-    const mediaType = (request.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
-    if (mediaType !== "application/json") {
-      throw new ApiError("invalid_request", "Content-Type must be application/json.");
-    }
+  const mediaType = (request.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    throw new ApiError("invalid_request", "Content-Type must be application/json.");
   }
   let body: unknown;
   try {

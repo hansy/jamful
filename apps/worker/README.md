@@ -1,8 +1,7 @@
 # Jamful API worker
 
-Cloudflare Worker behind `https://api.jamful.social`. It serves the Social v2 API
-(`/v2/*`, contract in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`, spec in `docs/SOCIAL_V2_SPEC.md`)
-and inert legacy v1 routes for extension 0.1.2.
+Cloudflare Worker behind `https://api.jamful.social`. It serves the API
+(contract in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`, spec in `docs/API.md`).
 
 Bindings: D1 `JAMFUL_D1`, rate limiter `IP_LIMIT`, Email Service `EMAIL` (`send_email`).
 
@@ -42,7 +41,7 @@ alone. `--closes` makes them close the game after a while.
 | Var | Value | Purpose |
 |---|---|---|
 | `JWT_SECRET` | generated | session signing |
-| `EMAIL_DEV_OUTBOX` | `1` | don't send email, store codes for `GET /v2/dev/outbox` |
+| `EMAIL_DEV_OUTBOX` | `1` | don't send email, store codes for `GET /dev/outbox` |
 | `ALLOW_INSECURE_GAME_URLS` | `1` | accept `http://localhost` / `http://127.0.0.1` presence URLs |
 | `DEV_RELAX_RATE_LIMITS` | `1` | rate limits x100 for automated testing |
 | `SITE_URL` | `https://jamful.localhost` | the website: its pages may call the API, and sign-ins end there |
@@ -62,8 +61,8 @@ even if someone sets them by mistake.
 ### Getting email codes in dev
 
 ```sh
-curl -X POST http://127.0.0.1:8787/v2/auth/email/start -H "Content-Type: application/json" -d '{"email":"me@example.com"}'
-curl "http://127.0.0.1:8787/v2/dev/outbox?email=me@example.com"   # {"code":"123456"}
+curl -X POST http://127.0.0.1:8787/auth/email/start -H "Content-Type: application/json" -d '{"email":"me@example.com"}'
+curl "http://127.0.0.1:8787/dev/outbox?email=me@example.com"   # {"code":"123456"}
 ```
 
 The outbox holds the latest code per address and returns 404 when
@@ -85,10 +84,9 @@ Tests pin every env value in `vitest.config.ts`, so `.env.local` does not affect
 
 Every account has a way to sign in: email, Google, X or Bluesky. A token for one without is refused.
 
-`Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry. `GET /v2/me` returns
+`Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry. `GET /me` returns
 a fresh 30-day token in the `X-Jamful-Access-Token` response header (exposed via CORS).
-Clients should replace their stored token with it, so active users never expire. v1 tokens
-(which also carry `xid`) are still accepted.
+Clients should replace their stored token with it, so active users never expire.
 
 ## Routes
 
@@ -97,30 +95,30 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 
 | Route | Auth | Notes |
 |---|---|---|
-| `GET /v2/me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
-| `DELETE /v2/me` | yes | Deletes the account. |
-| `PUT /v2/me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
-| `PUT /v2/me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
-| `POST /v2/auth/email/start`, `POST /v2/auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
-| `POST /v2/auth/oauth/start`, `POST /v2/auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
-| `GET /v2/auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
-| `GET /v2/oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
-| `DELETE /v2/me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
-| `GET /v2/usernames/check`, `PUT /v2/me/username` | yes | Username availability and rename |
-| `GET /v2/friends`, `POST /v2/friends`, `DELETE /v2/friends/:id` | yes | Friends, `PEOPLE_PAGE` at a time by username (`?after=`), or those with `?q=` in theirs. `{ code }` adds one at once. |
-| `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:id` | yes | Blocks. No app uses them now. |
-| `GET /v2/friend-code` | yes | Your own friend code |
-| `GET /v2/saved`, `POST /v2/saved`, `POST /v2/saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
-| `PUT /v2/saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
-| `GET /v2/people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games, `PROFILE_PAGE` at a time (`?after=` takes the `next` of the page before) |
-| `GET /v2/people/:username/relation` | yes | Whether they are your friend, whether you follow them, and what they are playing if you are friends |
-| `GET /v2/discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
-| `GET /v2/following`, `POST /v2/following`, `DELETE /v2/following/:userId`, `DELETE /v2/followers/:userId` | yes | Following, in pages and with search like friends. Followers are never listed. |
-| `POST /v2/presence`, `POST /v2/presence/stop` | yes | Start, renew or end the visit friends see |
-| `POST /v2/squad/sync`, `invite`, `join`, `decline`, `ready`, `leave` | yes | Squads. Every one answers with `SquadState`. |
-| `GET /v2/feed` | yes | Friends' shared presence |
-| `POST /v2/usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
-| `GET /v2/dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
+| `GET /me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
+| `DELETE /me` | yes | Deletes the account. |
+| `PUT /me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
+| `PUT /me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
+| `POST /auth/email/start`, `POST /auth/email/verify` | none | Sign in or sign up by email. A code is always sent. |
+| `POST /auth/oauth/start`, `POST /auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
+| `GET /auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
+| `GET /oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
+| `DELETE /me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
+| `GET /usernames/check`, `PUT /me/username` | yes | Username availability and rename |
+| `GET /friends`, `POST /friends`, `DELETE /friends/:id` | yes | Friends, `PEOPLE_PAGE` at a time by username (`?after=`), or those with `?q=` in theirs. `{ code }` adds one at once. |
+| `GET /blocks`, `POST /blocks`, `DELETE /blocks/:id` | yes | Blocks. No app uses them now. |
+| `GET /friend-code` | yes | Your own friend code |
+| `GET /saved`, `POST /saved`, `POST /saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
+| `PUT /saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
+| `GET /people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games, `PROFILE_PAGE` at a time (`?after=` takes the `next` of the page before) |
+| `GET /people/:username/relation` | yes | Whether they are your friend, whether you follow them, and what they are playing if you are friends |
+| `GET /discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
+| `GET /following`, `POST /following`, `DELETE /following/:userId`, `DELETE /followers/:userId` | yes | Following, in pages and with search like friends. Followers are never listed. |
+| `POST /presence`, `POST /presence/stop` | yes | Start, renew or end the visit friends see |
+| `POST /squad/sync`, `invite`, `join`, `decline`, `ready`, `leave` | yes | Squads. Every one answers with `SquadState`. |
+| `GET /feed` | yes | Friends' shared presence |
+| `POST /usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
+| `GET /dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
 
 ## Presence and squads
 
@@ -135,7 +133,7 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 
 ## Usage statistics
 
-`POST /v2/usage` (no auth, `UsageReportRequest`) takes one anonymous report per browser per
+`POST /usage` (no auth, `UsageReportRequest`) takes one anonymous report per browser per
 finished UTC day. The worker adds it to per-day counters (migration 0005) and discards it. It
 never reads the `Authorization` header and never logs the body or the IP; the per-IP limit
 (120 an hour) stores only an HMAC of the IP for at most two days.
@@ -233,10 +231,10 @@ SELECT value AS version, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / 
 ## Friend codes
 
 `users.friend_code` (migration 0010) is made the first time its owner asks for it and never changes. The rules
-are in `docs/SOCIAL_V2_SPEC.md`, 3.5. The tables `friend_requests` and `invites` and the column
+are in `docs/API.md`, 3.5. The tables `friend_requests` and `invites` and the column
 `users.friend_request_policy` are left from before codes. Nothing reads them.
 
-`/v2` routes that read a JSON body require `Content-Type: application/json`. Anything
+Routes that read a JSON body require `Content-Type: application/json`. Anything
 else gets 400 `invalid_request`, so cross-site callers must pass a CORS preflight.
 
 ## CORS
@@ -257,15 +255,14 @@ Requests without an `Origin` (the extension background, curl) are served normall
 | `src/index.ts` | entry: CORS, router dispatch, error mapping |
 | `src/router.ts` | tiny method + `:param` router |
 | `src/http.ts` | `ApiError`, JSON/CORS helpers, body parsing, dev-flag guard |
-| `src/routes/v2-account.ts` | `/v2/me`, delete, X, email, usernames |
-| `src/routes/v2-social.ts` | friends, friend codes, blocks |
-| `src/squads.ts`, `src/routes/v2-squads.ts` | squads |
-| `src/routes/v2-presence.ts` | presence, feed, dev outbox |
-| `src/routes/v2-usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
-| `src/routes/v1.ts` | legacy stubs |
+| `src/routes/account.ts` | `/me`, delete, X, email, usernames |
+| `src/routes/social.ts` | friends, friend codes, blocks |
+| `src/squads.ts`, `src/routes/squads.ts` | squads |
+| `src/routes/presence.ts` | presence, feed, dev outbox |
+| `src/routes/usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
 | `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
-| `src/oauth.ts`, `src/routes/v2-oauth.ts` | Google, X and Bluesky sign-in |
-| `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/v2-library.ts` | saved and curated games, profiles, Discover, following |
+| `src/oauth.ts`, `src/routes/oauth.ts` | Google, X and Bluesky sign-in |
+| `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/library.ts` | saved and curated games, profiles, Discover, following |
 | `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
 | `src/friends.ts`, `src/friend-codes.ts` | social graph logic |
 | `src/email.ts` | email normalization, 6-digit codes, Email Service / dev outbox |

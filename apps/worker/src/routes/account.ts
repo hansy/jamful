@@ -29,7 +29,7 @@ export function registerAccountRoutes(router: Router): void {
   // ---- Sessions ------------------------------------------------------------
 
   // Returns `Me` plus a fresh 30-day token in the X-Jamful-Access-Token header.
-  router.get("/v2/me", async ({ request, env }) => {
+  router.get("/me", async ({ request, env }) => {
     const user = await requireUser(request, env);
     await touchLogin(env.JAMFUL_D1, user.id);
     return json(toMe(user), 200, {
@@ -38,14 +38,14 @@ export function registerAccountRoutes(router: Router): void {
     });
   });
 
-  router.put("/v2/me/avatar", async ({ request, env }) => {
+  router.put("/me/avatar", async ({ request, env }) => {
     const user = await requireUser(request, env);
     const avatar = requireString(await readJsonObject(request), "avatar", AVATAR_MAX_LENGTH);
     await enforceRateLimit(env, request, "avatarPerUser", user.id);
     return json(toMe(await setAvatar(env.JAMFUL_D1, user.id, avatar)));
   });
 
-  router.put("/v2/me/hidden", async ({ request, env }) => {
+  router.put("/me/hidden", async ({ request, env }) => {
     await limitIp(env, request);
     const user = await requireUser(request, env);
     const { hidden } = await readJsonObject(request);
@@ -53,7 +53,7 @@ export function registerAccountRoutes(router: Router): void {
     return json(toMe(await setHidden(env.JAMFUL_D1, user, hidden)));
   });
 
-  router.delete("/v2/me", async (c) => {
+  router.delete("/me", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
     const squadId = await squadOf(env.JAMFUL_D1, user.id);
@@ -68,7 +68,7 @@ export function registerAccountRoutes(router: Router): void {
 
   // One step for both: a code goes to any address, so nothing here or in the
   // response shows whether an account already uses it.
-  router.post("/v2/auth/email/start", async ({ request, env }) => {
+  router.post("/auth/email/start", async ({ request, env }) => {
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
     await enforceRateLimit(env, request, "emailSendPerIp", clientIp(request));
@@ -77,7 +77,7 @@ export function registerAccountRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.post("/v2/auth/email/verify", async ({ request, env }) => {
+  router.post("/auth/email/verify", async ({ request, env }) => {
     const body = await readJsonObject(request);
     const email = normalizeEmail(body.email);
     await enforceRateLimit(env, request, "emailVerifyPerIp", clientIp(request));
@@ -91,7 +91,7 @@ export function registerAccountRoutes(router: Router): void {
 
   // ---- Usernames -------------------------------------------------------------
 
-  router.get("/v2/usernames/check", async ({ request, env, url }) => {
+  router.get("/usernames/check", async ({ request, env, url }) => {
     const user = await requireUser(request, env);
     await enforceRateLimit(env, request, "usernameCheckPerUser", user.id);
     const name = url.searchParams.get("name") ?? "";
@@ -99,7 +99,7 @@ export function registerAccountRoutes(router: Router): void {
     return json(await checkUsername(env.JAMFUL_D1, user, name));
   });
 
-  router.put("/v2/me/username", async (c) => {
+  router.put("/me/username", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);

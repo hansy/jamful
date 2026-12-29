@@ -23,7 +23,7 @@ import { open, seal } from "./crypto";
 
 /** Jamful as a guest in someone's own AT Protocol account, on Bluesky or any other host. */
 
-export const CLIENT_METADATA_PATH = "/v2/oauth/client-metadata.json";
+export const CLIENT_METADATA_PATH = "/oauth/client-metadata.json";
 
 /** Only what Jamful writes. Never posts, likes, messages or the rest of the account. */
 const PUBLIC_SCOPE = `atproto repo:${FOLLOW_COLLECTION} repo:${CURATED_COLLECTION}`;
@@ -45,7 +45,7 @@ export async function clientMetadata(client: ClientConfig): Promise<OAuthClientM
   const key = await signingKeyOf(client);
   const { apiUrl, siteUrl } = client;
   const scope = `${PUBLIC_SCOPE} ${PRIVATE_SCOPE}`;
-  const redirectUri = `${apiUrl}/v2/auth/oauth/bluesky/callback`;
+  const redirectUri = `${apiUrl}/auth/oauth/bluesky/callback`;
   // Hosts can't read the file on a local server. For those, the id itself says it all.
   if (!key) {
     return {

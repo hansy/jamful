@@ -18,7 +18,7 @@ export type StoredAccount = {
   me: Me | null;
   /** True when the server rejected the stored token (401). The UI should offer recovery. */
   sessionExpired: boolean;
-  /** When `me` was last fetched from `/v2/me`. */
+  /** When `me` was last fetched from `/me`. */
   meFetchedAt: number | null;
 };
 

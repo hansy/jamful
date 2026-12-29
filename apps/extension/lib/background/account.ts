@@ -53,7 +53,7 @@ export async function installSession(session: SessionResponse): Promise<Me> {
   return me;
 }
 
-/** Fetch `/v2/me` (also picks up a refreshed token). Null when there is no account. */
+/** Fetch `/me` (also picks up a refreshed token). Null when there is no account. */
 export async function refreshMe(): Promise<Me | null> {
   if (!(await getToken())) return null;
   const changes = avatarChanges();

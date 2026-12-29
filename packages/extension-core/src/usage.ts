@@ -1,5 +1,5 @@
 /**
- * Anonymous daily usage reports (`POST /v2/usage`, contract in shared/social.ts).
+ * Anonymous daily usage reports (`POST /usage`, contract in shared/social.ts).
  *
  * The background keeps a small local log of what happened per UTC day and, once
  * a day has finished, turns it into one report. Unique counts work without any

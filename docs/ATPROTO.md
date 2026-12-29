@@ -146,10 +146,10 @@ Keep the keys in a password manager, apart from the server and its backups.
 Players can sign in with Google, X, Bluesky or email. An account can have all four.
 
 - **Google:** in Google Cloud, make an OAuth client of the type "Web application". The redirect address is
-  `https://api.jamful.social/v2/auth/oauth/google/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+  `https://api.jamful.social/auth/oauth/google/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
   Dev has a client of its own, with `http://127.0.0.1:8787` in place of `https://api.jamful.social`.
-- **X:** in the X developer portal, add `https://api.jamful.social/v2/auth/oauth/x/callback` to the app. Set
-  `X_CLIENT_ID` and `X_CLIENT_SECRET`. X charges for each profile it hands over, and every sign-in needs one:
+- **X:** in the X developer portal, add `https://api.jamful.social/auth/oauth/x/callback` to the app. Set
+  `X_CLIENT_ID` and `X_CLIENT_SECRET`. Dev has an app of its own here too. X charges for each profile it hands over, and every sign-in needs one:
   $0.010 each on its [price list](https://docs.x.com/x-api/getting-started/pricing) on 2026-12-24. Google
   sign-in has no such charge.
 - **Bluesky**, or any other AT Protocol host: nothing to register. Only the two settings above. It has no charge.
@@ -158,11 +158,11 @@ Leave the settings empty to keep one of them off.
 
 The steps, in `src/oauth.ts`:
 
-1. The extension makes a secret, sends its hash to `/v2/auth/oauth/start` (with the handle, for an AT Protocol account that isn't on Bluesky's own host), and opens the address it gets back
+1. The extension makes a secret, sends its hash to `/auth/oauth/start` (with the handle, for an AT Protocol account that isn't on Bluesky's own host), and opens the address it gets back
    in a tab.
 2. The provider sends the tab to the callback, which checks who it is and moves on to
    `jamful.social/signed-in#flow=…&code=…`, or `#error=cancelled` or `#error=failed`.
-3. The extension reads the code from that page and sends it with its secret to `/v2/auth/oauth/claim`, which
+3. The extension reads the code from that page and sends it with its secret to `/auth/oauth/claim`, which
    signs it in. The code alone is no use to anyone else, and it works once.
 
 No new browser permission is needed.

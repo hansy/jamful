@@ -1,7 +1,7 @@
 /**
- * Social v2 API contract (see docs/SOCIAL_V2_SPEC.md).
+ * API contract (see docs/API.md).
  *
- * Shared by the worker (`/v2/*` routes), the extension API client, and the website.
+ * Shared by the worker (`/*` routes), the extension API client, and the website.
  */
 
 /** A user as shown to other users. Never how they sign in, nor internal flags. */
@@ -21,7 +21,7 @@ export type Me = {
   username_is_generated: boolean;
   /** As in `UserPreview`. */
   avatar: string | null;
-  /** Friends don't see them playing. Set with `PUT /v2/me/hidden` `{ hidden }`, which returns `Me`. */
+  /** Friends don't see them playing. Set with `PUT /me/hidden` `{ hidden }`, which returns `Me`. */
   hidden: boolean;
   verified: {
     email: boolean;
@@ -50,7 +50,7 @@ export type UsernameCheckResponse = {
 export const PEOPLE_PAGE = 50;
 export const PROFILE_PAGE = 60;
 
-/** `GET /v2/friends`: by username. `next`: what `?after=` takes for the ones that follow, null at the end. */
+/** `GET /friends`: by username. `next`: what `?after=` takes for the ones that follow, null at the end. */
 export type FriendsResponse = { friends: UserPreview[]; next: string | null };
 
 export type BlocksResponse = {
@@ -71,10 +71,10 @@ export function readFriendCode(typed: string): string | null {
   return FRIEND_CODE_PATTERN.test(code) ? code : null;
 }
 
-/** `GET /v2/friend-code`: your own. It never changes. */
+/** `GET /friend-code`: your own. It never changes. */
 export type FriendCodeResponse = { code: string };
 
-/** `POST /v2/friends`: makes both friends at once. */
+/** `POST /friends`: makes both friends at once. */
 /** `added` is false when they were friends already. */
 export type AddFriendResponse = { friend: UserPreview; added: boolean };
 
@@ -97,7 +97,7 @@ export type FeedResponse = {
   entries: FeedEntryV2[];
 };
 
-/** Error body returned by every `/v2` route on failure. */
+/** Error body returned by every route on failure. */
 export type ApiErrorResponse = {
   error: ApiErrorCode;
   message: string;
@@ -120,7 +120,6 @@ export type ApiErrorCode =
   | "email_in_use"
   | "code_invalid"
   | "code_expired"
-  | "x_auth_failed"
   | "x_account_in_use"
   | "google_account_in_use"
   | "bluesky_account_in_use"
@@ -201,17 +200,17 @@ export type ExternalRelationResponse = { ok: true; relation: Relation } | Extern
 export type ExternalOkResponse = { ok: true } | ExternalError;
 
 /**
- * Body of `/v2` routes that return no data: unfriend, block, unblock, presence, email start, account delete.
+ * Body of routes that return no data: unfriend, block, unblock, presence, email start, account delete.
  */
 export type OkResponse = { ok: true };
 
 /**
- * `GET /v2/me` returns a fresh 30-day access token in this response header.
+ * `GET /me` returns a fresh 30-day access token in this response header.
  * Clients should store it, so active sessions never expire. Exposed via CORS.
  */
 export const ACCESS_TOKEN_REFRESH_HEADER = "X-Jamful-Access-Token";
 
-/** `GET /v2/dev/outbox?email=` (local dev only, 404 elsewhere). */
+/** `GET /dev/outbox?email=` (local dev only, 404 elsewhere). */
 export type DevOutboxResponse = { code: string };
 
 /* ---- Jamful's own games ---- */
@@ -226,19 +225,19 @@ export type GameFacts = {
 export type RandomGame = GameFacts & { url: string; title: string };
 
 /**
- * `GET /v2/random`: up to `RANDOM_BATCH` games that Jamful approved, for Random game to go through.
+ * `GET /random`: up to `RANDOM_BATCH` games that Jamful approved, for Random game to go through.
  * Fewer means that is all there are. Public: no account needed, and none is sent.
  */
 export type RandomGamesResponse = { games: RandomGame[] };
 
 export const RANDOM_BATCH = 50;
 
-/* ---- Anonymous usage reports (POST /v2/usage) ---- */
+/* ---- Anonymous usage reports (POST /usage) ---- */
 
 /**
- * Anonymous daily usage report. `POST /v2/usage`, no auth, returns `OkResponse`.
+ * Anonymous daily usage report. `POST /usage`, no auth, returns `OkResponse`.
  *
- * Privacy rules (docs/SOCIAL_V2_SPEC.md section 2):
+ * Privacy rules (docs/API.md section 2):
  * - The extension sends at most one report per finished UTC day, with no
  *   `Authorization` header and no install, account or session identifier.
  * - The server adds the report to per-day counters and discards it. It never
@@ -331,7 +330,7 @@ export const USAGE_VERSION_PATTERN = /^\d{1,5}(\.\d{1,5}){0,3}$/;
 /** Per IP. High because a school or household shares one address. */
 export const MAX_USAGE_REPORTS_PER_HOUR = 120;
 
-/* ---- Signing in with Google, X or Bluesky (POST /v2/auth/oauth/*) ---- */
+/* ---- Signing in with Google, X or Bluesky (POST /auth/oauth/*) ---- */
 
 /**
  * The sign-in happens in an ordinary tab, so it works in every browser and
@@ -339,7 +338,7 @@ export const MAX_USAGE_REPORTS_PER_HOUR = 120;
  *
  * 1. The extension makes a random `claim_verifier`, calls `start` with its
  *    SHA-256 and opens `authorization_url` in a tab.
- * 2. The provider sends that tab to `/v2/auth/oauth/:provider/callback`, which
+ * 2. The provider sends that tab to `/auth/oauth/:provider/callback`, which
  *    sends it on to `OAUTH_DONE_PATH` on the website with `#flow=...&code=...`,
  *    or `#error=cancelled` / `#error=failed`.
  * 3. The extension reads the code from that tab (the page messages it where
@@ -351,7 +350,7 @@ export const MAX_USAGE_REPORTS_PER_HOUR = 120;
  * sign-in, have someone else finish it, and collect their account.
  *
  * "Bluesky" is any AT Protocol account, wherever it is hosted. Its records then live in that account
- * instead of one Jamful makes. `DELETE /v2/me/bluesky` disconnects it and returns `Me`.
+ * instead of one Jamful makes. `DELETE /me/bluesky` disconnects it and returns `Me`.
  */
 export const OAUTH_PROVIDERS = ["google", "x", "bluesky"] as const;
 export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
@@ -381,7 +380,7 @@ export type SavedGame = {
   saved_at: number;
 };
 
-/** `GET /v2/saved`, newest first. Only ever the caller's own. */
+/** `GET /saved`, newest first. Only ever the caller's own. */
 export type SavedGamesResponse = { games: (SavedGame & GameFacts & { curated_at: number | null })[] };
 
 export const SAVED_MAX_BATCH = 100;
@@ -389,29 +388,29 @@ export const SAVED_MAX_GAMES = 2000;
 
 /* ---- Curated by players: the saved games someone chose to show everyone ---- */
 
-/** `PUT /v2/saved/curated`. The game has to be saved already. Returns `OkResponse`. */
+/** `PUT /saved/curated`. The game has to be saved already. Returns `OkResponse`. */
 /** `curated_at`: when it was curated before, to put one back where it was. Never later than now. */
 export type SetCuratedRequest = { url: string; curated: boolean; curated_at?: number };
 
 export type SharedGame = GameFacts & { url: string; title: string; curated_at: number };
 
-/** `GET /v2/people/:username`: a public profile, newest first. No account needed. `next` as for friends. */
+/** `GET /people/:username`: a public profile, newest first. No account needed. `next` as for friends. */
 export type ProfileResponse = { user: UserPreview; followers: number; games: SharedGame[]; next: string | null };
 
-/** `GET /v2/people/:username/relation`: what you are to someone. */
+/** `GET /people/:username/relation`: what you are to someone. */
 export type RelationResponse = Pick<Relation, "friend" | "following" | "playing">;
 
 export const DISCOVER_MAX_GAMES = 20;
 
 /**
- * `GET /v2/discover`: at most `DISCOVER_MAX_GAMES` games, balanced between your friends and the people
+ * `GET /discover`: at most `DISCOVER_MAX_GAMES` games, balanced between your friends and the people
  * you follow, newest first, without any you have saved. New ones arrive once a day, at midnight UTC.
  */
 export type DiscoverResponse = { games: (SharedGame & { people: UserPreview[] })[] };
 
 /* ---- Following ---- */
 
-/** `GET /v2/following`: people you follow, by username. Who follows you is never listed. `next` as for friends. */
+/** `GET /following`: people you follow, by username. Who follows you is never listed. `next` as for friends. */
 export type FollowsResponse = { following: UserPreview[]; next: string | null };
 
 export const MAX_FOLLOWING = 2000;

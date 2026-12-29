@@ -25,7 +25,7 @@ async function callerOf(request: Request, env: Env): Promise<UserRow | null> {
 }
 
 export function registerOAuthRoutes(router: Router): void {
-  router.post("/v2/auth/oauth/start", async ({ request, env, url }) => {
+  router.post("/auth/oauth/start", async ({ request, env, url }) => {
     await enforceRateLimit(env, request, "oauthPerIp", clientIp(request));
     const body = await readJsonObject(request);
     const claimChallenge = requireString(body, "claim_challenge", 64);
@@ -37,7 +37,7 @@ export function registerOAuthRoutes(router: Router): void {
     if (caller && provider !== "bluesky") {
       throw new ApiError("invalid_request", "Only Bluesky can be added to an account.");
     }
-    const origin = (provider === "google" && loopbackApiUrl(env)) || url.origin;
+    const origin = loopbackApiUrl(env) ?? url.origin;
     return json(
       await startOAuth(env, origin, {
         provider,
@@ -56,7 +56,7 @@ export function registerOAuthRoutes(router: Router): void {
   });
 
   // Opened by the browser itself, on the way back from the provider.
-  router.get("/v2/auth/oauth/:provider/callback", async ({ env, params, url }) => {
+  router.get("/auth/oauth/:provider/callback", async ({ env, params, url }) => {
     return new Response(null, {
       status: 302,
       headers: {
@@ -67,7 +67,7 @@ export function registerOAuthRoutes(router: Router): void {
     });
   });
 
-  router.post("/v2/auth/oauth/claim", async (c) => {
+  router.post("/auth/oauth/claim", async (c) => {
     const { request, env } = c;
     await enforceRateLimit(env, request, "oauthPerIp", clientIp(request));
     const body = await readJsonObject(request);
@@ -90,7 +90,7 @@ export function registerOAuthRoutes(router: Router): void {
     return json(await sessionResponse(env, user));
   });
 
-  router.delete("/v2/me/bluesky", async (c) => {
+  router.delete("/me/bluesky", async (c) => {
     const user = await disconnectOwnAccount(c.env.JAMFUL_D1, await requireUser(c.request, c.env));
     deleteAccountsSoon(c);
     syncSoon(c, user.id);

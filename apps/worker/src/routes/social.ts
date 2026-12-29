@@ -21,12 +21,12 @@ function userIdParam(params: Record<string, string>): string {
 export function registerSocialRoutes(router: Router): void {
   // ---- Friends -------------------------------------------------------------
 
-  router.get("/v2/friends", async ({ request, env, url }) => {
+  router.get("/friends", async ({ request, env, url }) => {
     const user = await requireUser(request, env);
     return json(await listFriends(env.JAMFUL_D1, user.id, afterParam(url), searchParam(url)));
   });
 
-  router.post("/v2/friends", async (c) => {
+  router.post("/friends", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
     const code = requireString(await readJsonObject(request), "code", FRIEND_CODE_MAX_INPUT);
@@ -36,7 +36,7 @@ export function registerSocialRoutes(router: Router): void {
     return json(result);
   });
 
-  router.delete("/v2/friends/:userId", async (c) => {
+  router.delete("/friends/:userId", async (c) => {
     const { request, env, params } = c;
     const user = await requireUser(request, env);
     await removeFriend(env.JAMFUL_D1, user, userIdParam(params));
@@ -46,12 +46,12 @@ export function registerSocialRoutes(router: Router): void {
 
   // ---- Blocks --------------------------------------------------------------
 
-  router.get("/v2/blocks", async ({ request, env }) => {
+  router.get("/blocks", async ({ request, env }) => {
     const user = await requireUser(request, env);
     return json(await listBlocks(env.JAMFUL_D1, user.id));
   });
 
-  router.post("/v2/blocks", async (c) => {
+  router.post("/blocks", async (c) => {
     const { request, env } = c;
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);
@@ -62,7 +62,7 @@ export function registerSocialRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.delete("/v2/blocks/:userId", async ({ request, env, params }) => {
+  router.delete("/blocks/:userId", async ({ request, env, params }) => {
     const user = await requireUser(request, env);
     await unblockUser(env.JAMFUL_D1, user, userIdParam(params));
     return json(OK);
@@ -70,7 +70,7 @@ export function registerSocialRoutes(router: Router): void {
 
   // ---- Friend codes --------------------------------------------------------
 
-  router.get("/v2/friend-code", async ({ request, env }) => {
+  router.get("/friend-code", async ({ request, env }) => {
     const user = await requireUser(request, env);
     return json(await getFriendCode(env.JAMFUL_D1, user.id));
   });

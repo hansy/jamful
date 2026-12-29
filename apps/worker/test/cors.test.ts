@@ -50,14 +50,14 @@ describe("CORS", () => {
   });
 
   it("preflight works for allowed origins and is inert for others", async () => {
-    const ok = await corsFor(PROD, "chrome-extension://inokkjgpmlfdlojccnpcopcdfoghgffa", "OPTIONS", "/v2/me/settings");
+    const ok = await corsFor(PROD, "chrome-extension://inokkjgpmlfdlojccnpcopcdfoghgffa", "OPTIONS", "/me/settings");
     expect(ok.status).toBe(204);
     expect(ok.headers.get("Access-Control-Allow-Origin")).toBe("chrome-extension://inokkjgpmlfdlojccnpcopcdfoghgffa");
     expect(ok.headers.get("Access-Control-Allow-Methods")).toBe("GET, POST, PUT, PATCH, DELETE, OPTIONS");
     expect(ok.headers.get("Access-Control-Allow-Headers")).toBe("Authorization, Content-Type");
-    const site = await corsFor(PROD, "https://jamful.test", "OPTIONS", "/v2/people/abc");
+    const site = await corsFor(PROD, "https://jamful.test", "OPTIONS", "/people/abc");
     expect(site.headers.get("Access-Control-Allow-Origin")).toBe("https://jamful.test");
-    const bad = await corsFor(PROD, "https://evil.com", "OPTIONS", "/v2/me/settings");
+    const bad = await corsFor(PROD, "https://evil.com", "OPTIONS", "/me/settings");
     expect(bad.status).toBe(204);
     expect(bad.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });

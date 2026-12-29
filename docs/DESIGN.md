@@ -1,8 +1,8 @@
 # Jamful design
 
 The approved design for the extension and profile pages, as of 2026-12-27. Where this
-file disagrees with the code, `docs/SOCIAL_V2_SPEC.md` or `docs/PRD.md` about what
-Jamful shows or does, this file wins. The privacy rules in `SOCIAL_V2_SPEC.md` still apply,
+file disagrees with the code, `docs/API.md` or `docs/PRD.md` about what
+Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
 except where "Who sees what" below changes them.
 
 The pictures in `docs/design/` are of the built app with made-up players (`seed:local`), taken on

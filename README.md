@@ -6,7 +6,7 @@ with them in a squad, follow people and curate games on a public profile. Random
 studio need no account.
 
 `docs/DESIGN.md` has the approved screens and decisions. Read it before working on Jamful; where other
-documents disagree with it, it wins. `docs/SOCIAL_V2_SPEC.md` has the privacy rules and the server, and
+documents disagree with it, it wins. `docs/API.md` has the privacy rules and the server, and
 `docs/ATPROTO.md` accounts and sign-in.
 
 ## Apps
@@ -35,7 +35,7 @@ The website dev script uses Portless, so the local site is available at
 ## Shared Data
 
 - Product copy and metadata live in `packages/shared/src/index.ts`.
-- The v2 API contract (shared by the worker, extension and website) lives in
+- The API contract (shared by the worker, extension and website) lives in
   `packages/shared/src/social.ts`, with `squad.ts` and `presence.ts` beside it.
 - The games Jamful knows are in the `games` table of the server's database. Random game and squads
   show only the ones with status `approved`, which only the owner sets. Migration 0009 adds the first

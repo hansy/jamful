@@ -16,7 +16,7 @@ it("unexpected failures return internal_error JSON with CORS and no internals", 
   const brokenEnv = { ...env, JAMFUL_D1: brokenDb } as unknown as Env;
   const ctx = createExecutionContext();
   const res = await worker.fetch(
-    new Request("http://localhost/v2/people/someone", {
+    new Request("http://localhost/people/someone", {
       headers: { Origin: "https://jamful.localhost", "CF-Connecting-IP": "198.51.100.1" },
     }),
     brokenEnv,

@@ -7,7 +7,7 @@
  * big: `tester-100`, `tester-1000` and `tester-curated`.
  * empty: `tester-0`.
  *
- * Sign in as anyone seeded with `<name>@example.test`, and read the code from /v2/dev/outbox.
+ * Sign in as anyone seeded with `<name>@example.test`, and read the code from /dev/outbox.
  * Running a size again puts its people back as they were.
  */
 import { packAvatar, outfits, normalize } from "@jamful/avatar";

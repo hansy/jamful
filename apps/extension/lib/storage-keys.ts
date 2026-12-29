@@ -5,7 +5,7 @@
  * Shapes are in `lib/state.ts` unless another file is named.
  */
 export const STORAGE_KEYS = {
-  /** `string`. JWT for `/v2`. */
+  /** `string`. JWT for Jamful's server. */
   accessToken: "accessToken",
   /** `StoredAccount`: cached `Me` and session-expired flag. */
   account: "account",

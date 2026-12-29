@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 const ROOT = resolve(__dirname, "..", "..");
 const EXTENSION = join(ROOT, "apps", "extension");
-const DEV_ONLY = [/e2eTabId/, /https:\/\/jamful\.localhost/, /\/v2\/dev\/outbox/, /WXT_E2E/, /http:\/\/localhost\/\*/];
+const DEV_ONLY = [/e2eTabId/, /https:\/\/jamful\.localhost/, /\/dev\/outbox/, /WXT_E2E/, /http:\/\/localhost\/\*/];
 
 async function build(script: string, output: string) {
   await promisify(exec)(`bun run ${script}`, {

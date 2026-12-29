@@ -10,7 +10,7 @@ export function registerUsageRoutes(router: Router): void {
   // Anonymous daily usage report. Deliberately never reads Authorization, so a
   // report can't be tied to an account even if a client sends a token. Never
   // log the body, its URLs or the IP.
-  router.post("/v2/usage", async ({ request, env }) => {
+  router.post("/usage", async ({ request, env }) => {
     await enforceRateLimit(env, request, "usagePerIp", clientIp(request));
     const report = parseUsageReport(await readJsonObject(request));
     await applyUsageReport(env.JAMFUL_D1, report);

@@ -6,7 +6,7 @@ describe("username rules", () => {
   it("check reports reserved names and close variants", async () => {
     const user = await newUser();
     const check = async (n: string) =>
-      (await api("GET", `/v2/usernames/check?name=${encodeURIComponent(n)}`, { token: user.token })).body;
+      (await api("GET", `/usernames/check?name=${encodeURIComponent(n)}`, { token: user.token })).body;
     for (const name of ["admin", "adm-in", "admin-1", "4dmin", "adm1n", "admin1", "jamful", "jamful-hq",
       "the-jamful", "j4mful", "support", "moderator", "staff", "root", "null", "undefined", "me1", "everyone",
       "here", "official", "0fficial", "mods", "sup-port", "ADMIN", "xn--gus-abc"]) {
@@ -24,7 +24,7 @@ describe("username rules", () => {
   it("only allows what fits in a handle", async () => {
     const user = await newUser();
     for (const name of ["ab", "under_score", "-abc", "abc-", "a.b.c", "é-clair", "a".repeat(19)]) {
-      const res = await api("GET", `/v2/usernames/check?name=${encodeURIComponent(name)}`, { token: user.token });
+      const res = await api("GET", `/usernames/check?name=${encodeURIComponent(name)}`, { token: user.token });
       expect(res.body, name).toEqual({ available: false, reason: "invalid" });
     }
   });
@@ -86,12 +86,12 @@ describe("username rules", () => {
     await env.JAMFUL_D1.prepare("UPDATE users SET username_changed_at = ? WHERE id = ?").bind(past, owner.id).run();
     expect((await claimUsername(owner, second)).status).toBe(200);
 
-    const check = await api("GET", `/v2/usernames/check?name=${first}`, { token: other.token });
+    const check = await api("GET", `/usernames/check?name=${first}`, { token: other.token });
     expect(check.body).toEqual({ available: false, reason: "held" });
     const steal = await claimUsername(other, first);
     expect(steal.body.error).toBe("username_taken");
 
-    const ownCheck = await api("GET", `/v2/usernames/check?name=${first}`, { token: owner.token });
+    const ownCheck = await api("GET", `/usernames/check?name=${first}`, { token: owner.token });
     expect(ownCheck.body).toEqual({ available: true });
     await env.JAMFUL_D1.prepare("UPDATE users SET username_changed_at = ? WHERE id = ?").bind(past, owner.id).run();
     const takeBack = await claimUsername(owner, first);
@@ -105,24 +105,24 @@ describe("username rules", () => {
     expect((await claimUsername(other, second)).status).toBe(200);
   });
 
-  it("GET /v2/me returns Me and a refreshed token header", async () => {
+  it("GET /me returns Me and a refreshed token header", async () => {
     const user = await newUser();
-    const res = await api<Me>("GET", "/v2/me", { token: user.token });
+    const res = await api<Me>("GET", "/me", { token: user.token });
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(user.id);
     const refreshed = res.headers.get("X-Jamful-Access-Token");
     expect(refreshed).toBeTruthy();
-    expect((await api("GET", "/v2/me", { token: refreshed! })).status).toBe(200);
-    expect((await api("GET", "/v2/me", { token: "garbage" })).status).toBe(401);
+    expect((await api("GET", "/me", { token: refreshed! })).status).toBe(200);
+    expect((await api("GET", "/me", { token: "garbage" })).status).toBe(401);
   });
 
-  it("DELETE /v2/me removes the account and its token stops working", async () => {
+  it("DELETE /me removes the account and its token stops working", async () => {
     const a = await newUser();
     const b = await newUser();
     await befriend(a, b);
-    expect((await api("DELETE", "/v2/me", { token: a.token })).body).toEqual({ ok: true });
-    expect((await api("GET", "/v2/me", { token: a.token })).status).toBe(401);
-    const friends = await api("GET", "/v2/friends", { token: b.token });
+    expect((await api("DELETE", "/me", { token: a.token })).body).toEqual({ ok: true });
+    expect((await api("GET", "/me", { token: a.token })).status).toBe(401);
+    const friends = await api("GET", "/friends", { token: b.token });
     expect(friends.body.friends).toEqual([]);
   });
 });

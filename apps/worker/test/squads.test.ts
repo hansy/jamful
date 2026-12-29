@@ -29,7 +29,7 @@ async function group(n: number): Promise<[TestUser, ...TestUser[]]> {
 }
 
 const post = (user: TestUser, path: string, body: unknown = {}) =>
-  api<SquadState>("POST", `/v2/squad/${path}`, { token: user.token, body });
+  api<SquadState>("POST", `/squad/${path}`, { token: user.token, body });
 const invite = (from: TestUser, to: TestUser, url = GAME.url) => post(from, "invite", { user_id: to.id, url });
 const join = (user: TestUser, squadId: string) => post(user, "join", { squad_id: squadId });
 const decline = (user: TestUser, squadId: string) => post(user, "decline", { squad_id: squadId });
@@ -90,7 +90,7 @@ describe("getting together", () => {
     const anon = await anonymousUser();
     for (const path of ["sync", "invite", "join", "decline", "ready", "leave"]) {
       expect((await post(anon, path, {})).body.error, path).toBe("unauthorized");
-      expect((await api("POST", `/v2/squad/${path}`, { body: {} })).status, path).toBe(401);
+      expect((await api("POST", `/squad/${path}`, { body: {} })).status, path).toBe(401);
     }
   });
 
@@ -323,7 +323,7 @@ describe("leaving", () => {
     const [a, b, c] = people;
     await ready(a);
     await ready(b!);
-    expect((await api("DELETE", "/v2/me", { token: c!.token })).status).toBe(200);
+    expect((await api("DELETE", "/me", { token: c!.token })).status).toBe(200);
     expect(await count("squad_members", id)).toBe(2);
     expect((await db().prepare("SELECT moves FROM squads WHERE id = ?").bind(id).first<number>("moves"))).toBe(1);
   });

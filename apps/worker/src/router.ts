@@ -1,4 +1,4 @@
-/** A tiny method + path router. Patterns use `:name` segments, e.g. `/v2/friends/:userId`. */
+/** A tiny method + path router. Patterns use `:name` segments, e.g. `/friends/:userId`. */
 
 export type RouteContext = {
   request: Request;

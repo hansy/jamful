@@ -6,6 +6,7 @@ import { BASE, api, env, freshEmail, newUser } from "./helpers";
 type Claims = Record<string, unknown>;
 let claims: Claims = {};
 let xId = "";
+let xName = "";
 let nonce = "";
 
 const b64 = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -13,6 +14,7 @@ const b64 = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, "-").
 beforeEach(() => {
   claims = { sub: crypto.randomUUID() };
   xId = crypto.randomUUID();
+  xName = `x_${xId.slice(0, 8)}`;
   const realFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -26,9 +28,9 @@ beforeEach(() => {
       };
       return Response.json({ id_token: `h.${b64(token)}.s`, access_token: "google-access" });
     }
-    if (url === "https://api.x.com/2/oauth2/token") return Response.json({ access_token: "x-access" });
+    if (url === "https://api.x.com/2/oauth2/token") return Response.json({ access_token: "x-access", refresh_token: "x-refresh" });
     if (url.startsWith("https://api.x.com/2/users/me")) {
-      return Response.json({ data: { id: xId, name: "X", username: "x_person" } });
+      return Response.json({ data: { id: xId, name: "X", username: xName } });
     }
     return realFetch(input, init);
   });
@@ -43,7 +45,7 @@ async function challengeOf(verifier: string): Promise<string> {
 
 async function start(provider: OAuthProvider) {
   const verifier = crypto.randomUUID() + crypto.randomUUID();
-  const res = await api<OAuthStartResponse>("POST", "/v2/auth/oauth/start", {
+  const res = await api<OAuthStartResponse>("POST", "/auth/oauth/start", {
     body: { provider, claim_challenge: await challengeOf(verifier) },
   });
   expect(res.status).toBe(200);
@@ -52,7 +54,7 @@ async function start(provider: OAuthProvider) {
 }
 
 async function callback(provider: OAuthProvider, query: Record<string, string>) {
-  const res = await SELF.fetch(`${BASE}/v2/auth/oauth/${provider}/callback?${new URLSearchParams(query)}`, {
+  const res = await SELF.fetch(`${BASE}/auth/oauth/${provider}/callback?${new URLSearchParams(query)}`, {
     redirect: "manual",
   });
   expect(res.status).toBe(302);
@@ -63,7 +65,7 @@ async function callback(provider: OAuthProvider, query: Record<string, string>) 
 }
 
 const claim = (flow: string, code: string, claim_verifier: string, token?: string) =>
-  api<SessionResponse>("POST", "/v2/auth/oauth/claim", { token, body: { flow, code, claim_verifier } });
+  api<SessionResponse>("POST", "/auth/oauth/claim", { token, body: { flow, code, claim_verifier } });
 
 async function signIn(provider: OAuthProvider) {
   const started = await start(provider);
@@ -79,13 +81,23 @@ describe("signing in with Google or X", () => {
     expect(again.body.user.id).toBe(first.body.user.id);
   });
 
+  it("keeps the X username, and never stores X's tokens", async () => {
+    const { body } = await signIn("x");
+    expect(body.user).toMatchObject({ username: xName.replace("_", "-"), username_is_generated: false, verified: { x_username: xName } });
+    const tables = await env.JAMFUL_D1.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
+    for (const { name } of tables.results.filter((t) => !/^(_cf|sqlite|d1_migrations)/.test(t.name))) {
+      const rows = JSON.stringify((await env.JAMFUL_D1.prepare(`SELECT * FROM "${name}"`).all()).results);
+      expect(rows).not.toMatch(/x-access|x-refresh/);
+    }
+  });
+
   it("asks Google with PKCE, a nonce and only the address", async () => {
     const { url, flow } = await start("google");
     expect(url.origin).toBe("https://accounts.google.com");
     expect(url.searchParams.get("scope")).toBe("openid email");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("nonce")).toBe(flow);
-    expect(url.searchParams.get("redirect_uri")).toBe(`${BASE}/v2/auth/oauth/google/callback`);
+    expect(url.searchParams.get("redirect_uri")).toBe(`${BASE}/auth/oauth/google/callback`);
   });
 
   it("needs both the starter's verifier and the browser's code, once", async () => {
@@ -100,7 +112,7 @@ describe("signing in with Google or X", () => {
   it("adds only Bluesky to an account", async () => {
     const user = await newUser();
     for (const provider of ["google", "x"]) {
-      const res = await api("POST", "/v2/auth/oauth/start", {
+      const res = await api("POST", "/auth/oauth/start", {
         token: user.token,
         body: { provider, claim_challenge: await challengeOf("v") },
       });

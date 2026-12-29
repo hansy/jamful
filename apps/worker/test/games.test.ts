@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { api, approveGames } from "./helpers";
 
-const random = async () => (await api<RandomGamesResponse>("GET", "/v2/random")).body.games;
+const random = async () => (await api<RandomGamesResponse>("GET", "/random")).body.games;
 
 it("serves only approved games at random, without an account", async () => {
   expect(await random()).toEqual([]);

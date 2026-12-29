@@ -36,7 +36,7 @@ export const isPlausibleUsername = (name: string) => USERNAME_PATTERN.test(name.
 /** `after`: the `next` of the page before. */
 export const fetchProfile = (username: string, signal?: AbortSignal, after?: string) =>
   get<ProfileResponse>(
-    `/v2/people/${encodeURIComponent(username)}${after ? `?after=${encodeURIComponent(after)}` : ""}`,
+    `/people/${encodeURIComponent(username)}${after ? `?after=${encodeURIComponent(after)}` : ""}`,
     (body) => isUser(body.user) && typeof body.followers === "number" && Array.isArray(body.games),
     signal,
   );

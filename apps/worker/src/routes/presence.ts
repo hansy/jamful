@@ -21,7 +21,7 @@ function requireSid(value: unknown): string {
 export function registerPresenceRoutes(router: Router): void {
   // What friends see: only games the player has curated, and nothing while Hidden, whatever a browser
   // that has not heard of the latest change says.
-  router.post("/v2/presence", async ({ request, env }) => {
+  router.post("/presence", async ({ request, env }) => {
     await limitIp(env, request);
     const user = await requireUser(request, env);
     const body = await readJsonObject(request);
@@ -48,7 +48,7 @@ export function registerPresenceRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.post("/v2/presence/stop", async ({ request, env }) => {
+  router.post("/presence/stop", async ({ request, env }) => {
     await limitIp(env, request);
     const user = await requireUser(request, env);
     const sid = requireSid((await readJsonObject(request)).sid);
@@ -58,18 +58,18 @@ export function registerPresenceRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.get("/v2/feed", async ({ request, env }) => {
+  router.get("/feed", async ({ request, env }) => {
     const user = await requireUser(request, env);
     return json(await getFeed(env.JAMFUL_D1, user.id), 200, { "Cache-Control": "no-store" });
   });
 }
 
 /**
- * `GET /v2/dev/outbox?email=`: the latest code for an email, for local testing.
+ * `GET /dev/outbox?email=`: the latest code for an email, for local testing.
  * 404 unless EMAIL_DEV_OUTBOX=1 and the request host is local.
  */
 export function registerDevRoutes(router: Router): void {
-  router.get("/v2/dev/outbox", async ({ request, env, url }) => {
+  router.get("/dev/outbox", async ({ request, env, url }) => {
     if (!devFlag(env, request, "EMAIL_DEV_OUTBOX")) throw new ApiError("not_found");
     const email = normalizeEmail(url.searchParams.get("email") ?? "");
     const row = await env.JAMFUL_D1.prepare(`SELECT code FROM dev_email_outbox WHERE email = ?`)

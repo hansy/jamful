@@ -8,13 +8,13 @@ async function signedUp(): Promise<TestUser> {
   return user;
 }
 
-const save = (user: TestUser, games: unknown) => api("POST", "/v2/saved", { token: user.token, body: { games } });
+const save = (user: TestUser, games: unknown) => api("POST", "/saved", { token: user.token, body: { games } });
 const saved = async (user: TestUser) =>
-  (await api<SavedGamesResponse>("GET", "/v2/saved", { token: user.token })).body.games;
+  (await api<SavedGamesResponse>("GET", "/saved", { token: user.token })).body.games;
 const follow = (user: TestUser, username: string) =>
-  api("POST", "/v2/following", { token: user.token, body: { username } });
+  api("POST", "/following", { token: user.token, body: { username } });
 const follows = async (user: TestUser) =>
-  (await api<FollowsResponse>("GET", "/v2/following", { token: user.token })).body;
+  (await api<FollowsResponse>("GET", "/following", { token: user.token })).body;
 
 describe("saved games", () => {
   it("keeps origin and path only, once per game, for the owner alone", async () => {
@@ -23,12 +23,12 @@ describe("saved games", () => {
     expect((await save(a, [{ url: "https://game.example/play", title: "Renamed", saved_at: 9 }])).status).toBe(200);
     expect(await saved(a)).toEqual([{ url: "https://game.example/play", genres: [], cover: null, title: "Renamed", saved_at: 5, curated_at: null }]);
     expect(await saved(b)).toEqual([]);
-    await api("POST", "/v2/saved/remove", { token: a.token, body: { urls: ["https://game.example/play"] } });
+    await api("POST", "/saved/remove", { token: a.token, body: { urls: ["https://game.example/play"] } });
     expect(await saved(a)).toEqual([]);
   });
 
   it("refuses strangers, anonymous accounts and bad games", async () => {
-    expect((await api("GET", "/v2/saved")).status).toBe(401);
+    expect((await api("GET", "/saved")).status).toBe(401);
     expect((await save(await anonymousUser(), [{ url: "https://a.example" }])).body.error).toBe("unauthorized");
     const user = await signedUp();
     expect((await save(user, [{ url: "javascript:alert(1)" }])).body.error).toBe("invalid_request");
@@ -38,8 +38,8 @@ describe("saved games", () => {
 
 describe("curated games", () => {
   const curate = (user: TestUser, url: string, curated = true) =>
-    api("PUT", "/v2/saved/curated", { token: user.token, body: { url, curated } });
-  const profile = (user: TestUser) => api<ProfileResponse>("GET", `/v2/people/${user.me.username}`);
+    api("PUT", "/saved/curated", { token: user.token, body: { url, curated } });
+  const profile = (user: TestUser) => api<ProfileResponse>("GET", `/people/${user.me.username}`);
 
   it("shows everyone the curated ones and nobody the rest", async () => {
     const user = await signedUp();
@@ -55,7 +55,7 @@ describe("curated games", () => {
     expect((await profile(user)).body.games).toEqual([]);
     expect(await saved(user)).toHaveLength(2);
     await curate(user, "https://two.example");
-    await api("POST", "/v2/saved/remove", { token: user.token, body: { urls: ["https://two.example"] } });
+    await api("POST", "/saved/remove", { token: user.token, body: { urls: ["https://two.example"] } });
     expect((await profile(user)).body.games).toEqual([]);
   });
 
@@ -66,7 +66,7 @@ describe("curated games", () => {
     for (const url of urls) await curate(user, url);
     const order = async () => (await profile(user)).body.games.map((game) => game.url);
     const at = (url: string, curated_at: number) =>
-      api("PUT", "/v2/saved/curated", { token: user.token, body: { url, curated: true, curated_at } });
+      api("PUT", "/saved/curated", { token: user.token, body: { url, curated: true, curated_at } });
     await curate(user, urls[1]!, false);
     await at(urls[1]!, Date.now() - 60_000);
     expect(await order()).toEqual(urls);
@@ -96,7 +96,7 @@ describe("curated games", () => {
         .bind(at, user.id, `${url}%`)
         .run();
     };
-    const discover = async () => (await api<DiscoverResponse>("GET", "/v2/discover", { token: me.token })).body.games;
+    const discover = async () => (await api<DiscoverResponse>("GET", "/discover", { token: me.token })).body.games;
 
     await add(friend, "both", yesterday - 9000);
     await add(followed, "both", yesterday);
@@ -132,7 +132,7 @@ describe("curated games", () => {
         .run();
     };
     const discover = async () => {
-      const { games } = (await api<DiscoverResponse>("GET", "/v2/discover", { token: me!.token })).body;
+      const { games } = (await api<DiscoverResponse>("GET", "/discover", { token: me!.token })).body;
       const count: Record<string, number> = {};
       for (const game of games) count[game.title] = (count[game.title] ?? 0) + 1;
       return { count, order: [...new Set(games.map((game) => game.title))] };
@@ -152,20 +152,20 @@ describe("curated games", () => {
   it("keeps the follower count through everything that ends a follow", async () => {
     const [star, a, b, c] = [await signedUp(), await signedUp(), await signedUp(), await signedUp()];
     const followers = async () => (await profile(star)).body.followers;
-    const followStar = (who: TestUser) => api("POST", "/v2/following", { token: who.token, body: { username: star.me.username } });
+    const followStar = (who: TestUser) => api("POST", "/following", { token: who.token, body: { username: star.me.username } });
     await followStar(a);
     await followStar(a);
     expect(await followers()).toBe(1);
-    await api("DELETE", `/v2/following/${star.id}`, { token: a.token });
-    await api("DELETE", `/v2/following/${star.id}`, { token: a.token });
+    await api("DELETE", `/following/${star.id}`, { token: a.token });
+    await api("DELETE", `/following/${star.id}`, { token: a.token });
     expect(await followers()).toBe(0);
     for (const who of [a, b, c]) await followStar(who);
     expect(await followers()).toBe(3);
     // Blocking from either side.
-    await api("POST", "/v2/blocks", { token: star.token, body: { user_id: a.id } });
-    await api("POST", "/v2/blocks", { token: b.token, body: { user_id: star.id } });
+    await api("POST", "/blocks", { token: star.token, body: { user_id: a.id } });
+    await api("POST", "/blocks", { token: b.token, body: { user_id: star.id } });
     expect(await followers()).toBe(1);
-    await api("DELETE", "/v2/me", { token: c.token });
+    await api("DELETE", "/me", { token: c.token });
     expect(await followers()).toBe(0);
   });
 });
@@ -176,14 +176,14 @@ describe("following", () => {
     expect((await follow(a, b.me.username)).body.id).toBe(b.id);
     expect((await follow(a, b.me.username)).status).toBe(200);
     expect((await follows(a)).following.map((u) => u.id)).toEqual([b.id]);
-    expect((await api("GET", `/v2/people/${b.me.username}`)).body.followers).toBe(1);
+    expect((await api("GET", `/people/${b.me.username}`)).body.followers).toBe(1);
     expect((await follows(b)).following).toEqual([]);
-    expect((await api("GET", "/v2/friends", { token: a.token })).body.friends).toEqual([]);
+    expect((await api("GET", "/friends", { token: a.token })).body.friends).toEqual([]);
 
-    await api("DELETE", `/v2/followers/${a.id}`, { token: b.token });
+    await api("DELETE", `/followers/${a.id}`, { token: b.token });
     expect((await follows(a)).following).toEqual([]);
     await follow(a, b.me.username);
-    await api("DELETE", `/v2/following/${b.id}`, { token: a.token });
-    expect((await api("GET", `/v2/people/${b.me.username}`)).body.followers).toBe(0);
+    await api("DELETE", `/following/${b.id}`, { token: a.token });
+    expect((await api("GET", `/people/${b.me.username}`)).body.followers).toBe(0);
   });
 });

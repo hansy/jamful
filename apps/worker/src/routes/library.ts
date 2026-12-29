@@ -20,13 +20,13 @@ function userIdParam(params: Record<string, string>): string {
 export function registerLibraryRoutes(router: Router): void {
   // ---- Saved games: private, only ever the caller's own ----------------------
 
-  router.get("/v2/saved", async (c) => {
+  router.get("/saved", async (c) => {
     const user = await requireUser(c.request, c.env);
     const response: SavedGamesResponse = { games: await listSaved(c.env.JAMFUL_D1, user.id) };
     return json(response, 200, PRIVATE);
   });
 
-  router.post("/v2/saved", async (c) => {
+  router.post("/saved", async (c) => {
     const { request, env } = c;
     const user = await requireUser(c.request, c.env);
     const body = await readJsonObject(request);
@@ -36,7 +36,7 @@ export function registerLibraryRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.post("/v2/saved/remove", async (c) => {
+  router.post("/saved/remove", async (c) => {
     const { request, env } = c;
     const user = await requireUser(c.request, c.env);
     const body = await readJsonObject(request);
@@ -48,7 +48,7 @@ export function registerLibraryRoutes(router: Router): void {
 
   // ---- Curated: public ----------------------------------------------------------
 
-  router.put("/v2/saved/curated", async (c) => {
+  router.put("/saved/curated", async (c) => {
     const { request, env } = c;
     const user = await requireUser(c.request, c.env);
     const body = await readJsonObject(request);
@@ -69,29 +69,29 @@ export function registerLibraryRoutes(router: Router): void {
     return json(OK);
   });
 
-  router.get("/v2/people/:username", async ({ request, env, params, url }) => {
+  router.get("/people/:username", async ({ request, env, params, url }) => {
     await limitIp(env, request);
     return json(await getProfile(env.JAMFUL_D1, params.username ?? "", url.searchParams.get("after")), 200, { "Cache-Control": "public, max-age=60" });
   });
 
-  router.get("/v2/people/:username/relation", async ({ request, env, params }) => {
+  router.get("/people/:username/relation", async ({ request, env, params }) => {
     const user = await requireUser(request, env);
     return json(await relationTo(env.JAMFUL_D1, user.id, params.username ?? ""), 200, PRIVATE);
   });
 
-  router.get("/v2/discover", async (c) => {
+  router.get("/discover", async (c) => {
     const user = await requireUser(c.request, c.env);
     return json(await getDiscover(c.env.JAMFUL_D1, user.id), 200, PRIVATE);
   });
 
   // ---- Following ---------------------------------------------------------------
 
-  router.get("/v2/following", async (c) => {
+  router.get("/following", async (c) => {
     const user = await requireUser(c.request, c.env);
     return json(await listFollows(c.env.JAMFUL_D1, user.id, afterParam(c.url), searchParam(c.url)), 200, PRIVATE);
   });
 
-  router.post("/v2/following", async (c) => {
+  router.post("/following", async (c) => {
     const { request, env } = c;
     const user = await requireUser(c.request, c.env);
     const username = requireString(await readJsonObject(request), "username", 64);
@@ -101,14 +101,14 @@ export function registerLibraryRoutes(router: Router): void {
     return json(followed);
   });
 
-  router.delete("/v2/following/:userId", async (c) => {
+  router.delete("/following/:userId", async (c) => {
     const user = await requireUser(c.request, c.env);
     await unfollow(c.env.JAMFUL_D1, user.id, userIdParam(c.params));
     syncSoon(c, user.id);
     return json(OK);
   });
 
-  router.delete("/v2/followers/:userId", async (c) => {
+  router.delete("/followers/:userId", async (c) => {
     const user = await requireUser(c.request, c.env);
     const follower = userIdParam(c.params);
     await unfollow(c.env.JAMFUL_D1, follower, user.id);

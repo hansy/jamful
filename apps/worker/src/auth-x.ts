@@ -49,42 +49,6 @@ async function requestXToken(
   return { access_token: json.access_token };
 }
 
-/**
- * Redirect hosts produced by `identity.getRedirectURL()`:
- * - Chromium (Chrome, Edge): `https://<extension id>.chromiumapp.org/`. Extension ids are
- *   32 characters in `a-p`.
- * - Firefox: `https://<sha1(extension id) as 40 hex chars>.extensions.allizom.org/`.
- *   The host is built in toolkit/components/extensions/child/ext-identity.js from the
- *   `extensions.webextensions.identity.redirectDomain` pref (`extensions.allizom.org`).
- *   See https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/identity#getting_the_redirect_url
- * Firefox's optional loopback form (`http://127.0.0.1/mozoauth2/...`) is not accepted.
- */
-const EXTENSION_REDIRECT_HOSTS = [
-  /^[a-p]{32}\.chromiumapp\.org$/,
-  /^[0-9a-f]{40}\.extensions\.allizom\.org$/,
-] as const;
-
-/**
- * True only for an https extension redirect URL on one of the hosts above, with no
- * credentials, no explicit port, no query and no fragment. Any path is allowed
- * (`getRedirectURL(path)`), since the host itself can only be served to the extension.
- */
-export function isAllowedExtensionRedirectUri(redirectUri: string): boolean {
-  if (typeof redirectUri !== "string" || redirectUri.length > 1024) return false;
-  let u: URL;
-  try {
-    u = new URL(redirectUri);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== "https:") return false;
-  if (u.username || u.password || u.port) return false;
-  if (u.search || u.hash || redirectUri.includes("#") || redirectUri.includes("?")) return false;
-  // Reject backslashes and other characters the URL parser would silently normalize.
-  if (/[\\\s]/.test(redirectUri)) return false;
-  return EXTENSION_REDIRECT_HOSTS.some((pattern) => pattern.test(u.hostname));
-}
-
 export function buildXAuthorizationUrl(opts: {
   clientId: string;
   redirectUri: string;

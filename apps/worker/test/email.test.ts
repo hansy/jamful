@@ -8,8 +8,8 @@ function wrongCode(code: string): string {
   return code === "000000" ? "111111" : "000000";
 }
 
-const start = (email: unknown, ip?: string) => api("POST", "/v2/auth/email/start", { body: { email }, ip });
-const verify = (email: string, code: string) => api<SessionResponse>("POST", "/v2/auth/email/verify", { body: { email, code } });
+const start = (email: unknown, ip?: string) => api("POST", "/auth/email/start", { body: { email }, ip });
+const verify = (email: string, code: string) => api<SessionResponse>("POST", "/auth/email/verify", { body: { email, code } });
 
 describe("email codes (dev outbox)", () => {
   it("sends a 6-digit code and stores only a hash of it", async () => {
@@ -84,7 +84,7 @@ describe("email sign-in and sign-up (dev outbox)", () => {
     expect(res.body.token_type).toBe("Bearer");
     expect(res.body.user.id).toBe(user.id);
     expect(res.body.user.username).toBe(name);
-    const me = await api<Me>("GET", "/v2/me", { token: res.body.access_token });
+    const me = await api<Me>("GET", "/me", { token: res.body.access_token });
     expect(me.body.id).toBe(user.id);
   });
 
@@ -92,16 +92,16 @@ describe("email sign-in and sign-up (dev outbox)", () => {
     const email = freshEmail();
     const count = async () => (await env.JAMFUL_D1.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>())!.n;
     const before = await count();
-    await api("POST", "/v2/auth/email/start", { body: { email } });
+    await api("POST", "/auth/email/start", { body: { email } });
     const code = wrongCode(await outboxCode(email));
-    expect((await api("POST", "/v2/auth/email/verify", { body: { email, code } })).body.error).toBe("code_invalid");
+    expect((await api("POST", "/auth/email/verify", { body: { email, code } })).body.error).toBe("code_invalid");
     expect(await count()).toBe(before);
   });
 });
 
 describe("dev outbox guard", () => {
   it("is 404 on a non-local host even with the flag set", async () => {
-    const res = await api("GET", "/v2/dev/outbox?email=a@example.com", { base: "https://api.jamful.social" });
+    const res = await api("GET", "/dev/outbox?email=a@example.com", { base: "https://api.jamful.social" });
     expect(res.status).toBe(404);
     expect(res.body.error).toBe("not_found");
   });
@@ -109,7 +109,7 @@ describe("dev outbox guard", () => {
   it("is 404 when EMAIL_DEV_OUTBOX is unset, and email start then needs the EMAIL binding", async () => {
     const prodEnv = { ...env, EMAIL_DEV_OUTBOX: undefined } as unknown as Env;
     const ctx = createExecutionContext();
-    const res = await worker.fetch(new Request("http://localhost/v2/dev/outbox?email=a@example.com"), prodEnv, ctx);
+    const res = await worker.fetch(new Request("http://localhost/dev/outbox?email=a@example.com"), prodEnv, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(404);
   });
@@ -123,7 +123,7 @@ describe("dev outbox guard", () => {
     const prodEnv = { ...env, EMAIL_DEV_OUTBOX: undefined, EMAIL: { send } } as unknown as Env;
     const ctx = createExecutionContext();
     const res = await worker.fetch(
-      new Request("https://api.jamful.social/v2/auth/email/start", {
+      new Request("https://api.jamful.social/auth/email/start", {
         method: "POST",
         headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.9" },
         body: JSON.stringify({ email }),

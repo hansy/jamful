@@ -11,7 +11,7 @@ async function raw(path: string, init: { method?: string; body?: string; content
   return { status: res.status, body: (await res.json()) as { error?: string; message?: string; ok?: boolean } };
 }
 
-describe("v2 JSON bodies require Content-Type: application/json", () => {
+describe("JSON bodies require Content-Type: application/json", () => {
   const email = JSON.stringify({ email: "someone@example.com" });
 
   it.each([
@@ -20,16 +20,16 @@ describe("v2 JSON bodies require Content-Type: application/json", () => {
     ["multipart", "multipart/form-data; boundary=x"],
     ["missing", null],
   ])("rejects %s on an unauthenticated route", async (_label, contentType) => {
-    const res = await raw("/v2/auth/email/start", { body: email, contentType, origin: "https://evil.com" });
+    const res = await raw("/auth/email/start", { body: email, contentType, origin: "https://evil.com" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "invalid_request", message: "Content-Type must be application/json." });
   });
 
   it("applies to authenticated body routes too", async () => {
     const user = await newUser();
-    const res = await raw("/v2/friends", { body: JSON.stringify({ code: "K7M2QX" }), contentType: "text/plain", token: user.token });
+    const res = await raw("/friends", { body: JSON.stringify({ code: "K7M2QX" }), contentType: "text/plain", token: user.token });
     expect(res.body.error).toBe("invalid_request");
-    const name = await raw("/v2/me/username", { method: "PUT", body: JSON.stringify({ username: "someone-new" }), contentType: "text/plain", token: user.token });
+    const name = await raw("/me/username", { method: "PUT", body: JSON.stringify({ username: "someone-new" }), contentType: "text/plain", token: user.token });
     expect(name.body.error).toBe("invalid_request");
   });
 });

@@ -14,7 +14,7 @@ import { resolveXUser } from "./x-account";
 
 /** Signing in with Google, X or Bluesky in an ordinary tab. The steps are in packages/shared/src/social.ts. */
 
-const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 type Identity =
@@ -70,7 +70,7 @@ export async function startOAuth(
   const clientId = requireVar(env, input.provider === "google" ? "GOOGLE_CLIENT_ID" : "X_CLIENT_ID");
   const flow = randomToken();
   const codeVerifier = randomToken();
-  const redirectUri = `${apiOrigin}/v2/auth/oauth/${input.provider}/callback`;
+  const redirectUri = `${apiOrigin}/auth/oauth/${input.provider}/callback`;
   await keepFlow(env, { ...input, flow, redirectUri, codeVerifier, atprotoState: null });
   const codeChallenge = await sha256(codeVerifier);
   if (input.provider === "x") {

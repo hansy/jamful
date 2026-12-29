@@ -42,14 +42,14 @@ export type TestUser = { token: string; me: Me; id: string };
 
 /** Someone signed up with an email code, which is the way tests can. */
 export async function newUser(email = freshEmail()): Promise<TestUser> {
-  expect((await api("POST", "/v2/auth/email/start", { body: { email } })).status).toBe(200);
+  expect((await api("POST", "/auth/email/start", { body: { email } })).status).toBe(200);
   const code = await outboxCode(email);
-  const res = await api<SessionResponse>("POST", "/v2/auth/email/verify", { body: { email, code } });
+  const res = await api<SessionResponse>("POST", "/auth/email/verify", { body: { email, code } });
   expect(res.status).toBe(200);
   return { token: res.body.access_token, me: res.body.user, id: res.body.user.id };
 }
 
-/** An account with no way to sign in, as `POST /v2/auth/anonymous` once made, and its token. */
+/** An account with no way to sign in, as `POST /auth/anonymous` once made, and its token. */
 export async function anonymousUser(): Promise<TestUser> {
   const id = `usr_${crypto.randomUUID()}`;
   const name = uniqueName("anon");
@@ -69,23 +69,23 @@ export function freshEmail(): string {
 }
 
 export async function outboxCode(email: string): Promise<string> {
-  const res = await api<{ code: string }>("GET", `/v2/dev/outbox?email=${encodeURIComponent(email)}`);
+  const res = await api<{ code: string }>("GET", `/dev/outbox?email=${encodeURIComponent(email)}`);
   expect(res.status).toBe(200);
   return res.body.code;
 }
 
 export async function claimUsername(user: TestUser, username: string): Promise<ApiResult<Me>> {
-  return api<Me>("PUT", "/v2/me/username", { token: user.token, body: { username } });
+  return api<Me>("PUT", "/me/username", { token: user.token, body: { username } });
 }
 
 export async function friendCode(user: TestUser): Promise<string> {
-  const res = await api<{ code: string }>("GET", "/v2/friend-code", { token: user.token });
+  const res = await api<{ code: string }>("GET", "/friend-code", { token: user.token });
   expect(res.status).toBe(200);
   return res.body.code;
 }
 
 export async function addByCode(user: TestUser, code: string): Promise<ApiResult> {
-  return api("POST", "/v2/friends", { token: user.token, body: { code } });
+  return api("POST", "/friends", { token: user.token, body: { code } });
 }
 
 export async function befriend(a: TestUser, b: TestUser): Promise<void> {

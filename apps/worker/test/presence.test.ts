@@ -5,12 +5,12 @@ import { api, befriend, env, freshIp, anonymousUser, newUser, type TestUser } fr
 const newSid = () => crypto.randomUUID();
 
 const curate = async (user: TestUser, url: string) => {
-  await api("POST", "/v2/saved", { token: user.token, body: { games: [{ url, title: "G", saved_at: 1 }] } });
-  await api("PUT", "/v2/saved/curated", { token: user.token, body: { url, curated: true } });
+  await api("POST", "/saved", { token: user.token, body: { games: [{ url, title: "G", saved_at: 1 }] } });
+  await api("PUT", "/saved/curated", { token: user.token, body: { url, curated: true } });
 };
 const arrive = (user: TestUser | null, body: unknown, base?: string) =>
-  api("POST", "/v2/presence", { token: user?.token, body, base });
-const stop = (user: TestUser, sid: string) => api("POST", "/v2/presence/stop", { token: user.token, body: { sid } });
+  api("POST", "/presence", { token: user?.token, body, base });
+const stop = (user: TestUser, sid: string) => api("POST", "/presence/stop", { token: user.token, body: { sid } });
 const rows = async (userId: string) =>
   (await env.JAMFUL_D1.prepare("SELECT * FROM presence_current WHERE user_id = ?").bind(userId).all()).results;
 
@@ -19,7 +19,7 @@ describe("presence", () => {
     const [player, friend] = [await newUser(), await newUser()];
     await befriend(player, friend);
     await curate(player, "https://example.com/Game");
-    const feed = async () => (await api<FeedResponse>("GET", "/v2/feed", { token: friend.token })).body.entries;
+    const feed = async () => (await api<FeedResponse>("GET", "/feed", { token: friend.token })).body.entries;
     const sid = newSid();
 
     expect((await arrive(player, { url: "https://Example.com/Game/?q=secret", sid, title: "Cool\u0000 Game" })).status).toBe(200);
@@ -40,15 +40,15 @@ describe("presence", () => {
   it("is only for curated games, whichever browser says so", async () => {
     const [player, friend] = [await newUser(), await newUser()];
     await befriend(player, friend);
-    const feed = async () => (await api<FeedResponse>("GET", "/v2/feed", { token: friend.token })).body.entries;
+    const feed = async () => (await api<FeedResponse>("GET", "/feed", { token: friend.token })).body.entries;
     const url = "https://example.com/two-browsers";
     const body = { url, sid: newSid() };
     expect((await arrive(player, body)).status).toBe(404);
     expect(await feed()).toEqual([]);
 
     for (const undo of [
-      () => api("PUT", "/v2/saved/curated", { token: player.token, body: { url, curated: false } }),
-      () => api("POST", "/v2/saved/remove", { token: player.token, body: { urls: [url] } }),
+      () => api("PUT", "/saved/curated", { token: player.token, body: { url, curated: false } }),
+      () => api("POST", "/saved/remove", { token: player.token, body: { urls: [url] } }),
     ]) {
       await curate(player, url);
       expect((await arrive(player, body)).status).toBe(200);
@@ -62,15 +62,15 @@ describe("presence", () => {
   it("shows nothing while Hidden, whichever browser says so", async () => {
     const [player, friend] = [await newUser(), await newUser()];
     await befriend(player, friend);
-    const feed = async () => (await api<FeedResponse>("GET", "/v2/feed", { token: friend.token })).body.entries;
-    const hide = (hidden: unknown) => api("PUT", "/v2/me/hidden", { token: player.token, body: { hidden } });
+    const feed = async () => (await api<FeedResponse>("GET", "/feed", { token: friend.token })).body.entries;
+    const hide = (hidden: unknown) => api("PUT", "/me/hidden", { token: player.token, body: { hidden } });
     const body = { url: "https://example.com/hidden", sid: newSid() };
     await curate(player, body.url);
     expect((await arrive(player, body)).status).toBe(200);
     expect((await hide(true)).body.hidden).toBe(true);
     expect(await feed()).toEqual([]);
     expect((await arrive(player, body)).status).toBe(404);
-    expect((await api("GET", "/v2/me", { token: player.token })).body.hidden).toBe(true);
+    expect((await api("GET", "/me", { token: player.token })).body.hidden).toBe(true);
     expect((await hide("no")).status).toBe(400);
     expect((await hide(false)).status).toBe(200);
     expect((await arrive(player, body)).status).toBe(200);
@@ -80,8 +80,8 @@ describe("presence", () => {
   it("is for accounts that signed up", async () => {
     const body = { url: "https://example.com/v", sid: newSid() };
     expect((await arrive(null, body)).status).toBe(401);
-    expect((await api("POST", "/v2/presence", { token: "junk", body })).status).toBe(401);
-    expect((await api("POST", "/v2/presence/stop", { body: { sid: body.sid } })).status).toBe(401);
+    expect((await api("POST", "/presence", { token: "junk", body })).status).toBe(401);
+    expect((await api("POST", "/presence/stop", { body: { sid: body.sid } })).status).toBe(401);
     const anon = await anonymousUser();
     expect((await arrive(anon, body)).body.error).toBe("unauthorized");
     expect(await rows(anon.id)).toEqual([]);
@@ -102,7 +102,7 @@ describe("presence", () => {
     const ip = freshIp();
     let status = 200;
     for (let i = 0; i < 260 && status !== 429; i += 1) {
-      status = (await api("POST", "/v2/presence/stop", { ip, body: {} })).status;
+      status = (await api("POST", "/presence/stop", { ip, body: {} })).status;
     }
     expect(status).toBe(429);
   });
@@ -111,7 +111,7 @@ describe("presence", () => {
     const player = await newUser();
     await curate(player, "https://example.com/d");
     expect((await arrive(player, { url: "https://example.com/d", sid: newSid() })).status).toBe(200);
-    expect((await api("DELETE", "/v2/me", { token: player.token })).status).toBe(200);
+    expect((await api("DELETE", "/me", { token: player.token })).status).toBe(200);
     expect(await rows(player.id)).toEqual([]);
   });
 });

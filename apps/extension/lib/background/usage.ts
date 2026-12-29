@@ -2,7 +2,7 @@
  * Anonymous daily usage reports (background only).
  *
  * Activity is recorded per UTC day into a local log, and each finished day is
- * sent once as a `UsageReportRequest` to `POST /v2/usage`: no Authorization
+ * sent once as a `UsageReportRequest` to `POST /usage`: no Authorization
  * header, no install or account id, nothing finer than a day. Recording and
  * sending happen only while reporting is active (see `isUsageActive`).
  */

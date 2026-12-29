@@ -8,7 +8,7 @@ export const PRESENCE_LEASE_MS = 12 * 60_000;
 /** A random id for one visit to one game. Secret to the browser: it can end the visit. */
 export const VISIT_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** `POST /v2/presence` starts or renews a visit. Returns `OkResponse`. */
+/** `POST /presence` starts or renews a visit. Returns `OkResponse`. */
 export type PresenceRequest = {
   /** Page URL of the game. The server keeps only origin + path. */
   url: string;
@@ -17,5 +17,5 @@ export type PresenceRequest = {
   title?: string;
 };
 
-/** `POST /v2/presence/stop` ends it. Returns `OkResponse`. */
+/** `POST /presence/stop` ends it. Returns `OkResponse`. */
 export type PresenceStopRequest = { sid: string };

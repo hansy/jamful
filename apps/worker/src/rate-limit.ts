@@ -25,7 +25,6 @@ export const RATE_LIMITS = {
   oauthPerIp: { limit: 60, windowMs: HOUR },
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
-  xTokenPerIp: { limit: 30, windowMs: HOUR },
   avatarPerUser: { limit: 120, windowMs: HOUR },
   usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;

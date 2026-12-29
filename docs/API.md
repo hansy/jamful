@@ -1,4 +1,4 @@
-# Jamful Social v2 spec
+# Jamful server and API
 
 How the server and extension behave underneath: privacy rules, API and permissions. **`docs/DESIGN.md` is
 newer and wins** where the two disagree about what Jamful shows or does. This file supersedes
@@ -44,34 +44,32 @@ Decisions already made by the product owner (do not relitigate):
 
 ## 3. Backend (apps/worker)
 
-All new routes live under `/v2`. Request and response bodies are the types in `social.ts`.
+Request and response bodies are the types in `social.ts`.
 Errors are `ApiErrorResponse` with an `ApiErrorCode`. CORS must allow
 `GET, POST, PUT, PATCH, DELETE, OPTIONS`.
 
-### 3.1 Legacy v1 routes
+### 3.1 Versions
 
-Version 0.1.2 of the extension is live in the Chrome Web Store and calls the unversioned routes.
-Keep those paths responding with valid, empty shapes so old installs do not throw:
-`GET /feed` returns `[]`, `POST /presence/heartbeat` and `/presence/stop` return `{ ok: true }` and do
-nothing, `GET /users/directory` returns `{ users: [] }`, `GET /games` returns `[]`,
-follow routes return `{ ok: true }` and do nothing, `/graph/*` keeps its current behavior,
-`/auth/x/*` (v1) keeps issuing a session in the old response shape without storing a refresh token.
-`GET /health` stays.
+Addresses carry no version (the owner's decision, 2026-12-28). Change routes only in ways that older extensions can
+ignore: new routes, new fields, new optional parameters. If something ever has to break, have the extension send a
+date in a header, as Stripe does, and treat a request without one as the oldest version.
+
+`GET /health` says whether the server is up.
 
 ### 3.2 Sessions
 
-JWT (`auth-jwt.ts`) with `sub` = user id, 30-day expiry. `GET /v2/me` returns a refreshed token in a
+JWT (`auth-jwt.ts`) with `sub` = user id, 30-day expiry. `GET /me` returns a refreshed token in a
 response header. Every account has signed up with an email code, Google, X or Bluesky; a token for one with no
 way to sign in is `unauthorized`.
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `GET /v2/me` | yes | Returns `Me`. |
-| `PUT /v2/me/avatar` | yes | Body `{ avatar }`. Returns `Me`. |
-| `PUT /v2/me/hidden` | yes | Body `{ hidden }`. Hidden ends the visit friends see and refuses new ones. Returns `Me`. |
-| `DELETE /v2/me` | yes | Deletes the account and everything attached to it. |
+| `GET /me` | yes | Returns `Me`. |
+| `PUT /me/avatar` | yes | Body `{ avatar }`. Returns `Me`. |
+| `PUT /me/hidden` | yes | Body `{ hidden }`. Hidden ends the visit friends see and refuses new ones. Returns `Me`. |
+| `DELETE /me` | yes | Deletes the account and everything attached to it. |
 
-Google, X and Bluesky sign-in in a tab (`/v2/auth/oauth/*`) is in `docs/ATPROTO.md`. Signed in, only Bluesky
+Google, X and Bluesky sign-in in a tab (`/auth/oauth/*`) is in `docs/ATPROTO.md`. Signed in, only Bluesky
 can be added to the account.
 
 X sign-in rules:
@@ -83,8 +81,8 @@ X sign-in rules:
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `POST /v2/auth/email/start` | none | Body `{ email }`. Always sends a code and returns `{ ok: true }`. |
-| `POST /v2/auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
+| `POST /auth/email/start` | none | Body `{ email }`. Always sends a code and returns `{ ok: true }`. |
+| `POST /auth/email/verify` | none | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
   `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email address and per IP.
@@ -92,7 +90,7 @@ X sign-in rules:
   follow current docs). Sender domain is `jamful.social`.
 - Dev mode: when the var `EMAIL_DEV_OUTBOX=1` is set (only ever in `.env.local`, written by
   `scripts/dev-setup.ts`), do not send. Store the plaintext code in a dev table and expose
-  `GET /v2/dev/outbox?email=` returning `{ code }`. That route must return 404 when the var is unset.
+  `GET /dev/outbox?email=` returning `{ code }`. That route must return 404 when the var is unset.
   It must be impossible to enable in production config.
 
 ### 3.4 Usernames
@@ -112,18 +110,18 @@ X sign-in rules:
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `GET /v2/usernames/check?name=` | yes | `UsernameCheckResponse`. Rate limited. |
-| `PUT /v2/me/username` | yes | Body `{ username }`. Returns `Me`. |
+| `GET /usernames/check?name=` | yes | `UsernameCheckResponse`. Rate limited. |
+| `PUT /me/username` | yes | Body `{ username }`. Returns `Me`. |
 
 ### 3.5 Friends, friend codes, blocks
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `GET /v2/friends?after=&q=` | yes | `FriendsResponse`: `PEOPLE_PAGE` at a time, by username. `next` is what `after` takes for the following page, null at the end. `q` keeps those with it in their username. `GET /v2/following` takes both too. |
-| `POST /v2/friends` | yes | Body `{ code }`. `AddFriendResponse`. Both friendship rows at once. `added` is false when they already were friends. |
-| `DELETE /v2/friends/:userId` | yes | Unfriend (both rows). |
-| `GET /v2/friend-code` | yes | `FriendCodeResponse`: your own, made the first time. |
-| `GET /v2/blocks`, `POST /v2/blocks`, `DELETE /v2/blocks/:userId` | yes | Blocking. Nothing in the extension or website uses them now. |
+| `GET /friends?after=&q=` | yes | `FriendsResponse`: `PEOPLE_PAGE` at a time, by username. `next` is what `after` takes for the following page, null at the end. `q` keeps those with it in their username. `GET /following` takes both too. |
+| `POST /friends` | yes | Body `{ code }`. `AddFriendResponse`. Both friendship rows at once. `added` is false when they already were friends. |
+| `DELETE /friends/:userId` | yes | Unfriend (both rows). |
+| `GET /friend-code` | yes | `FriendCodeResponse`: your own, made the first time. |
+| `GET /blocks`, `POST /blocks`, `DELETE /blocks/:userId` | yes | Blocking. Nothing in the extension or website uses them now. |
 
 Rules:
 - One permanent code per account: `FRIEND_CODE_LENGTH` characters of `FRIEND_CODE_ALPHABET`, read with
@@ -137,10 +135,10 @@ Rules:
 
 | Route | Auth | Behavior |
 |---|---|---|
-| `POST /v2/presence` | yes | Body `PresenceRequest`. Starts or renews a visit. `not_found` unless the player has curated the game and is not Hidden; changing either ends the visit at once. |
-| `POST /v2/presence/stop` | yes | Body `PresenceStopRequest`. Ends it. |
-| `GET /v2/feed` | yes | `FeedResponse`: friends playing now. |
-| `POST /v2/squad/{sync,invite,join,decline,ready,leave}` | yes | Every one answers with `SquadState`. Rules in `squad.ts`. A game is only ever one of the approved ones. |
+| `POST /presence` | yes | Body `PresenceRequest`. Starts or renews a visit. `not_found` unless the player has curated the game and is not Hidden; changing either ends the visit at once. |
+| `POST /presence/stop` | yes | Body `PresenceStopRequest`. Ends it. |
+| `GET /feed` | yes | `FeedResponse`: friends playing now. |
+| `POST /squad/{sync,invite,join,decline,ready,leave}` | yes | Every one answers with `SquadState`. Rules in `squad.ts`. A game is only ever one of the approved ones. |
 
 - Validate `url`: `https:` on a public host only, except `http://localhost` and `http://127.0.0.1`
   when `ALLOW_INSECURE_GAME_URLS=1` is set (dev only). Normalize to origin + path, max 512 chars.
@@ -166,7 +164,7 @@ cost, lost data, and the rules of friends, squads and curated games.
 
 Contract: `UsageReportRequest` in `social.ts`.
 
-- `POST /v2/usage`, no auth, returns `OkResponse`. Validate, add to per-game, per-day counters,
+- `POST /usage`, no auth, returns `OkResponse`. Validate, add to per-game, per-day counters,
   discard the report. Nothing links a report to a user. The IP is used only for the rate limit, as a
   keyed hash held at most 2 days.
 - Games count under their address. Totals for an address with few players that is not in `games` are
@@ -206,10 +204,10 @@ How the background, storage and pages fit together is in `apps/extension/README.
 - A tab's address is readable only after a click on Jamful there. Tabs Jamful opened are remembered. So a
   game someone goes to themselves counts, and shows to friends, only once they click Jamful on it. A game
   that loads another page of its own can drop off until the next click. Play time is counted on the device for everyone.
-- Presence: `POST /v2/presence` after half a minute on a game, renewed every `PRESENCE_RENEW_MS`, and
-  `POST /v2/presence/stop` on leaving. Only on a game the player has curated, signed up and
+- Presence: `POST /presence` after half a minute on a game, renewed every `PRESENCE_RENEW_MS`, and
+  `POST /presence/stop` on leaving. Only on a game the player has curated, signed up and
   not Hidden.
-- Random game is picked on the device from a batch of `RANDOM_BATCH` approved games (`GET /v2/random`, the
+- Random game is picked on the device from a batch of `RANDOM_BATCH` approved games (`GET /random`, the
   same for everyone, no session sent). A new batch is asked for once the old one is an hour old or used up.
 
 ### 4.4 Website messages
