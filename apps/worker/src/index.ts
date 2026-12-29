@@ -2,6 +2,7 @@ import { resolveHandle, syncDue } from "./atproto/sync";
 import { removeOldRateLimits, removeOldSignIns, removeUnusedAccounts } from "./cleanup";
 import { ApiError, corsHeaders, errorResponse, json, withCors } from "./http";
 import { logWorkerError } from "./public-errors";
+import { limitIp } from "./rate-limit";
 import { Router } from "./router";
 import { registerAccountRoutes } from "./routes/account";
 import { registerGamesRoutes } from "./routes/games";
@@ -30,6 +31,7 @@ registerUsageRoutes(router);
 registerDevRoutes(router);
 
 async function handleFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  await limitIp(env, request, env.REQUEST_LIMIT);
   const url = new URL(request.url);
   const handle = await resolveHandle(env, url);
   if (handle) return handle;

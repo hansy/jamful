@@ -48,9 +48,15 @@
   ],
   // Retries AT Protocol writes that didn't get through.
   "triggers": { "crons": ["*/5 * * * *"] },
-  // Per-IP brake on the presence and public profile routes, with no database writes.
-  // Generous because a school shares one address.
+  // Per-IP brakes, with no database writes. Generous because a school shares one address.
   "ratelimits": [
+    // Every request. An open popup in a squad makes 30 a minute.
+    {
+      "name": "REQUEST_LIMIT",
+      "namespace_id": "1002",
+      "simple": { "limit": 600, "period": 60 },
+    },
+    // Presence, public profiles, Random game and Discover.
     {
       "name": "IP_LIMIT",
       "namespace_id": "1001",

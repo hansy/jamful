@@ -100,7 +100,8 @@ X sign-in rules:
 | `POST /auth/email/verify` | optional | Body `{ email, code }`. Returns `SessionResponse` for the account with that email, creating a verified one if none. |
 
 - Normalize email with trim + lowercase. Codes expire after `EMAIL_CODE_TTL_MS`, allow
-  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Rate limit sends and tries per email address and per IP.
+  `EMAIL_CODE_MAX_ATTEMPTS`, are stored hashed, and are single use. Sends and tries are rate limited per email
+  address and per IP. All of Jamful sends at most 500 codes an hour (`emailSendTotal`).
 - Production sending uses Cloudflare Email Service (load the `cloudflare-email-service` skill and
   follow current docs). Sender domain is `jamful.social`.
 - Dev mode: when the var `EMAIL_DEV_OUTBOX=1` is set (only ever in `.env.local`, written by

@@ -23,6 +23,8 @@ export const RATE_LIMITS = {
   friendCodesPerIp: { limit: 60, windowMs: HOUR },
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
   emailSendPerIp: { limit: 60, windowMs: HOUR },
+  /** All of Jamful together, far above normal use. Many computers at once could otherwise send any number. */
+  emailSendTotal: { limit: 500, windowMs: HOUR },
   emailVerifyPerIp: { limit: 60, windowMs: HOUR },
   /** Over all the codes sent to one address, so guessing goes nowhere from any number of places. */
   emailVerifyPerEmail: { limit: 20, windowMs: DAY },
@@ -88,11 +90,11 @@ export async function enforceRateLimit(
  * Per-IP limit held in memory at the edge, so it costs no D1 writes. It is only
  * a brake on abuse: without the binding, requests are served.
  */
-export async function limitIp(env: Env, request: Request): Promise<void> {
-  if (!env.IP_LIMIT || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
+export async function limitIp(env: Env, request: Request, limiter: RateLimit | undefined = env.IP_LIMIT): Promise<void> {
+  if (!limiter || devFlag(env, request, "DEV_RELAX_RATE_LIMITS")) return;
   let allowed = true;
   try {
-    allowed = (await env.IP_LIMIT.limit({ key: clientIp(request) })).success;
+    allowed = (await limiter.limit({ key: clientIp(request) })).success;
   } catch (error) {
     logWorkerError("rate limiter unavailable", error);
   }

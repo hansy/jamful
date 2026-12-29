@@ -81,6 +81,7 @@ export function registerAccountRoutes(router: Router): void {
     const email = normalizeEmail(body.email);
     await enforceRateLimit(env, request, "emailSendPerIp", clientIp(request));
     await enforceRateLimit(env, request, "emailSendPerEmail", email);
+    await enforceRateLimit(env, request, "emailSendTotal", "all");
     await issueEmailCode(env, request, email);
     return json(OK);
   });

@@ -3,7 +3,7 @@
 Cloudflare Worker behind `https://api.jamful.social`. It serves the API
 (contract in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`, spec in `docs/API.md`).
 
-Bindings: D1 `JAMFUL_D1`, rate limiter `IP_LIMIT`, Email Service `EMAIL` (`send_email`).
+Bindings: D1 `JAMFUL_D1`, rate limiters `REQUEST_LIMIT` and `IP_LIMIT`, Email Service `EMAIL` (`send_email`).
 
 ## Run locally
 
@@ -126,8 +126,8 @@ Request and response types are in `packages/shared/src/social.ts`, `squad.ts` an
 
 - Presence is one `presence_current` row per account. The extension sends nothing while the player
   is Hidden, and the feed ignores rows older than the lease.
-- Presence and public profile requests are limited per IP (120 a minute) by the `ratelimits`
-  binding, with no D1 writes.
+- The `ratelimits` bindings limit each IP with no D1 writes: 600 requests a minute of any kind, and 120 a minute
+  for presence, public profiles, Random game and Discover together.
 - Squads are only in D1 (`squads`, `squad_members`, `squad_invites`), and nothing runs on a timer:
   whoever reads a squad first removes members and invites that are too old, and moves it if that
   leaves everyone ready. The rules are in `packages/shared/src/squad.ts` and `src/squads.ts`.

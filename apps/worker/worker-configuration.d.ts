@@ -8,6 +8,7 @@ declare namespace Cloudflare {
 	interface Env {
 		JAMFUL_D1: D1Database;
 		EMAIL: SendEmail;
+		REQUEST_LIMIT: RateLimit;
 		IP_LIMIT: RateLimit;
 		SITE_URL: "https://jamful.social";
 		API_URL: "https://api.jamful.social";

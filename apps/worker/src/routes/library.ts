@@ -81,6 +81,7 @@ export function registerLibraryRoutes(router: Router): void {
   });
 
   router.get("/discover", async (c) => {
+    await limitIp(c.env, c.request);
     const user = await requireUser(c.request, c.env);
     return json(await getDiscover(c.env.JAMFUL_D1, user.id, isAnonymous(user) ? DISCOVER_ANONYMOUS_GAMES : undefined), 200, PRIVATE);
   });
