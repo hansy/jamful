@@ -1,7 +1,7 @@
 # Jamful API worker
 
 Cloudflare Worker behind `https://api.jamful.social`. It serves the API
-(contract in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`, spec in `docs/API.md`).
+(routes and rules in `docs/API.md`).
 
 Bindings: D1 `JAMFUL_D1`, rate limiters `REQUEST_LIMIT` and `IP_LIMIT`, Email Service `EMAIL` (`send_email`).
 
@@ -72,73 +72,13 @@ The outbox holds the latest code per address and returns 404 when
 
 | Script | What it does |
 |---|---|
-| `bun run test` | vitest + `@cloudflare/vitest-plugin` (Workers runtime, D1) |
-| `bun run typecheck` | `tsc` for `src/` and `test/` |
 | `bun run build` | `wrangler deploy --dry-run` |
 | `bun run cf-types` | regenerate `worker-configuration.d.ts` (reads `.env.example` for secret names) |
 | `bun run migrate:local` | apply D1 migrations to the local database |
 
-Tests pin every env value in `vitest.config.ts`, so `.env.local` does not affect them.
-
-## Sessions
-
-An account without email, Google, X or Bluesky is anonymous. Signing in with its token makes it a Jamful account, or
-moves what it has to the one there already is (`src/sign-in.ts`).
-
-`Authorization: Bearer <jwt>`, HS256, `sub` = user id, 30-day expiry (two years for an anonymous account). `GET /me` returns
-a fresh 30-day token in the `X-Jamful-Access-Token` response header (exposed via CORS).
-Clients should replace their stored token with it, so active users never expire.
-
-## Routes
-
-Request and response types are in `packages/shared/src/social.ts`, `squad.ts` and `presence.ts`. Errors are
-`{ error, message }`.
-
-| Route | Auth | Notes |
-|---|---|---|
-| `POST /auth/anonymous` | none | `{}`. Makes an anonymous account. 60 an hour per IP. |
-| `GET /me` | yes | `Me`, plus a refreshed token in `X-Jamful-Access-Token` |
-| `DELETE /me` | yes | Deletes the account. |
-| `PUT /me/avatar` | yes | `{ avatar }` from `packAvatar`, stored re-packed → `Me`. 120 an hour. |
-| `PUT /me/hidden` | yes | `{ hidden }` → `Me`. Friends see nothing they play, from any browser |
-| `POST /auth/email/start`, `POST /auth/email/verify` | optional | Sign in or sign up by email. A code is always sent. |
-| `POST /auth/oauth/start`, `POST /auth/oauth/claim` | optional | Google, X or Bluesky sign-in, or adding Bluesky to the signed-in account. Bluesky needs a `handle`. |
-| `GET /auth/oauth/:provider/callback` | none | Where Google, X and Bluesky send the browser back |
-| `GET /oauth/client-metadata.json` | none | Tells other AT Protocol servers who Jamful is |
-| `DELETE /me/bluesky` | yes | Disconnects Bluesky → `Me`. Refused if it is the only way to sign in. |
-| `GET /usernames/check`, `PUT /me/username` | yes | Username availability and rename |
-| `GET /friends`, `POST /friends`, `DELETE /friends/:id` | yes | Friends, `PEOPLE_PAGE` at a time by username (`?after=`), or those with `?q=` in theirs. `{ code }` adds one at once. |
-| `GET /blocks`, `POST /blocks`, `DELETE /blocks/:id` | yes | Blocks. No app uses them now. |
-| `GET /friend-code` | yes | Your own friend code |
-| `GET /saved`, `POST /saved`, `POST /saved/remove` | yes | Your saved games, up to 100 changes at a time. Nobody else can see them. |
-| `PUT /saved/curated` | yes | `{ url, curated }`: puts a saved game on your public profile, or takes it off |
-| `GET /people/:username` | none | Someone's public profile: their name, how many followers they have, and their curated games, `PROFILE_PAGE` at a time (`?after=` takes the `next` of the page before) |
-| `GET /people/:username/relation` | yes | Whether they are your friend, whether you follow them, and what they are playing if you are friends |
-| `GET /discover` | yes | 20 games, balanced between your friends and the people you follow, without any you have saved. Changes once a day |
-| `GET /following`, `POST /following`, `DELETE /following/:userId`, `DELETE /followers/:userId` | yes | Following, in pages and with search like friends. Followers are never listed. |
-| `POST /presence`, `POST /presence/stop` | yes | Start, renew or end the visit friends see |
-| `POST /squad/sync`, `invite`, `join`, `decline`, `ready`, `leave` | yes | Squads. Every one answers with `SquadState`. |
-| `GET /feed` | yes | Friends' shared presence |
-| `POST /usage` | none | `UsageReportRequest` → `{ ok: true }`. Anonymous daily stats, see below. |
-| `GET /dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
-
-## Presence and squads
-
-- Presence is one `presence_current` row per account. The extension sends nothing while the player
-  is Hidden, and the feed ignores rows older than the lease.
-- The `ratelimits` bindings limit each IP with no D1 writes: 600 requests a minute of any kind, and 120 a minute
-  for presence, public profiles, Random game and Discover together.
-- Squads are only in D1 (`squads`, `squad_members`, `squad_invites`), and nothing runs on a timer:
-  whoever reads a squad first removes members and invites that are too old, and moves it if that
-  leaves everyone ready. The rules are in `packages/shared/src/squad.ts` and `src/squads.ts`.
-- A sync usually costs one batch of reads, and at most one write every 20 seconds.
-
 ## Usage statistics
 
-`POST /usage` (no auth, `UsageReportRequest`) takes one anonymous report per browser per
-finished UTC day. The worker adds it to per-day counters (migration 0005) and discards it. It
-never reads the `Authorization` header and never logs the body or the IP; the per-IP limit
-(120 an hour) stores only an HMAC of the IP for at most two days. Everywhere, an IPv6 address counts as its /64.
+The anonymous daily reports (`docs/API.md`) are added up in three tables:
 
 - `usage_game_daily` (day, game_key): `game_key` is the normalized URL (rows from before
   migration 0009 can have `registry:<id>`). Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
@@ -159,30 +99,10 @@ Run any query below with:
 bunx wrangler d1 execute JAMFUL_D1 --remote --command "<query>"
 ```
 
-Players per game: yesterday, per ISO week, per month.
-
-```sql
-SELECT game_key, players, sessions FROM usage_game_daily WHERE day = date('now', '-1 day') ORDER BY players DESC LIMIT 50;
-```
+Players per game, per week.
 
 ```sql
 SELECT date(day, 'weekday 0', '-6 days') AS week, game_key, SUM(weekly_players) AS weekly_players FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY week, game_key ORDER BY week DESC, weekly_players DESC;
-```
-
-```sql
-SELECT substr(day, 1, 7) AS month, game_key, SUM(monthly_players) AS monthly_players FROM usage_game_daily WHERE day >= date('now', 'start of month', '-2 months') GROUP BY month, game_key ORDER BY month DESC, monthly_players DESC;
-```
-
-Trending: this ISO week so far versus all of last week, games with at least 10 players this week.
-
-```sql
-SELECT game_key, SUM(CASE WHEN day >= date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) AS this_week, SUM(CASE WHEN day < date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) AS last_week, ROUND(1.0 * SUM(CASE WHEN day >= date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END) / MAX(1, SUM(CASE WHEN day < date('now', 'weekday 0', '-6 days') THEN weekly_players ELSE 0 END)), 2) AS growth FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-13 days') GROUP BY game_key HAVING this_week >= 10 ORDER BY growth DESC, this_week DESC LIMIT 25;
-```
-
-New players per game, per ISO week.
-
-```sql
-SELECT date(day, 'weekday 0', '-6 days') AS week, game_key, SUM(new_players) AS new_players FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-27 days') GROUP BY week, game_key ORDER BY week DESC, new_players DESC;
 ```
 
 Average minutes per player-day (bucket midpoints 2.5, 10, 22.5, 45, 90, 180) and sessions per
@@ -199,45 +119,17 @@ players. The current week is partial; read the row for the last full week.
 WITH w AS (SELECT game_key, date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_players) AS players, SUM(returning_players) AS returned FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY game_key, week) SELECT cur.week, cur.game_key, prev.players AS last_week_players, cur.returned, ROUND(1.0 * cur.returned / prev.players, 2) AS retention FROM w cur JOIN w prev ON prev.game_key = cur.game_key AND prev.week = date(cur.week, '-7 days') WHERE prev.players >= 5 ORDER BY cur.week DESC, retention DESC;
 ```
 
-Most liked, last 30 days.
-
-```sql
-SELECT game_key, SUM(likes_added) AS likes, SUM(likes_removed) AS unlikes, SUM(likes_added) - SUM(likes_removed) AS net FROM usage_game_daily WHERE day >= date('now', '-30 days') GROUP BY game_key ORDER BY net DESC LIMIT 25;
-```
-
-Active installs per day, per ISO week, per month.
-
-```sql
-SELECT day, installs, playing_installs FROM usage_install_daily ORDER BY day DESC LIMIT 30;
-```
+Active installs, per week.
 
 ```sql
 SELECT date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_installs) AS weekly_installs FROM usage_install_daily GROUP BY week ORDER BY week DESC LIMIT 12;
 ```
 
-```sql
-SELECT substr(day, 1, 7) AS month, SUM(monthly_installs) AS monthly_installs FROM usage_install_daily GROUP BY month ORDER BY month DESC LIMIT 12;
-```
-
-Library size and version share, last 7 days (install-days; one install counts once per day).
-Use `dim = 'browser'` the same way.
+Library size, last 7 days (one install counts once per day). `dim` can also be `browser` or `version`.
 
 ```sql
 SELECT value AS library, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
 ```
-
-```sql
-SELECT value AS version, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'version' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
-```
-
-## Friend codes
-
-`users.friend_code` (migration 0010) is made the first time its owner asks for it and never changes. The rules
-are in `docs/API.md`, 3.5. The tables `friend_requests` and `invites` and the column
-`users.friend_request_policy` are left from before codes. Nothing reads them.
-
-Routes that read a JSON body require `Content-Type: application/json`. Anything
-else gets 400 `invalid_request`, so cross-site callers must pass a CORS preflight.
 
 ## CORS
 
@@ -250,44 +142,14 @@ else gets 400 `invalid_request`, so cross-site callers must pass a CORS prefligh
 
 Requests without an `Origin` (the extension background, curl) are served normally.
 
-## Source map
+## Production
 
-| File | Role |
-|---|---|
-| `src/index.ts` | entry: CORS, router dispatch, error mapping |
-| `src/router.ts` | tiny method + `:param` router |
-| `src/http.ts` | `ApiError`, JSON/CORS helpers, body parsing, dev-flag guard |
-| `src/routes/account.ts` | `/me`, delete, X, email, usernames |
-| `src/routes/social.ts` | friends, friend codes, blocks |
-| `src/squads.ts`, `src/routes/squads.ts` | squads |
-| `src/routes/presence.ts` | presence, feed, dev outbox |
-| `src/routes/usage.ts`, `src/usage.ts` | anonymous usage reports: validation, daily counters, pruning |
-| `src/users.ts`, `src/usernames.ts` | user rows, `Me`/`UserPreview`, username rules and holds |
-| `src/cleanup.ts` | what the cron deletes: old sign-ins, rate limits and unused anonymous accounts |
-| `src/sign-in.ts` | the end of every way of signing in, and moving an anonymous account into another |
-| `src/oauth.ts`, `src/routes/oauth.ts` | Google, X and Bluesky sign-in |
-| `src/saved.ts`, `src/curated.ts`, `src/follows.ts`, `src/routes/library.ts` | saved and curated games, profiles, Discover, following |
-| `src/atproto/` | each user's AT Protocol account and its records (`docs/ATPROTO.md`) |
-| `src/friends.ts`, `src/friend-codes.ts` | social graph logic |
-| `src/email.ts` | email normalization, 6-digit codes, Email Service / dev outbox |
-| `src/rate-limit.ts` | fixed-window limits in D1 (`rate_limits`, subjects stored as HMACs) |
-| `src/presence.ts`, `src/game-url.ts`, `src/feed.ts`, `src/games.ts` | URL validation, feed assembly, the games Jamful knows and random picks |
-| `src/x-account.ts`, `src/auth-x.ts`, `src/auth-jwt.ts`, `src/session.ts` | X OAuth (users.read tweet.read, no stored tokens), JWT |
-| `migrations/0002_social_v2.sql` | v1 -> v2 schema upgrade (users rebuild, follow edges -> friendships/requests) |
-| `migrations/0004_feedback.sql` | player feedback for developers, since dropped. The table is unused. |
-
-## Production setup (owner)
-
-1. Secrets: `JWT_SECRET`, `X_CLIENT_ID`, `X_CLIENT_SECRET` stay as they are. Delete the old ones:
-   `wrangler secret delete X_REFRESH_TOKEN_ENC_KEY` and `X_REFRESH_TOKEN_ENC_KID`.
-2. Email Service: onboard the sender domain (`wrangler email sending enable jamful.social`, or
-   the dashboard) and wait for its DNS records (SPF/DKIM) to verify. The binding only allows
-   `no-reply@jamful.social` as sender. Sending to arbitrary recipients needs a paid Workers plan.
-3. Pushing `main` deploys the server and the website from Cloudflare Workers Builds. For the server it does the
-   same as `bun run deploy`: dry-run build, then `migrate:production`, then deploy.
-   Between the migrations and the deploy the old worker can't read `users`, so nearly everything fails: run
-   them back to back. Approve some games in the same go, or Random game and squads have nothing to open.
-   The `v2` Durable Object migration deletes `UserPresenceDO` and its storage. Afterwards
-   delete the unused queue: `wrangler queues delete presence-events`.
-4. After deploy, the old `graph-sync` queue has no producer or consumer. Delete it when
-   convenient: `wrangler queues delete graph-sync`.
+- Pushing `main` deploys the server and the website from Cloudflare Workers Builds. For the server that is the same as
+  `bun run deploy`: a dry-run build, the migrations, then the deploy.
+- Secrets are listed in `wrangler.jsonc`. Set one with `wrangler secret put`.
+- Email goes out through Cloudflare Email Service, only as `no-reply@jamful.social`.
+- Never change a migration that has run. These tables are left from earlier versions and nothing uses them: `blocks`,
+  `hidden_follows`, `friend_requests`, `invites` and `feedback`, and the columns `users.friend_request_policy` and
+  `presence_current.join_url`.
+- Left to delete: the secrets `X_REFRESH_TOKEN_ENC_KEY` and `X_REFRESH_TOKEN_ENC_KID`, and the queues `presence-events`
+  and `graph-sync`.

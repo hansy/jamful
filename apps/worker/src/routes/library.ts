@@ -109,12 +109,4 @@ export function registerLibraryRoutes(router: Router): void {
     syncSoon(c, user.id);
     return json(OK);
   });
-
-  router.delete("/followers/:userId", async (c) => {
-    const user = await requireUser(c.request, c.env);
-    const follower = userIdParam(c.params);
-    await unfollow(c.env.JAMFUL_D1, follower, user.id);
-    syncSoon(c, follower);
-    return json(OK);
-  });
 }

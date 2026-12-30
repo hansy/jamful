@@ -36,8 +36,7 @@ async function moveInto(db: D1Database, from: UserRow, into: UserRow): Promise<v
     db
       .prepare(
         `SELECT (SELECT COUNT(*) FROM saved_games WHERE user_id = ?1) AS saved,
-          (SELECT COUNT(*) FROM follows WHERE follower_user_id = ?1)
-            + (SELECT COUNT(*) FROM hidden_follows WHERE follower_user_id = ?1) AS following`,
+          (SELECT COUNT(*) FROM follows WHERE follower_user_id = ?1) AS following`,
       )
       .bind(into.id)
       .first<{ saved: number; following: number }>(),
@@ -45,25 +44,22 @@ async function moveInto(db: D1Database, from: UserRow, into: UserRow): Promise<v
   ]);
   // Every statement has `?1`, the anonymous account, and `?2`, the one it goes into.
   const move = (sql: string, ...more: unknown[]) => db.prepare(sql).bind(from.id, into.id, ...more);
-  /** Someone other than the account itself, with no block between the two. */
-  const welcome = (other: string) => `${other} <> ?2 AND NOT EXISTS (SELECT 1 FROM blocks b
-    WHERE (b.blocker_user_id = ?2 AND b.blocked_user_id = ${other}) OR (b.blocker_user_id = ${other} AND b.blocked_user_id = ?2))`;
 
   await db.batch([
     move(
       `INSERT OR IGNORE INTO friendships (user_id, friend_user_id, created_at)
-      SELECT ?2, friend_user_id, created_at FROM friendships WHERE user_id = ?1 AND ${welcome("friend_user_id")}
-      UNION ALL SELECT user_id, ?2, created_at FROM friendships WHERE friend_user_id = ?1 AND ${welcome("user_id")}`,
+      SELECT ?2, friend_user_id, created_at FROM friendships WHERE user_id = ?1 AND friend_user_id <> ?2
+      UNION ALL SELECT user_id, ?2, created_at FROM friendships WHERE friend_user_id = ?1 AND user_id <> ?2`,
     ),
     move(
       `INSERT OR IGNORE INTO follows (follower_user_id, followed_user_id, created_at)
-      SELECT ?2, followed_user_id, created_at FROM follows WHERE follower_user_id = ?1 AND ${welcome("followed_user_id")}
+      SELECT ?2, followed_user_id, created_at FROM follows WHERE follower_user_id = ?1 AND followed_user_id <> ?2
       ORDER BY created_at DESC LIMIT ?3`,
       Math.max(0, MAX_FOLLOWING - (had?.following ?? 0)),
     ),
     move(
       `INSERT OR IGNORE INTO follows (follower_user_id, followed_user_id, created_at)
-      SELECT follower_user_id, ?2, created_at FROM follows WHERE followed_user_id = ?1 AND ${welcome("follower_user_id")}`,
+      SELECT follower_user_id, ?2, created_at FROM follows WHERE followed_user_id = ?1 AND follower_user_id <> ?2`,
     ),
     move(
       `INSERT INTO saved_games (user_id, key, url, title, saved_at, curated_key, curated_at)

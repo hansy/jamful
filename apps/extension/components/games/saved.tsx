@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { matchLike, sortLikes, type LikeRecord } from "@jamful/extension-core";
 import type { UserPreview } from "@jamful/shared";
-import { curate, goRandom, openGame, openOwnProfile, openProfile, restoreLike, unlike, updateLike } from "../../lib/client";
+import { curate, goRandom, openGame, openOwnProfile, openProfile, restoreLike, unlike, pinLike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { likesStore } from "../../lib/stores";
 import { userFriendlyError } from "../../lib/user-facing-errors";
@@ -143,7 +143,7 @@ export function Saved({
       },
       pin: (like) => {
         const refocus = hasFocusInTile();
-        void updateLike(like.id, { pinned: !like.pinned })
+        void pinLike(like.id, !like.pinned)
           .then(() => refocus && setFocus({ key: like.id, act: "pin" }))
           .catch(failed);
       },

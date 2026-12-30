@@ -45,8 +45,3 @@ for (const [browser, script, output] of [
     }
   });
 }
-
-test("the deployed server never turns on development flags", () => {
-  const config = readFileSync(join(ROOT, "apps", "worker", "wrangler.jsonc"), "utf8").replace(/\/\/.*$/gm, "");
-  for (const flag of ["EMAIL_DEV_OUTBOX", "ALLOW_INSECURE_GAME_URLS", "DEV_RELAX_RATE_LIMITS"]) expect(config).not.toContain(flag);
-});

@@ -30,7 +30,7 @@ import {
 import { apiClient } from "./api";
 import { setAvatar } from "./avatar";
 import { goRandom, openGame } from "./go";
-import { likeGame, likeTab, readLikes, restoreLike, unlike, updateLike } from "./likes";
+import { likeGame, likeTab, readLikes, pinLike, restoreLike, unlike } from "./likes";
 import { claimOAuthFromTab, startOAuth } from "./oauth";
 import { curate, flushSaved, GAMES_PAGE_FRESH_MS, getDiscover, refreshSaved } from "./saved";
 import type { PeopleList } from "../state";
@@ -108,7 +108,7 @@ const handlers: Handlers = {
   "jamful:like-game": async (m) => savedChanged(likeGame(requireString(m.url, 2048), String(m.title ?? ""), { genres: cleanGenres(m.genres), cover: cleanCover(m.cover) })),
   "jamful:unlike": async (m) => savedChanged(unlike(requireString(m.id))),
   "jamful:restore-like": async (m) => savedChanged(restoreLike(m.removed)),
-  "jamful:update-like": async (m) => savedChanged(updateLike(requireString(m.id), m.patch)),
+  "jamful:pin": async (m) => pinLike(requireString(m.id), requireBoolean(m.pinned)),
   "jamful:curate": async (m) =>
     savedChanged(
       withAccount(() => curate(requireString(m.id), requireBoolean(m.curated), typeof m.since === "number" ? m.since : undefined)),

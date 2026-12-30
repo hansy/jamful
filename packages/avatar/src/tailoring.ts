@@ -6,7 +6,7 @@ import { proportion, type Slot, options } from "./catalog";
 type Point = [number, number, number];
 type Line = [number, number][];
 export function tailor(k: Kit) {
-  const { a, low, shape, part, ball, box, star, gem, rod, hoop } = tools(k);
+  const { a, low, shape, part, ball, box, star, gem, hoop } = tools(k);
   function style(slot: Slot) {
     const name = options[slot][a[slot]];
     const u = variant(a, slot, 0),

@@ -37,10 +37,10 @@ keep(KEY, own);
 const dress = (id: string, look: string) => ({ id, username: id, avatar: packAvatar({ ...outfits[look]!, seed: id.length * 77 }) });
 export const people = { gus: dress("gus", "Knight"), priya: dress("priya", "Skater"), sam: dress("sam", "Ranger"), dottie: dress("dottie", "Barista") };
 const friends = Object.values(people);
-const like = (id: GameId, days: number, curated: boolean) => ({ id: id as string, url: GAMES[id].url, origin: "https://opengame.io", title: GAMES[id].title, iconUrl: null, coverId: null, cover: GAMES[id].cover, genres: GAMES[id].genres, likedAt: Date.now() - days * 864e5, lastPlayedAt: null, playCount: 1, totalPlayMs: 6e5, pinned: false, tags: [], curatedAt: curated ? Date.now() - days * 864e5 : null, inAccount: true });
+const like = (id: GameId, days: number, curated: boolean) => ({ id: id as string, url: GAMES[id].url, origin: "https://opengame.io", title: GAMES[id].title, iconUrl: null, coverId: null, cover: GAMES[id].cover, genres: GAMES[id].genres, likedAt: Date.now() - days * 864e5, lastPlayedAt: null, playCount: 1, totalPlayMs: 6e5, pinned: false, curatedAt: curated ? Date.now() - days * 864e5 : null, inAccount: true });
 const saved = [like("clouds-of-oraya", 1, true), like("powder-keg-2", 2, false), like("snapshift-rc", 3, true), like("sunwise-geis", 5, false), like("tenfold", 7, true), like("hadal", 9, false)];
 const you = () => ({ id: "you", username: "you", avatar: local.avatar.packed as string });
-const playing = (who: keyof typeof people, id: GameId) => ({ friend: people[who], game: { url: GAMES[id].url, name: GAMES[id].title, cover: GAMES[id].cover }, join_url: null, session_id: who, started_at: Date.now() - 6e5 });
+const playing = (who: keyof typeof people, id: GameId) => ({ friend: people[who], game: { url: GAMES[id].url, name: GAMES[id].title, cover: GAMES[id].cover }, started_at: Date.now() - 6e5 });
 Object.assign(local, {
   accessToken: "demo", avatar: { packed: own, dirty: false },
   account: { me: { id: "you", username: "you", username_is_generated: false, anonymous: false, avatar: own, hidden: false, verified: { email: true, google: false, bluesky: null, x_username: null }, username_change_available_at: null }, sessionExpired: false, meFetchedAt: Date.now() },
@@ -74,7 +74,7 @@ function answer(m: BackgroundMessage): any {
     case "jamful:like": return put(like(view.game, 0, false));
     case "jamful:unlike": return drop(m.id);
     case "jamful:restore-like": return put(m.removed.record);
-    case "jamful:update-like": return put({ ...items()[m.id], ...m.patch });
+    case "jamful:pin": return put({ ...items()[m.id], pinned: m.pinned });
     case "jamful:curate": return put({ ...items()[m.id], curatedAt: m.curated ? (m.since ?? Date.now()) : null });
     case "jamful:get-discover": return { games: [] };
     case "jamful:get-friend-code": return "PLAY2WAV";

@@ -31,13 +31,11 @@ export type UserRow = {
   /** Kept by triggers on `follows` (migration 0008). */
   follower_count: number;
   created_at: number;
-  updated_at: number;
-  last_login_at: number;
 };
 
 export const USER_COLUMNS = `id, username, username_norm, username_is_generated, username_changed_at,
   x_user_id, x_username, email, google_user_id, atproto_did, atproto_handle,
-  avatar, hidden, follower_count, created_at, updated_at, last_login_at`;
+  avatar, hidden, follower_count, created_at`;
 
 /** Columns needed for `UserPreview`, prefixed with a table alias. */
 export function previewColumns(alias: string): string {

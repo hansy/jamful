@@ -15,7 +15,7 @@ import type {
   UserPreview,
   UsernameCheckResponse,
 } from "@jamful/shared";
-import type { LikePatch, LikeRecord } from "@jamful/extension-core";
+import type { LikeRecord } from "@jamful/extension-core";
 import type { EmailFlow, PeopleList, PeoplePage, SignedIn } from "./state";
 
 /** What the tab under the popup is on. */
@@ -50,7 +50,7 @@ export type BackgroundApi = {
   "jamful:like-game": [RandomGame, LikeRecord];
   "jamful:unlike": [{ id: string }, RemovedLike | null];
   "jamful:restore-like": [{ removed: RemovedLike }, LikeRecord];
-  "jamful:update-like": [{ id: string; patch: LikePatch }, LikeRecord];
+  "jamful:pin": [{ id: string; pinned: boolean }, LikeRecord];
   /** The star. Needs an account (`no_account`). Resolves once the server has it. */
   /** `since`: when it was curated before, for taking back an unstar. */
   "jamful:curate": [{ id: string; curated: boolean; since?: number | null }, LikeRecord];
@@ -117,30 +117,13 @@ export type BackgroundReply<T = unknown> =
   | { ok: true; data: T }
   | {
       ok: false;
-      /** `ApiErrorCode`, or one of `BackgroundErrorCode`. */
+      /** `ApiErrorCode`, or one of the extension's own (`lib/user-facing-errors.ts`). */
       code: string;
       /** Safe, user-facing message. */
       message: string;
       /** HTTP status when the error came from the API. */
       status?: number;
     };
-
-/** Error codes produced by the extension itself (in addition to `ApiErrorCode`). */
-export type BackgroundErrorCode =
-  | "no_account"
-  | "consent_required"
-  | "not_configured"
-  | "network_error"
-  | "timeout"
-  | "no_random_game"
-  | "not_likeable"
-  | "not_curatable"
-  | "squad_invite_gone"
-  | "like_not_found"
-  | "auth_failed"
-  | "email_flow_missing"
-  | "invalid_request"
-  | "unknown_error";
 
 export function isBackgroundMessage(value: unknown): value is BackgroundMessage {
   return (

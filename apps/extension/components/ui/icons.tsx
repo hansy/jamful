@@ -170,13 +170,6 @@ export const Dice = ({ size = 21, ...p }: IconProps) => (
   </Svg>
 );
 
-export const Pencil = ({ size = 18, ...p }: IconProps) => (
-  <Svg size={size} {...p}>
-    <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-    <path d="m14.5 7.5 3 3" />
-  </Svg>
-);
-
 export const GoogleLogo = ({ size = 18, ...p }: IconProps) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 48 48" {...p}>
     <path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.500z" />

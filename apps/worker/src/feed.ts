@@ -1,13 +1,10 @@
-import { PRESENCE_LEASE_MS, type FeedEntryV2, type FeedGame, type FeedResponse } from "@jamful/shared";
-import { publicId } from "./public-id";
+import { PRESENCE_LEASE_MS, type FeedGame, type FeedResponse } from "@jamful/shared";
 import { previewColumns, toPreview, type PreviewRow } from "./users";
 
 type FeedRow = PreviewRow & {
-  session_id: string;
   url: string;
   title: string | null;
   cover: string | null;
-  join_url: string | null;
   started_at: number;
 };
 
@@ -27,8 +24,7 @@ export async function getFeed(db: D1Database, userId: string, friendId: string |
   const rows = await db
     .prepare(
       `SELECT ${previewColumns("u")},
-        p.session_id AS session_id, p.url AS url, p.title AS title, g.cover AS cover,
-        p.join_url AS join_url, p.started_at AS started_at
+        p.url AS url, p.title AS title, g.cover AS cover, p.started_at AS started_at
       FROM friendships f
       JOIN presence_current p ON p.user_id = f.friend_user_id
       JOIN users u ON u.id = f.friend_user_id
@@ -38,13 +34,10 @@ export async function getFeed(db: D1Database, userId: string, friendId: string |
     )
     .bind(userId, Date.now() - PRESENCE_LEASE_MS, friendId)
     .all<FeedRow>();
-  const entries: FeedEntryV2[] = await Promise.all(rows.results.map(async (row) => ({
+  const entries = rows.results.map((row) => ({
     friend: toPreview(row),
     game: feedGame(row),
-    join_url: row.join_url || null,
-    // The stored value is the visit's `sid`, which friends must not get.
-    session_id: await publicId(row.session_id),
     started_at: row.started_at,
-  })));
+  }));
   return { entries };
 }

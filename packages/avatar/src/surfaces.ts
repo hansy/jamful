@@ -276,18 +276,3 @@ export function footwear(kind: "sole" | "upper" | "cuff", low: boolean) {
   };
   return loft(rows[kind], low ? 12 : 36, kind === "cuff" ? 0.93 : 0.78);
 }
-
-export function wrap(square: boolean, low: boolean) {
-  const g = new T.TorusGeometry(1, 0.15, low ? 7 : 18, low ? 28 : 112);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i),
-      angle = Math.atan2(y, x);
-    // A superellipse follows the corners of the brick without piercing its sides.
-    const r = square ? Math.pow(Math.pow(Math.cos(angle), 6) + Math.pow(Math.sin(angle), 6), -1 / 6) : 1;
-    p.setXYZ(i, x * r, y * r, p.getZ(i) + 0.034 * Math.cos(3 * angle));
-  }
-  g.computeVertexNormals();
-  return g;
-}

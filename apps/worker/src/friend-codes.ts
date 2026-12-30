@@ -6,7 +6,7 @@ import {
   type FriendCodeResponse,
 } from "@jamful/shared";
 import { isUniqueViolation } from "./db";
-import { areFriends, blockedEitherWay, makeFriends } from "./friends";
+import { areFriends, makeFriends } from "./friends";
 import { ApiError } from "./http";
 import { toPreview, USER_COLUMNS, type UserRow } from "./users";
 
@@ -57,9 +57,6 @@ async function ownerOf(db: D1Database, typed: string): Promise<UserRow> {
 export async function addFriendByCode(db: D1Database, user: UserRow, code: string): Promise<AddFriendResponse> {
   const owner = await ownerOf(db, code);
   if (owner.id === user.id) throw new ApiError("cannot_add_self", "That's your own code.");
-  if (await blockedEitherWay(db, user.id, owner.id)) {
-    throw new ApiError("friend_code_not_found", "That code doesn't work.");
-  }
   const added = !(await areFriends(db, user.id, owner.id));
   if (added) await makeFriends(db, user.id, owner.id);
   return { friend: toPreview(owner), added };

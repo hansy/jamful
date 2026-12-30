@@ -12,7 +12,7 @@ import {
   type SessionResponse,
   type UsernameCheckResponse,
 } from "@jamful/shared";
-import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateCustomUsername } from "@jamful/extension-core";
+import { isPlausibleEmail, normalizeEmail, normalizeEmailCode, validateUsername } from "@jamful/extension-core";
 import { hasDataConsent } from "../permissions";
 import { STORAGE_KEYS } from "../storage-keys";
 import { coerceEmailFlow, emptyStoredAccount, type EmailFlow, type SignedIn } from "../state";
@@ -145,14 +145,14 @@ export async function deleteAccount(): Promise<void> {
 }
 
 export async function checkUsername(name: string): Promise<UsernameCheckResponse> {
-  const v = validateCustomUsername(String(name ?? ""));
-  if (!v.ok) return { available: false, reason: v.reason === "reserved" ? "reserved" : "invalid" };
+  const v = validateUsername(String(name ?? ""));
+  if (!v.ok) return { available: false, reason: "invalid" };
   return apiClient().checkUsername(v.username);
 }
 
 export async function claimUsername(username: string): Promise<Me> {
-  const v = validateCustomUsername(String(username ?? ""));
-  if (!v.ok) throw new BgError(v.reason === "reserved" ? "username_reserved" : "username_invalid");
+  const v = validateUsername(String(username ?? ""));
+  if (!v.ok) throw new BgError("username_invalid");
   const me = await apiClient().setUsername(v.username);
   await storeMe(me);
   return me;

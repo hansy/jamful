@@ -85,7 +85,7 @@ export function createQueue(): <T>(task: () => Promise<T>) => Promise<T> {
   };
 }
 
-/** Error with an extension error code (see `BackgroundErrorCode`). */
+/** Error with an extension error code (`lib/user-facing-errors.ts`). */
 export class BgError extends Error {
   readonly code: string;
   constructor(code: string, message?: string) {

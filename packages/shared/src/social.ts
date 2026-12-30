@@ -60,10 +60,6 @@ export const PROFILE_PAGE = 60;
 /** `GET /friends`: by username. `next`: what `?after=` takes for the ones that follow, null at the end. */
 export type FriendsResponse = { friends: UserPreview[]; next: string | null };
 
-export type BlocksResponse = {
-  blocked: UserPreview[];
-};
-
 /* ---- Friend codes ---- */
 
 /** No 0, 1, I, L or O, which look alike. */
@@ -92,24 +88,17 @@ export type FeedGame = {
   cover: string | null;
 };
 
-export type FeedEntryV2 = {
+export type FeedEntry = {
   friend: UserPreview;
   game: FeedGame;
-  join_url: string | null;
-  session_id: string;
   started_at: number;
 };
 
 export type FeedResponse = {
-  entries: FeedEntryV2[];
+  entries: FeedEntry[];
 };
 
-/** Error body returned by every route on failure. */
-export type ApiErrorResponse = {
-  error: ApiErrorCode;
-  message: string;
-};
-
+/** `error` in the `{ error, message }` that every route answers with on failure. */
 export type ApiErrorCode =
   | "unauthorized"
   | "invalid_request"
@@ -203,7 +192,7 @@ export type ExternalRelationResponse = { ok: true; relation: Relation } | Extern
 export type ExternalOkResponse = { ok: true } | ExternalError;
 
 /**
- * Body of routes that return no data: unfriend, block, unblock, presence, email start, account delete.
+ * Body of routes that return no data: unfriend, presence, email start, account delete.
  */
 export type OkResponse = { ok: true };
 

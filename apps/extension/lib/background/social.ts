@@ -1,5 +1,5 @@
 /** Friends, who you follow, and what friends are playing (background only). Fetched when someone looks. */
-import { coerceFeedResponse, normalizeUsernameInput, validateLookupUsername } from "@jamful/extension-core";
+import { coerceFeedResponse, normalizeUsernameInput, validateUsername } from "@jamful/extension-core";
 import type { Relation, UserPreview } from "@jamful/shared";
 import { STORAGE_KEYS } from "../storage-keys";
 import { userFriendlyError } from "../user-facing-errors";
@@ -119,7 +119,7 @@ export async function relationTo(username: string): Promise<Relation> {
 
 /** Someone by exact username. They need not be anyone you know. */
 export async function findPerson(raw: string): Promise<{ user: UserPreview; relation: Relation }> {
-  const name = validateLookupUsername(raw);
+  const name = validateUsername(raw);
   if (!name.ok) throw new BgError("user_not_found");
   const [{ user }, relation] = await Promise.all([apiClient().getProfile(name.username), relationTo(name.username)]);
   return { user, relation };

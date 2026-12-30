@@ -36,7 +36,6 @@ export async function removeUnusedAccounts(db: D1Database, now = Date.now()): Pr
             ${none("friendships", "user_id")}
             AND ${none("saved_games", "user_id")}
             AND ${none("follows", "follower_user_id", "followed_user_id")}
-            AND ${none("hidden_follows", "follower_user_id", "followed_user_id")}
             AND ${none("squad_members", "user_id")}
           )
         ) LIMIT ${BATCH}

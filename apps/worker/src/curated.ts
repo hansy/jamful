@@ -101,10 +101,8 @@ export async function getDiscover(
     .prepare(
       `WITH people AS (
         SELECT friend_user_id AS id, 1 AS friend FROM friendships WHERE user_id = ?1
-        UNION ALL SELECT followed_user_id, 0 FROM (
-            SELECT followed_user_id FROM follows WHERE follower_user_id = ?1
-            UNION SELECT followed_user_id FROM hidden_follows WHERE follower_user_id = ?1)
-          WHERE followed_user_id NOT IN (SELECT friend_user_id FROM friendships WHERE user_id = ?1)),
+        UNION ALL SELECT followed_user_id, 0 FROM follows
+          WHERE follower_user_id = ?1 AND followed_user_id NOT IN (SELECT friend_user_id FROM friendships WHERE user_id = ?1)),
       turns AS (
         SELECT p.friend, g.key, g.curated_at,
           ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY g.curated_at DESC, g.key) AS turn

@@ -175,8 +175,7 @@ async function xIdentity(env: Env, flow: Flow, code: string): Promise<Identity> 
     codeVerifier: flow.code_verifier!,
     redirectUri: flow.redirect_uri,
   });
-  const { user } = await fetchXMe(tokens.access_token);
-  return { provider: "x", user };
+  return { provider: "x", user: await fetchXMe(tokens.access_token) };
 }
 
 /** Google's tokens are read once and dropped. */

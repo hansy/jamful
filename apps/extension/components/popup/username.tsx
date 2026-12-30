@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { validateCustomUsername, type UsernameValidation } from "@jamful/extension-core";
+import { validateUsername, type UsernameValidation } from "@jamful/extension-core";
 import { USERNAME_MAX_LENGTH, usernameFrom, type Me } from "@jamful/shared";
 import { checkUsername, claimUsername } from "../../lib/client";
 import { errorCodeOf, messageForErrorCode } from "../../lib/user-facing-errors";
@@ -30,7 +30,7 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
 
   const own = !me.username_is_generated && name.trim() === me.username.toLowerCase();
-  const valid = validateCustomUsername(name);
+  const valid = validateUsername(name);
   const free = valid.ok && !own ? valid.username : null;
   const status = checked?.name === free ? checked : null;
 
@@ -61,11 +61,7 @@ export function Username({ me, onDone }: { me: Me; onDone: () => void }) {
   const message =
     error ??
     (later ? `You can change it on ${new Date(later).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : null) ??
-    (problem === "reserved" || status?.available === false
-      ? TAKEN
-      : problem
-        ? invalid
-        : null);
+    (status?.available === false ? TAKEN : problem ? invalid : null);
 
   const save = (username: string) =>
     void run(

@@ -29,8 +29,8 @@ export function registerPresenceRoutes(router: Router): void {
     const sid = requireSid(body.sid);
     const now = Date.now();
     const { meta } = await env.JAMFUL_D1.prepare(
-      `INSERT INTO presence_current (user_id, session_id, url, title, join_url, started_at, last_seen_at)
-      SELECT user_id, ?, ?, ?, NULL, ?, ? FROM saved_games
+      `INSERT INTO presence_current (user_id, session_id, url, title, started_at, last_seen_at)
+      SELECT user_id, ?, ?, ?, ?, ? FROM saved_games
       WHERE user_id = ? AND key = ? AND curated_key IS NOT NULL
         AND EXISTS (SELECT 1 FROM users WHERE id = saved_games.user_id AND hidden = 0)
       ON CONFLICT(user_id) DO UPDATE SET

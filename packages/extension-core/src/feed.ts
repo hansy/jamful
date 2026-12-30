@@ -1,7 +1,6 @@
-import type { FeedEntryV2, FeedResponse, UserPreview } from "@jamful/shared";
+import type { FeedEntry, FeedResponse, UserPreview } from "@jamful/shared";
 import { cleanCover } from "./likes";
 
-/** One collator for whole lists: `localeCompare` with options would make one per comparison. */
 /** As the server orders them, so that a later page always comes after the ones before it. */
 function byName(a: string, b: string): number {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
@@ -13,7 +12,7 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
   if (!raw || typeof raw !== "object") return null;
   const v = raw as Record<string, unknown>;
   if (!Array.isArray(v.entries)) return null;
-  const entries: FeedEntryV2[] = [];
+  const entries: FeedEntry[] = [];
   for (const e of v.entries) {
     if (!e || typeof e !== "object") continue;
     const x = e as Record<string, unknown>;
@@ -25,8 +24,7 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
       typeof friend.id !== "string" ||
       typeof friend.username !== "string" ||
       typeof game.url !== "string" ||
-      typeof game.name !== "string" ||
-      typeof x.session_id !== "string"
+      typeof game.name !== "string"
     ) {
       continue;
     }
@@ -41,29 +39,16 @@ export function coerceFeedResponse(raw: unknown): FeedResponse | null {
         name: game.name,
         cover: cleanCover(game.cover),
       },
-      join_url: typeof x.join_url === "string" && x.join_url ? x.join_url : null,
-      session_id: x.session_id,
       started_at: typeof x.started_at === "number" && Number.isFinite(x.started_at) ? x.started_at : 0,
     });
   }
-  return { entries: sortFeedEntries(entries) };
-}
-
-/** Stable order for the popup: by username, case-insensitive. */
-export function sortFeedEntries(entries: readonly FeedEntryV2[]): FeedEntryV2[] {
-  return [...entries].sort((a, b) => byName(a.friend.username, b.friend.username));
-}
-
-/** URL the Play button opens: `join_url` when present, otherwise the game URL. */
-export function playUrlForEntry(entry: Pick<FeedEntryV2, "join_url" | "game">): string {
-  return entry.join_url ?? entry.game.url;
+  return { entries: entries.sort((a, b) => byName(a.friend.username, b.friend.username)) };
 }
 
 /** A friend with what they are playing right now (null when not playing). */
 export type FriendWithPresence = {
   friend: UserPreview;
-  /** Their current feed entry, or null. Use `playUrlForEntry(entry)` for the Play button. */
-  playing: FeedEntryV2 | null;
+  playing: FeedEntry | null;
 };
 
 /**
@@ -74,9 +59,9 @@ export type FriendWithPresence = {
  */
 export function mergeFriendsWithFeed(
   friends: readonly UserPreview[],
-  entries: readonly FeedEntryV2[],
+  entries: readonly FeedEntry[],
 ): FriendWithPresence[] {
-  const byFriend = new Map<string, FeedEntryV2>();
+  const byFriend = new Map<string, FeedEntry>();
   for (const e of entries) {
     const cur = byFriend.get(e.friend.id);
     if (!cur || e.started_at > cur.started_at) byFriend.set(e.friend.id, e);

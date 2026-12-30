@@ -1,5 +1,5 @@
-import { normalize, options, adjustable, choiceKey, slots } from "./catalog";
-import { rig } from "./motion";
+import { normalize, options, adjustable, choiceKey, slots } from "../src/catalog";
+import { rig } from "../src/motion";
 
 // Case zero approximates the purple pilot in the supplied reference.
 export function fitCase(id: number) {

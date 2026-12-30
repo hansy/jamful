@@ -4,9 +4,7 @@
  */
 import { matchByLongestPath, normalizeGameUrl } from "./url";
 
-export const LIKE_TITLE_MAX_LENGTH = 120;
-export const LIKE_TAG_MAX_LENGTH = 32;
-export const LIKE_MAX_TAGS = 20;
+const TITLE_MAX_LENGTH = 120;
 
 export type LikeRecord = {
   /** Random local id (UUID). Never sent anywhere. */
@@ -29,44 +27,21 @@ export type LikeRecord = {
   playCount: number;
   totalPlayMs: number;
   pinned: boolean;
-  tags: string[];
   /** When it was put on the profile with the star, or null. Always null signed out. */
   curatedAt: number | null;
   /** The account last signed in here has it too. For the background; the UI does not need it. */
   inAccount: boolean;
 };
 
-/** Fields the UI may edit through `updateLike`. */
-export type LikePatch = Partial<Pick<LikeRecord, "title" | "tags" | "pinned">>;
-
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
-function cleanText(raw: string, max: number): string {
-  // Strip control characters and collapse whitespace.
-  // eslint-disable-next-line no-control-regex
-  return raw.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-}
-
+/** Without control characters or runs of spaces. */
 export function cleanTitle(raw: unknown, fallback: string): string {
-  const t = typeof raw === "string" ? cleanText(raw, LIKE_TITLE_MAX_LENGTH) : "";
-  return t || fallback;
-}
-
-export function cleanTags(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const t of raw) {
-    if (typeof t !== "string") continue;
-    const tag = cleanText(t, LIKE_TAG_MAX_LENGTH).toLowerCase();
-    if (!tag || seen.has(tag)) continue;
-    seen.add(tag);
-    out.push(tag);
-    if (out.length >= LIKE_MAX_TAGS) break;
-  }
-  return out;
+  if (typeof raw !== "string") return fallback;
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_LENGTH) || fallback;
 }
 
 /** Longest http(s) icon URL kept. */
@@ -126,19 +101,9 @@ export function coerceLikeRecord(raw: unknown): LikeRecord | null {
     playCount: isFiniteNumber(v.playCount) && v.playCount > 0 ? Math.floor(v.playCount) : 0,
     totalPlayMs: isFiniteNumber(v.totalPlayMs) && v.totalPlayMs > 0 ? v.totalPlayMs : 0,
     pinned: v.pinned === true,
-    tags: cleanTags(v.tags),
     curatedAt: isFiniteNumber(v.curatedAt) ? v.curatedAt : null,
     inAccount: v.inAccount === true,
   };
-}
-
-/** Apply a UI patch, sanitizing every field. */
-export function applyLikePatch(record: LikeRecord, patch: LikePatch): LikeRecord {
-  const next = { ...record };
-  if (patch.title !== undefined) next.title = cleanTitle(patch.title, titleFromUrl(record.url));
-  if (patch.tags !== undefined) next.tags = cleanTags(patch.tags);
-  if (patch.pinned !== undefined) next.pinned = patch.pinned === true;
-  return next;
 }
 
 /** The like that a page URL belongs to (same origin, path under the like; longest path wins). */

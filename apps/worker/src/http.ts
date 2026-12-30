@@ -41,7 +41,7 @@ const DEFAULT_MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   internal_error: "Something went wrong. Try again.",
 };
 
-/** Throw from any handler to produce an `ApiErrorResponse`. */
+/** Throw from any handler to answer with `{ error, message }`. */
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
   readonly status: number;

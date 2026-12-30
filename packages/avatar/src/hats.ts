@@ -38,7 +38,6 @@ export function hats(k: Kit) {
       flex(node, { mode: "bend", pivot: [0, y, 0], length, strength, rate, wind });
     }
     const dark = "#" + new T.Color(c).multiplyScalar(0.42).getHexString();
-    const edge = [gold, cream, teal][v];
     const shell = (rows: number[][], color = c, power = 1) =>
       part(
         shape("shell" + JSON.stringify([rows, power]), () => loft(rows, low ? 22 : 56, power)),

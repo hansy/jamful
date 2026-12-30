@@ -8,11 +8,10 @@ export function pickRandom(
   urls: readonly string[],
   seen: readonly string[],
   current: string | null,
-  random: () => number = Math.random,
 ): string | null {
   const skip = new Set(seen);
   const others = urls.filter((url) => url !== current);
   const fresh = others.filter((url) => !skip.has(url));
   const pool = fresh.length > 0 ? fresh : others;
-  return pool[Math.floor(random() * pool.length)] ?? null;
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
 }

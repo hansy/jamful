@@ -18,21 +18,35 @@ documents disagree with it, it wins. `docs/API.md` has the privacy rules and the
 - `apps/worker`: Cloudflare Worker API. Its README has the seed and bot scripts
   for trying friends and squads locally.
 - `packages/avatar`: the avatars and how they are drawn.
+- `packages/shared`: product strings, limits and the API contract. `packages/extension-core` and
+  `packages/extension-api` are the extension's logic without a browser, and its API client.
+- `data`: the owner's list of games and their covers. `scripts/fetch-curated-covers.ts` fetches the covers.
 
-## Common Commands
+## Common commands
 
 ```bash
 bun install
-bun run dev:website
-bun run dev:worker
+bun run dev:website     # https://jamful.localhost
+bun run dev:worker      # https://api.jamful.localhost
 bun run dev:extension
 bun run typecheck
 ```
 
-The website dev script uses Portless, so the local site is available at
-`https://jamful.localhost`.
+Pushing `main` deploys the server and the website to production.
 
-## Shared Data
+## Tests
+
+**Only end-to-end and fuzz tests** (owner, 2026-12-30). Do not add unit, integration, UI or copy tests, or tools for
+them, however small. An end-to-end test runs what people get: a real build, the real server, a real browser. A fuzz test
+throws many random inputs at the real code and looks for what breaks. To check something else while working, use a
+throwaway script and don't commit it.
+
+```bash
+bun run test:e2e      # builds the extension for each store and checks what is in it (e2e/)
+bun run fuzz:avatar   # builds a page that tries random outfits for parts that collide (packages/avatar/fuzz/)
+```
+
+## Shared data
 
 - Product copy and metadata live in `packages/shared/src/index.ts`.
 - The API contract (shared by the worker, extension and website) lives in
@@ -41,7 +55,7 @@ The website dev script uses Portless, so the local site is available at
   show only the ones with status `approved`, which only the owner sets. Migration 0009 adds the first
   list, from `data/games.json`, with nothing approved. `seed:local` approves most of it on your computer.
 
-## Brand and Store Assets
+## Brand and store assets
 
 Extension icons, the website's favicon and social image, and the Chrome Store
 promo tiles are generated from:

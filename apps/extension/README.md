@@ -1,122 +1,24 @@
 # Jamful extension
 
-## Local API
+## Run it in Chrome
 
-From the repo root, start the Worker API with:
+1. From the repo root, start the server with `bun run dev:worker` and the extension with `bun run dev:extension`. To try
+   friends and squads alone, use the seed and bot scripts in `apps/worker/README.md`.
+2. In `chrome://extensions`, turn on Developer mode, click Load unpacked and pick
+   `apps/extension/.output/chrome-mv3-dev`.
+3. After a change, click Reload on the Jamful card there.
 
-```bash
-bun run dev:worker
-```
+## Settings
 
-This bootstraps local Worker dev (see `apps/worker`) and serves the API through Portless
-at **`https://api.jamful.localhost`**. To try friends and squads alone, use the
-seed and bot scripts in `apps/worker/README.md`.
+| Variable | In development | In production |
+|---|---|---|
+| `WXT_API_BASE_URL` | `https://api.jamful.localhost` | Has to be set to a public `https://` address, or the build fails |
+| `WXT_SITE_URL` | `https://jamful.localhost` | `https://jamful.social` |
 
-## Load unpacked in Chrome (dev)
+`WXT_SITE_URL` is where profiles and the last page of a sign-in are, and the only site whose messages the extension
+answers. Set them in `.env.local` or `.env.production` (see the `.example` files), then build again.
 
-1. Optional: override the Jamful API URL for the extension build:
-
-   ```bash
-   cp apps/extension/.env.example apps/extension/.env.local
-   ```
-
-   If no env file is present, the extension uses the local-dev default `https://api.jamful.localhost`.
-
-2. From the repo root (or `apps/extension`), start the dev build:
-
-   ```bash
-   bun run dev
-   ```
-
-   Leave this running. It writes the extension to **`apps/extension/.output/chrome-mv3-dev`** (path relative to the monorepo root).
-
-3. Open **Google Chrome**.
-
-4. Go to **`chrome://extensions`**.
-
-5. Turn on **Developer mode** (top right).
-
-6. Click **Load unpacked**.
-
-7. Choose **`apps/extension/.output/chrome-mv3-dev`** inside your copy of the repo.
-
-8. After you change extension code and WXT rebuilds, open **`chrome://extensions`** again and click **Reload** on the Jamful card.
-
-Production builds use **`bun run build`** and output **`apps/extension/.output/chrome-mv3`** (no `-dev`).
-Firefox builds (`bun run build:firefox`) are Manifest V3 too and output `.output/firefox-mv3`.
-
-Chrome Web Store upload zips can be built from the repo root with:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run zip:extension
-```
-
-Firefox Add-ons upload zips can be built with:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run zip:extension:firefox
-```
-
-WXT can also build the Safari web extension files:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run build:extension:safari
-```
-
-Safari still requires an Xcode Safari Web Extension app wrapper and App Store
-Connect submission. The WXT output is the web extension source used by that
-Apple packaging flow, not the final App Store upload.
-
-**Vite:** this package pins **`vite@^6.3.4`** so dev uses Vite 6.
-
-## Chrome Web Store assets
-
-Store copy lives in `apps/extension/store/listing.json`, with product-level
-strings shared from `packages/shared/src/index.ts`. `bun run assets:brand`
-(repo root) writes the icons in `public/icon`, the website's favicon and social
-image, the promo tiles in `store/` and the shared strings in `listing.json`.
-Screenshots are made by hand.
-
-## API base URL
-
-Development defaults to `https://api.jamful.localhost`. To point dev at another API, create `apps/extension/.env.local` and set:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social
-```
-
-Restart the WXT dev/build process after changing this value, then reload the unpacked extension in Chrome.
-
-## Website URL
-
-`WXT_SITE_URL` is where profiles and the last page of a sign-in are, and the only site
-whose messages the extension answers. It defaults to `https://jamful.localhost` in development and
-`https://jamful.social` in production.
-
-## Production builds
-
-Production builds now fail closed unless `WXT_API_BASE_URL` is explicitly set to a non-local `https://` origin.
-
-Use one of these paths:
-
-```bash
-cp apps/extension/.env.production.example apps/extension/.env.production
-```
-
-Then set:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social
-```
-
-Or inject it directly in CI:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run build:extension
-```
-
-`http://`, `localhost`, `127.0.0.1`, and `*.localhost` are rejected for production builds.
-
+Store builds are in the root `README.md`. All are Manifest V3. This package stays on Vite 6.
 
 ## Permissions
 
@@ -196,14 +98,3 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
 
 `permissions.request` only works synchronously inside a click, so call `startSignIn`,
 `startOAuth`, `curate` and `allowSharing` (before Add friends) first thing in the handler, with no `await` before them.
-
-## Checks
-
-```bash
-bunx tsc -p packages/extension-core/tsconfig.json
-bunx tsc -p packages/extension-api/tsconfig.json
-bunx tsc --noEmit -p apps/extension/tsconfig.json
-```
-
-This repo keeps no unit tests and no UI or copy tests. The server is covered by `apps/worker/test`, and what
-each store build asks for by `e2e/`.

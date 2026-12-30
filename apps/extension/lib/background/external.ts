@@ -1,6 +1,6 @@
 /** Messages from the website (`externally_connectable`): sign-ins, and the buttons on profiles. */
 import { browser, type Browser } from "wxt/browser";
-import { isLikeableUrl, validateLookupUsername } from "@jamful/extension-core";
+import { isLikeableUrl, validateUsername } from "@jamful/extension-core";
 import type {
   ExternalMessage,
   ExternalOkResponse,
@@ -36,7 +36,7 @@ function text(value: unknown, max: number): string {
 }
 
 function username(value: unknown): string {
-  const name = validateLookupUsername(text(value, 64));
+  const name = validateUsername(text(value, 64));
   if (!name.ok) throw new BgError("user_not_found");
   return name.username;
 }

@@ -1,7 +1,7 @@
 import { Box3Helper, Group } from "three";
-import { rig, renderer } from "../../../packages/avatar/src/engine";
-import { fitCase, sweepPose } from "../../../packages/avatar/src/fit-cases";
-import { options } from "../../../packages/avatar/src/catalog";
+import { rig, renderer } from "../src/engine";
+import { fitCase, sweepPose } from "./cases";
+import { options } from "../src/catalog";
 const $ = (id) => document.getElementById(id);
 const engine = renderer(),
   canvas = engine.canvas;

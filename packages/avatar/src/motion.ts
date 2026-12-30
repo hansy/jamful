@@ -298,7 +298,7 @@ export function rig(a: Avatar, low = false) {
     world.rotation.z = moving && a.move === 14 ? -clock * 3.61 : 0;
     world.scale.x =
       moving && a.move === 12 ? 0.065 + 0.935 * Math.min(1, Math.abs(Math.sin(clock * 2.7)) * 3.77) : 1;
-    model.updateTravel(moving ? clock : 0, moving);
+    model.updateTravel(moving ? clock : 0);
 
     const tilt = lean(
       (sway ? 0.2 : 0.054) * breath +

@@ -1,12 +1,11 @@
 import type { OkResponse } from "@jamful/shared";
 import { syncSoon } from "../atproto/sync";
 import { addFriendByCode, getFriendCode } from "../friend-codes";
-import { blockUser, listBlocks, listFriends, removeFriend, unblockUser } from "../friends";
+import { listFriends, removeFriend } from "../friends";
 import { afterParam, ApiError, clientIp, json, readJsonObject, requireString, searchParam } from "../http";
 import { enforceRateLimit } from "../rate-limit";
 import type { Router } from "../router";
 import { requireUser } from "../session";
-import { leaveSquadOf } from "../squads";
 
 const OK: OkResponse = { ok: true };
 const FRIEND_CODE_MAX_INPUT = 64;
@@ -41,30 +40,6 @@ export function registerSocialRoutes(router: Router): void {
     const user = await requireUser(request, env);
     await removeFriend(env.JAMFUL_D1, user, userIdParam(params));
     syncSoon(c, user.id, userIdParam(params));
-    return json(OK);
-  });
-
-  // ---- Blocks --------------------------------------------------------------
-
-  router.get("/blocks", async ({ request, env }) => {
-    const user = await requireUser(request, env);
-    return json(await listBlocks(env.JAMFUL_D1, user.id));
-  });
-
-  router.post("/blocks", async (c) => {
-    const { request, env } = c;
-    const user = await requireUser(request, env);
-    const body = await readJsonObject(request);
-    const target = requireString(body, "user_id", 128);
-    await blockUser(env.JAMFUL_D1, user, target);
-    await leaveSquadOf(env.JAMFUL_D1, user.id, target);
-    syncSoon(c, user.id, target);
-    return json(OK);
-  });
-
-  router.delete("/blocks/:userId", async ({ request, env, params }) => {
-    const user = await requireUser(request, env);
-    await unblockUser(env.JAMFUL_D1, user, userIdParam(params));
     return json(OK);
   });
 

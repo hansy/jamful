@@ -25,7 +25,7 @@ export function travel(k: Kit, arms: Group[]) {
     rod(cream, 0, 0, 0, 0.144, 0.331);
     hoop(wood, -0.152, 0, 0, 0.084);
   }
-  return function update(t: number, moving: boolean) {
+  return function update(t: number) {
     const wave = Math.sin(t * 3);
     props.visible = !!a.idle;
     props.position.y = -0.225 + 0.043 * wave;

@@ -269,10 +269,10 @@ export function armDetail(k: Kit, arm: Group, s: number) {
     mark(second, -s * 0.182, -0.17, 0.221, 0.08);
   }
 }
-export function bootDetail(k: Kit, leg: Group, s: number) {
+export function bootDetail(k: Kit, s: number) {
   const { a, style, box, ball, gem, hoop, rod, ring, tube, plate, mark, star } = tailor(k);
   const c = tint(a, "feet");
-  const { first, second, u, v } = style("feet");
+  const { second, u, v } = style("feet");
   const name = options.feet[a.feet];
   const cuff = (i: number) => {
     const y = a.feet === 5 ? -0.186 : -0.328;

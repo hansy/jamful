@@ -1,7 +1,7 @@
 import { flex } from "./physics";
 import { type Kit, cream, gold, ink, wood, silver } from "./kit";
 import { tailor, surface, shade } from "./tailoring";
-import { size, tint } from "./catalog";
+import { size } from "./catalog";
 const sides = [-1, 1];
 // Each successive layer follows the same torso section at increasing ease.
 export function layers(k: Kit) {
@@ -27,7 +27,7 @@ export function layers(k: Kit) {
     );
     for (const s of sides)
       fabric(shade(c), n, 3, (i, j) => surface(k, y + s * h * (0.41 + j * 0.1), Math.PI * (2 * i - 1), off + 0.009));
-    const [x, yy, z] = pos(0, 0.032);
+    const [x, , z] = pos(0, 0.032);
     if (name === "Champion belt") {
       if (v === 0) ball(gold, x, y, z, 0.286, 0.138, 0.052);
       else mark(second, x, y, z, 0.182);
@@ -84,7 +84,7 @@ export function layers(k: Kit) {
       off = pad + 0.047,
       h = size(a, "wear");
     const pos = (t: number, d = 0) => surface(k, y, t, off + d);
-    const [x, yy, z] = pos(0, 0.036);
+    const [x, , z] = pos(0, 0.036);
     const band = (paint: string, bottom: number, top: number, depth = 0, diagonal = 0) =>
       fabric(paint, n, 6, (i, j) => {
         const t = (2 * i - 1) * Math.PI;
@@ -443,7 +443,7 @@ export function layers(k: Kit) {
     const { g, c, name } = item("outer", root);
     g.scale.set(1, 1, 1);
     g.userData.surface = "cloth";
-    const { first, second, u, v } = style("outer");
+    const { second, u, v } = style("outer");
     for (const s of sides) {
       if (name === "Fur stole") {
         const tufts = group(g);

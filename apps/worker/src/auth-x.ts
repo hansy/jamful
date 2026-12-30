@@ -3,17 +3,16 @@
  * @see https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code
  */
 
-export const X_AUTHORIZE_URL = "https://x.com/i/oauth2/authorize";
-export const X_TOKEN_URL = "https://api.x.com/2/oauth2/token";
-/** X API v2 base (OAuth and REST use `api.x.com`). */
-export const X_API_BASES = ["https://api.x.com/2"] as const;
+const X_AUTHORIZE_URL = "https://x.com/i/oauth2/authorize";
+const X_TOKEN_URL = "https://api.x.com/2/oauth2/token";
+const X_ME_URL = "https://api.x.com/2/users/me";
 
 /**
  * Minimal scopes: `GET /2/users/me` requires both `tweet.read` and `users.read`.
  * No `follows.read` (no graph import) and no `offline.access` (no refresh tokens).
  * @see https://docs.x.com/x-api/users/user-lookup-me (operation security)
  */
-export const X_SCOPES = ["users.read", "tweet.read"].join(" ");
+const X_SCOPES = "users.read tweet.read";
 
 const X_API_HEADERS = {
   /** X recommends identifying the client; some 403s occur without a UA. */
@@ -86,51 +85,14 @@ export async function exchangeXAuthorizationCode(
   return requestXToken(clientId, clientSecret, body);
 }
 
+export type XUser = { id: string; username: string };
 
-export type XUser = {
-  id: string;
-  name: string;
-  username: string;
-};
-
-export async function fetchXMe(
-  accessToken: string,
-): Promise<{ user: XUser; xApiBase: string }> {
-  let lastBody = "";
-  for (const base of X_API_BASES) {
-    const uFields = new URL(`${base}/users/me`);
-    uFields.searchParams.set("user.fields", "name,username");
-
-    const res = await fetch(uFields.href, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...X_API_HEADERS,
-      },
-    });
-    const text = await res.text();
-
-    if (res.ok) {
-      const json = JSON.parse(text) as {
-        data?: {
-          id: string;
-          name: string;
-          username: string;
-        };
-      };
-      const d = json.data;
-      if (!d?.id) throw new Error(text);
-      return {
-        xApiBase: base,
-        user: {
-          id: d.id,
-          name: d.name,
-          username: d.username,
-        },
-      };
-    }
-    lastBody = text;
-    if (res.status !== 403) break;
-  }
-  throw new Error(lastBody || "unknown");
+export async function fetchXMe(accessToken: string): Promise<XUser> {
+  const response = await fetch(X_ME_URL, {
+    headers: { Authorization: `Bearer ${accessToken}`, ...X_API_HEADERS },
+  });
+  const text = await response.text();
+  const user = response.ok ? (JSON.parse(text) as { data?: XUser }).data : null;
+  if (!user?.id) throw new Error(text || String(response.status));
+  return { id: user.id, username: user.username };
 }
-

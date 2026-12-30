@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Me, UserPreview } from "@jamful/shared";
-import { matchLike, playUrlForEntry, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
+import { matchLike, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
 import { curate, likeHere, loadMorePeople, openGame, openOwnProfile, refreshSocial, removeFriend, restoreLike, unlike } from "../../lib/client";
 import { useFriendsWithPresence, useLikes } from "../../lib/hooks";
 import type { Here } from "../../lib/messages";
@@ -263,7 +263,7 @@ function PersonRow({
         <Button
           aria-label={`Play ${playing.game.name}`}
           disabled={busy("play")}
-          onClick={() => void run("play", () => openGame(playUrlForEntry(playing), playing.game.name))}
+          onClick={() => void run("play", () => openGame(playing.game.url, playing.game.name))}
         >
           <PlayIcon />
           Play

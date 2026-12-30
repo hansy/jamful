@@ -15,7 +15,6 @@ import {
 import { areFriends } from "./friends";
 import { approvedGameAt, randomGames } from "./games";
 import { ApiError } from "./http";
-import { normalizeGameUrl } from "./presence";
 import { previewColumns, toPreview, type PreviewRow } from "./users";
 
 /** Syncs come every couple of seconds with the popup open, so most need no write. */
@@ -38,17 +37,9 @@ type Read = {
 /** `?1` is the person reading throughout. */
 const MY_SQUAD = `(SELECT squad_id FROM squad_members WHERE user_id = ?1)`;
 
-/** True unless the invited person in `i` and the inviter or a member have blocked each other. */
-const UNBLOCKED = `NOT EXISTS (
-  SELECT 1 FROM (
-    SELECT blocked_user_id AS other FROM blocks WHERE blocker_user_id = i.user_id
-    UNION ALL SELECT blocker_user_id FROM blocks WHERE blocked_user_id = i.user_id) b
-  WHERE b.other = i.from_user_id
-    OR b.other IN (SELECT user_id FROM squad_members WHERE squad_id = i.squad_id))`;
-
 /** `?2` is the oldest an invite may be. */
 const SHOWN_INVITE = `SELECT i.squad_id FROM squad_invites i
-  WHERE i.user_id = ?1 AND i.created_at > ?2 AND ${UNBLOCKED}
+  WHERE i.user_id = ?1 AND i.created_at > ?2
   ORDER BY i.created_at DESC, i.squad_id LIMIT 1`;
 
 function membersOf(db: D1Database, squadSql: string): D1PreparedStatement {
@@ -277,7 +268,7 @@ export async function joinSquad(db: D1Database, userId: string, squadId: string)
   const left = await squadOf(db, userId);
   const live = now - SQUAD_INVITE_TTL_MS;
   const invited = `EXISTS (SELECT 1 FROM squad_invites i
-    WHERE i.squad_id = ?2 AND i.user_id = ?1 AND i.created_at > ?3 AND ${UNBLOCKED})`;
+    WHERE i.squad_id = ?2 AND i.user_id = ?1 AND i.created_at > ?3)`;
   // Someone has to be there. Of two who join each other at once, the first to leave left theirs empty.
   const room = `(SELECT COUNT(*) FROM squad_members WHERE squad_id = ?2) BETWEEN 1 AND ${SQUAD_MAX - 1}`;
   const results = await db.batch([
@@ -343,10 +334,4 @@ export async function leaveSquad(db: D1Database, userId: string): Promise<SquadS
     await settleSquad(db, squadId);
   }
   return squadState(db, userId);
-}
-
-/** Blocking someone in your squad takes you out of it. */
-export async function leaveSquadOf(db: D1Database, userId: string, otherId: string): Promise<void> {
-  const squadId = await squadOf(db, userId);
-  if (squadId && squadId === (await squadOf(db, otherId))) await leaveSquad(db, userId);
 }

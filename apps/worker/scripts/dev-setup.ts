@@ -28,10 +28,6 @@ function writeEnvValue(source: string, key: string, value: string): string {
   return `${source}${separator}${nextLine}\n`;
 }
 
-function removeEnvKey(source: string, key: string): string {
-  return source.replace(new RegExp(`^${key}=.*(?:\\r?\\n|$)`, "m"), "");
-}
-
 function ensureEnvFile(): void {
   if (existsSync(envPath)) return;
   copyFileSync(envExamplePath, envPath);
@@ -67,14 +63,6 @@ for (const [key, value] of [
   if (readEnvValue(envText, key) === null) {
     envText = writeEnvValue(envText, key, value);
     log(`Set ${key}=${value} in .env.local.`);
-  }
-}
-
-// Social v2 removed refresh-token storage.
-for (const key of ["X_REFRESH_TOKEN_ENC_KEY", "X_REFRESH_TOKEN_ENC_KID"]) {
-  if (readEnvValue(envText, key) !== null) {
-    envText = removeEnvKey(envText, key);
-    log(`Removed obsolete ${key} from .env.local.`);
   }
 }
 

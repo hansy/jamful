@@ -4,7 +4,7 @@
  * `@jamful/extension-core`. Everything here works from any extension page.
  *
  * All async functions reject with `JamfulClientError` (lib/user-facing-errors.ts),
- * whose `code` is an `ApiErrorCode` or `BackgroundErrorCode` and whose `message`
+ * whose `code` is an `ApiErrorCode` or one of the extension's own and whose `message`
  * is safe to show. Use `userFriendlyError(err, fallback)` for display.
  */
 import { browser } from "wxt/browser";
@@ -19,7 +19,7 @@ import type {
   UsernameCheckResponse,
   UserPreview,
 } from "@jamful/shared";
-import type { LikePatch, LikeRecord } from "@jamful/extension-core";
+import type { LikeRecord } from "@jamful/extension-core";
 import { IS_E2E_BUILD, SITE_ORIGIN } from "./build-flags";
 import type {
   BackgroundMessageType,
@@ -176,9 +176,8 @@ export function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
   return callBackground("jamful:restore-like", { removed });
 }
 
-/** Edit title, tags or pinned. */
-export function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {
-  return callBackground("jamful:update-like", { id, patch });
+export function pinLike(id: string, pinned: boolean): Promise<LikeRecord> {
+  return callBackground("jamful:pin", { id, pinned });
 }
 
 /** The star. Resolves once the server has it. Call synchronously from the click handler. */

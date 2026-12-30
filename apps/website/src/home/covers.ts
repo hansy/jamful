@@ -19,4 +19,3 @@ export const fileOf = (id: string) => `${String(NAMES.indexOf(id) + 1).padStart(
 export const srcOf = (file: string | null | undefined) => { const id = NAMES[parseInt(file ?? "0", 10) - 1]; return id ? still(id as GameId) : ""; };
 export const hostedCoverUrl = srcOf;
 export const getCoverObjectUrl = async () => null;
-export const forgetCoverObjectUrl = () => {};

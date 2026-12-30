@@ -92,8 +92,6 @@ export function toast(text: string) {
   timer = setTimeout(() => show(null), 5000);
 }
 
-export const dismissToast = () => show(null);
-
 export function Toaster() {
   const shown = useSyncExternalStore(
     (listener) => {

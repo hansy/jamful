@@ -5,7 +5,7 @@ const INTERNAL_MESSAGE_PATTERN =
 
 /**
  * Error raised by `lib/client.ts` when a background call fails. `code` is an
- * `ApiErrorCode` or a `BackgroundErrorCode` (lib/messages.ts); `message` is
+ * `ApiErrorCode` or one of the extension's own (below); `message` is
  * already safe to show.
  */
 export class JamfulClientError extends Error {
@@ -51,7 +51,7 @@ const CODE_MESSAGES: Record<string, string> = {
   not_friends: "You're not friends.",
   code_invalid: "Wrong code.",
   // code_expired: see codeExpiredMessage (the server uses it for two different reasons).
-  // BackgroundErrorCode
+  // From the extension itself
   no_account: "You're signed out.",
   like_not_found: "Game no longer saved.",
   consent_required: "Allow data sharing first.",
@@ -134,7 +134,7 @@ export function userFriendlyError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Error code for any thrown value (`ApiErrorCode`, `BackgroundErrorCode`, or `unknown_error`). */
+/** Error code for any thrown value (`unknown_error` when it has none). */
 export function errorCodeOf(error: unknown): string {
   if (error instanceof JamfulClientError) return error.code;
   if (error instanceof JamfulApiError) {

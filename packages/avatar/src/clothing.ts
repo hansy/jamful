@@ -658,7 +658,8 @@ export function clothing(k: Kit) {
       p[2][2] = -0.273;
     }
     tube(p, c);
-    const end = group(g, 1.176, 0.352, -0.652);
+    // What follows goes on the tip: parts are added to the latest group.
+    group(g, 1.176, 0.352, -0.652);
     if (name === "Cat") mark(second, -0.012, -0.071, 0.059, 0.092);
     if (name === "Devil") {
       if (u !== 1) mark(u === 0 ? "Shield" : "Heart", 0, 0.05, 0, 0.181, c);
@@ -735,7 +736,7 @@ export function clothing(k: Kit) {
   }
 }
 export function limbGear(k: Kit, arm: Group, leg: Group, s: number) {
-  const { ball, box, rod, ring, hoop, gem, item, group, root, a, side } = tools(k);
+  const { ball, box, rod, ring, gem, group, a } = tools(k);
   armDetail(k, arm, s);
   if (a.limbs)
     for (const target of [arm, leg]) {
@@ -851,6 +852,6 @@ export function limbGear(k: Kit, arm: Group, leg: Group, s: number) {
       for (let j = -1; j <= 1; j++) ball(cream, j * 0.141, -0.712, 0.419, 0.107, 0.139, 0.149);
       break;
   }
-  bootDetail(k, leg, s);
+  bootDetail(k, s);
   leg.scale.x = leg.scale.z = size(a, "feet") * proportion(a, "footSize");
 }

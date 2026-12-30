@@ -5,14 +5,12 @@
  */
 import { browser, type Browser } from "wxt/browser";
 import {
-  applyLikePatch,
   applyPlayCredit,
   cleanIconUrl,
   cleanTitle,
   isLikeableUrl,
   normalizeGameUrl,
   titleFromUrl,
-  type LikePatch,
   type LikeRecord,
   type PlayCredit,
 } from "@jamful/extension-core";
@@ -101,7 +99,6 @@ export function newLike(url: string, title: string, fields: Partial<LikeRecord> 
     playCount: 0,
     totalPlayMs: 0,
     pinned: false,
-    tags: [],
     curatedAt: null,
     inAccount: false,
     ...fields,
@@ -193,19 +190,12 @@ export async function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
   return addLike({ ...removed.record, url: n.url, origin: n.origin, coverId });
 }
 
-export async function updateLike(id: string, patch: LikePatch): Promise<LikeRecord> {
-  return withLikes(async (items, sync) => {
+export async function pinLike(id: string, pinned: boolean): Promise<LikeRecord> {
+  return withLikes(async (items) => {
     const record = items[id];
     if (!record) throw new BgError("like_not_found");
-    const next = applyLikePatch(record, patch ?? {});
-    return {
-      items: { ...items, [id]: next },
-      // Of what can be edited, the account keeps only the title.
-      ...(next.title === record.title
-        ? {}
-        : { sync: withPending(sync, next, "save", sync.outbox[record.url]?.curated) }),
-      result: next,
-    };
+    const next = { ...record, pinned };
+    return { items: { ...items, [id]: next }, result: next };
   });
 }
 

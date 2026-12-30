@@ -1,8 +1,7 @@
 # Jamful design
 
 The approved design for the extension and profile pages, as of 2026-12-29. Where this
-file disagrees with the code, `docs/API.md` or `docs/PRD.md` about what
-Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
+file disagrees with the code or `docs/API.md` about what Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
 except where "Who sees what" below changes them.
 
 The pictures in `docs/design/` are of the built app with made-up players (`seed:local`), taken on
@@ -61,7 +60,7 @@ order yet.
 - Tabs in the popup header. The tabs on the Games and People pages are fine.
 - Profiles inside the popup, and any sign of what the people you follow are playing.
 - The old Discover page of games to browse, and Recently played. The Discover tab is a different thing.
-- Sending feedback to developers.
+- Sending feedback to developers, and anything a developer would have to build in.
 - Choosing for each game whether friends see you playing it. Curating a game shows it, and Hidden covers all of them.
 - A screen or menu item that explains who can see what. The notes listed under Rules are enough.
 - The "…" menu on saved games. Star, pin and remove are on the game itself.
@@ -69,7 +68,7 @@ order yet.
   different: they come from the avatar studio.
 - "Stayed" or catching up in a squad.
 - Friend requests, the setting for who can send them, and the count of waiting ones. Codes replaced them.
-- A Block button. The server still has its rules for blocking, and nothing uses them.
+- Blocking people.
 - Friend links, and the web page they opened. There are only codes.
 - A big Add friend box on Home.
 - Lists of friends or of people you follow on the Add friends screen.
@@ -95,8 +94,7 @@ everything following gives, and two people following each other are not friends.
   and never clicking Jamful shows nothing, because Jamful asks for no access to sites.
 - Hidden, in the menu at the top right, stops friends seeing you play those too, in
   every browser you are signed in on. It does not hide your curated games.
-- Profiles show how many followers someone has, never who they are. There is no list of your own for now. The
-  server can still remove or block one.
+- Profiles show how many followers someone has, never who they are. There is no list of your own for now.
 - How long you have played a game is only ever shown to you.
 
 Private means other players can't see them. Saved games stay in the browser until someone creates a Jamful account.
@@ -139,7 +137,7 @@ say what failed. A button does it again where that may help. The list is in
 
 The extension is `apps/extension` (popup, Games and People page, and avatar studio), public profiles are
 `apps/website`, and the server is `apps/worker`. Squads are in `packages/shared/src/squad.ts`. Avatars are
-drawn by `packages/avatar` (notes in `docs/design/avatar/README.md`) and stored on the server, so other people
+drawn by `packages/avatar` (notes in its README) and stored on the server, so other people
 and profile pages can show them.
 
 The homepage runs the real popup in a pretend browser window. How it works and what is decided is in

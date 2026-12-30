@@ -4,7 +4,7 @@
  * The background keeps one PlayState. Every time it re-evaluates the focused
  * tab (tab/window events and a 60 s alarm) it calls `transitionPlay` with the
  * like currently matched (or null) and applies the returned credits to the
- * like records. All functions are pure so they can be tested without a browser.
+ * like records. All functions are pure.
  */
 import type { LikeRecord } from "./likes";
 
@@ -72,10 +72,7 @@ export function transitionPlay(
   state: PlayState,
   matchedLikeId: string | null,
   now: number,
-  opts: { maxGapMs?: number; resumeMs?: number } = {},
 ): { state: PlayState; credits: PlayCredit[] } {
-  const maxGap = opts.maxGapMs ?? MAX_CHECKPOINT_GAP_MS;
-  const resumeMs = opts.resumeMs ?? SESSION_RESUME_MS;
   const credits: PlayCredit[] = [];
   let current = state.current;
   let lastEnded = state.lastEnded;
@@ -85,7 +82,7 @@ export function transitionPlay(
     if (gap < 0) {
       // Clock went backwards: re-anchor without crediting.
       current = { ...current, lastCheckpointAt: now };
-    } else if (gap > maxGap) {
+    } else if (gap > MAX_CHECKPOINT_GAP_MS) {
       // Asleep or closed: close the old session at its last checkpoint.
       lastEnded = { likeId: current.likeId, endedAt: current.lastCheckpointAt };
       current = null;
@@ -101,7 +98,7 @@ export function transitionPlay(
 
   if (!current && matchedLikeId) {
     const resumed =
-      lastEnded != null && lastEnded.likeId === matchedLikeId && now - lastEnded.endedAt <= resumeMs;
+      lastEnded != null && lastEnded.likeId === matchedLikeId && now - lastEnded.endedAt <= SESSION_RESUME_MS;
     current = { likeId: matchedLikeId, startedAt: now, lastCheckpointAt: now };
     credits.push({ likeId: matchedLikeId, creditMs: 0, newSession: !resumed, at: now });
   }

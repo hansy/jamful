@@ -10,7 +10,7 @@ import { isJamfulApiError } from "@jamful/extension-api";
 import type { Squad, SquadGame, SquadState } from "@jamful/shared";
 import { isSendable } from "../sendable";
 import { SESSION_KEYS, STORAGE_KEYS } from "../storage-keys";
-import { coerceFollowedMove, emptySquad, type FollowedMove, type SquadSnapshot } from "../state";
+import { coerceFollowedMove, type FollowedMove, type SquadSnapshot } from "../state";
 import { userFriendlyError } from "../user-facing-errors";
 import { apiClient } from "./api";
 import { goFrom, goInNewTab, goInTab } from "./go";

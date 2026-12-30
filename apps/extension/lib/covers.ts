@@ -115,7 +115,7 @@ const objectUrls = new Map<string, Promise<string | null>>();
 
 /**
  * Object URL for a cover, cached for the lifetime of the page. Returns null
- * when the cover does not exist. Call `forgetCoverObjectUrl` after replacing a cover.
+ * when the cover does not exist.
  */
 export function getCoverObjectUrl(coverId: string): Promise<string | null> {
   let p = objectUrls.get(coverId);
@@ -133,12 +133,4 @@ export function getCoverObjectUrl(coverId: string): Promise<string | null> {
     objectUrls.set(coverId, p);
   }
   return p;
-}
-
-export function forgetCoverObjectUrl(coverId: string): void {
-  const p = objectUrls.get(coverId);
-  objectUrls.delete(coverId);
-  void p?.then((url) => {
-    if (url) URL.revokeObjectURL(url);
-  });
 }
