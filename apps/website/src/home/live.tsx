@@ -68,7 +68,7 @@ function Reveal({ open, children, from = youButton, full }: { open: boolean; chi
 /** Someone else's game, playing. */
 function Clip({ id, paused }: { id: GameId; paused: boolean }) {
   const ref = useRef<HTMLVideoElement>(null), [seen, setSeen] = useState(true);
-  useEffect(() => { const io = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting)); io.observe(ref.current!); return () => io.disconnect(); }, []);
+  useEffect(() => { const io = new IntersectionObserver((all) => setSeen(all.at(-1)!.isIntersecting)); io.observe(ref.current!); return () => io.disconnect(); }, []);
   useEffect(() => { const v = ref.current!; v.muted = true; if (paused || !seen || calm.matches) v.pause(); else void v.play().catch(() => undefined); }, [paused, seen]);
   return <video ref={ref} className="clip" src={`/clips/${id}.mp4`} poster={`/clips/${id}.jpg`} muted loop playsInline preload="auto" aria-label={`${GAMES[id].title} being played`} />;
 }

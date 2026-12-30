@@ -22,8 +22,8 @@ function useLive() {
 }
 
 /** On a phone there is nothing to install. */
-const Add = ({ listing }: { listing: Listing | null }) =>
-  listing ? <a className="key" data-tone="grey" href={listing.href} target="_blank" rel="noopener noreferrer">{listing.label}</a> : null;
+const Add = ({ listing, named }: { listing: Listing | null; named?: boolean }) =>
+  listing ? <a className="key" data-tone="grey" href={listing.href} target="_blank" rel="noopener noreferrer">{named ? `Add Jamful to ${listing.browser}` : listing.label}</a> : null;
 
 const CHAPTERS: { step: Step; title: string; text: string }[] = [
   { step: "random", title: "Bored? Hit the big button.", text: "Every press drops you into another game, picked by hand." },
@@ -84,7 +84,7 @@ export function Homepage() {
       </div>
       <footer className="end">
         {live ? <live.Hanging /> : null}
-        <div className="wide"><h2 className="title">Go find something weird.</h2><p>No account needed.</p><Add listing={listing} /></div>
+        <div className="wide"><h2 className="title">Go find something weird.</h2><Add listing={listing} named /></div>
         <div className="floor">{live ? <live.You /> : null}</div>
         {/* Whole page loads: this page's styles and pretend browser must not stay behind. */}
         <nav className="links" aria-label="Footer"><Link to="/privacy" reloadDocument>Privacy</Link><Link to="/tos" reloadDocument>Terms</Link><a href={PRODUCT_METADATA.repositoryUrl}>GitHub</a></nav>

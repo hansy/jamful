@@ -74,7 +74,7 @@ h1.title small { display: block; margin-top: 0.5em; font: 700 clamp(14px, min(0.
 /* The end */
 .end { position: relative; inset: auto; background: var(--color-ground); color: var(--color-ink); text-align: center; padding-bottom: 26px; }
 .end .wide { padding: clamp(200px, 30vh, 300px) 0 90px; }
-.end p { max-width: 30em; margin: 30px auto 44px; font-size: 21px; line-height: 1.5; font-weight: 500; color: var(--color-ink-soft); text-wrap: balance; }
+.end .key { margin-top: 44px; }
 .seam { position: absolute !important; top: 0; left: 13%; z-index: 2; }
 /* As tall as the avatar, which comes later. */
 .floor { display: flex; min-height: 214px; align-items: flex-end; justify-content: center; border-bottom: 4px solid var(--color-line); }

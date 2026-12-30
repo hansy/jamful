@@ -10,7 +10,8 @@ type Tick = (dt: number) => void;
 const ticks = new Set<Tick>(); let last = 0;
 const loop = (ms: number) => { requestAnimationFrame(loop); if (ms - last < 31 || document.hidden) return; const dt = Math.min(0.1, (ms - last) / 1000); last = ms; ticks.forEach((t) => t(dt)); };
 requestAnimationFrame(loop);
-export const near = (el: Element, tick: Tick) => { const io = new IntersectionObserver(([e]) => { if (e!.isIntersecting) ticks.add(tick); else ticks.delete(tick); }, { rootMargin: "60px" }); io.observe(el); return () => { io.disconnect(); ticks.delete(tick); }; };
+// More than one change can come at once: only the last still holds.
+export const near = (el: Element, tick: Tick) => { const io = new IntersectionObserver((all) => { if (all.at(-1)!.isIntersecting) ticks.add(tick); else ticks.delete(tick); }, { rootMargin: "60px" }); io.observe(el); return () => { io.disconnect(); ticks.delete(tick); }; };
 
 /** A living avatar. Its feet (or seat) are on `bottom: 0` of its box; `hang` turns it over, feet on `top: 0`. */
 export function Buddy({ look, size = 130, pose = "stand", move = 0, angle, hang, extra, className, style, onPress, label, delay = 0 }: {

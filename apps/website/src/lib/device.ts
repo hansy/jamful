@@ -4,16 +4,18 @@ import { PRODUCT_METADATA } from "@jamful/shared";
 
 import { STORE_URLS } from "#/lib/site-config";
 
-export type Listing = { label: string; href: string };
+export type Listing = { browser: string; label: string; href: string };
 
-const CHROME: Listing = { label: "Add to Chrome", href: PRODUCT_METADATA.chromeStoreUrl };
+const listingOn = (browser: string, href: string): Listing => ({ browser, label: `Add to ${browser}`, href });
+
+const CHROME = listingOn("Chrome", PRODUCT_METADATA.chromeStoreUrl);
 
 /** The listing for this browser (until there is one, Chrome's), or none on a phone. */
 function listingFor(userAgent: string): Listing | null {
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return null;
-  if (/Firefox/.test(userAgent) && STORE_URLS.firefox) return { label: "Add to Firefox", href: STORE_URLS.firefox };
+  if (/Firefox/.test(userAgent) && STORE_URLS.firefox) return listingOn("Firefox", STORE_URLS.firefox);
   const safari = /Safari\//.test(userAgent) && !/Chrome|Chromium|Edg|OPR/.test(userAgent);
-  if (safari && STORE_URLS.safari) return { label: "Add to Safari", href: STORE_URLS.safari };
+  if (safari && STORE_URLS.safari) return listingOn("Safari", STORE_URLS.safari);
   return CHROME;
 }
 
