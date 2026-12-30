@@ -1,9 +1,9 @@
 /** Stands in for the browser and Jamful's background: same messages, made-up people and games. */
 import { outfits, packAvatar, starter, unpackAvatar } from "@jamful/avatar";
 import { fileOf } from "./covers";
-import { dismissToast } from "@x/components/ui";
-import { LIST, type GameId } from "./games";
-import type { BackgroundMessage } from "@x/lib/messages";
+import { dismissToast } from "~extension/components/ui";
+import { LIST, type GameId, type Step } from "./games";
+import type { BackgroundMessage } from "~extension/lib/messages";
 
 type Listener = (...args: any[]) => void;
 const event = () => { const all = new Set<Listener>(); return { addListener: (l: Listener) => void all.add(l), removeListener: (l: Listener) => void all.delete(l), emit: (...a: any[]) => all.forEach((l) => l(...a)) }; };
@@ -12,7 +12,6 @@ const local: Record<string, any> = {}, session: Record<string, any> = {};
 const set = (v: Record<string, unknown>) => { const c: any = {}; for (const k in v) { c[k] = { oldValue: local[k], newValue: v[k] }; local[k] = v[k]; } onChanged.emit(c, "local"); };
 const pick = (from: any, keys: any) => { const out: any = {}; for (const k of keys == null ? Object.keys(from) : [keys].flat()) if (k in from) out[k] = from[k]; return structuredClone(out); };
 
-export type { GameId };
 export const GAMES = Object.fromEntries(LIST.map(([id, title, path, genre]) => [id, { url: `https://opengame.io/${path}`, title, cover: fileOf(id), genres: [genre] }])) as Record<GameId, { url: string; title: string; cover: string; genres: string[] }>;
 const IDS = LIST.map(([id]) => id) as GameId[];
 export const after = (id: GameId) => IDS[(IDS.indexOf(id) + 1) % IDS.length]!;
@@ -29,10 +28,12 @@ export const demo = {
 };
 
 const KEY = "jamful:avatar";
-const mine = () => { const p = localStorage.getItem(KEY); return p && unpackAvatar(p) ? p : null; };
-const first = new URLSearchParams(location.search).get("me");
-const own = mine() ?? packAvatar(first ? { ...outfits[first]! } : starter());
-if (!first) localStorage.setItem(KEY, own);
+// A browser may refuse to keep anything.
+export const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+export const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* Only for this visit, then. */ } };
+const mine = () => { const p = kept(KEY); return p && unpackAvatar(p) ? p : null; };
+const own = mine() ?? packAvatar(starter());
+keep(KEY, own);
 const dress = (id: string, look: string) => ({ id, username: id, avatar: packAvatar({ ...outfits[look]!, seed: id.length * 77 }) });
 export const people = { gus: dress("gus", "Knight"), priya: dress("priya", "Skater"), sam: dress("sam", "Ranger"), dottie: dress("dottie", "Barista") };
 const friends = Object.values(people);
@@ -81,7 +82,7 @@ function answer(m: BackgroundMessage): any {
     case "jamful:find-person": return no("user_not_found", "No one has that username.");
     case "jamful:remove-friend": { const d = local.friendsCache.data; set({ friendsCache: { ...local.friendsCache, data: { ...d, friends: d.friends.filter((f: any) => f.id !== m.userId) } } }); return null; }
     case "jamful:set-hidden": { const me = { ...local.account.me, hidden: m.hidden }; set({ account: { ...local.account, me } }); return me; }
-    case "jamful:set-avatar": localStorage.setItem(KEY, m.avatar); set({ avatar: { packed: m.avatar, dirty: false } }); return null;
+    case "jamful:set-avatar": keep(KEY, m.avatar); set({ avatar: { packed: m.avatar, dirty: false } }); return null;
     case "jamful:search-people": return { people: [], next: null };
     case "jamful:squad-sync": return { squad: squad(), invite: null };
     case "jamful:squad-invite": {
@@ -118,7 +119,6 @@ export const browser: any = {
 };
 
 // ---- The story: each chapter sets the scene, then uses the popup's own buttons ----
-export type Step = "top" | "random" | "save" | "show" | "friends" | "squad" | "avatar";
 const $ = (s: string) => document.querySelector<HTMLElement>(`.popup ${s}`);
 const byText = (t: string) => [...document.querySelectorAll<HTMLElement>(".popup main button")].find((b) => b.textContent?.trim() === t || b.textContent?.trim().startsWith(t));
 export const TARGET: Record<Step, () => HTMLElement | null | undefined> = {

@@ -1,19 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { options, unpackAvatar, packAvatar, type Avatar } from "@jamful/avatar";
+import { options, outfits, unpackAvatar, packAvatar, type Avatar } from "@jamful/avatar";
 import { shuffle } from "@jamful/avatar/collection";
 import { renderer, rig, type Reaction } from "@jamful/avatar/engine";
-import { App as Popup } from "@x/components/popup/app";
-import { findStart } from "@x/components/popup/start";
-import { Button, Dice, Logo } from "@x/components/ui";
-import { useLikes, useOwnAvatar } from "@x/lib/hooks";
-import { setAvatar } from "@x/lib/client";
-import { Wardrobe, type Tab } from "@x/entrypoints/avatar/wardrobe";
-import Library from "@x/entrypoints/library/App";
-import { after, demo, GAMES, TARGET, tour, type GameId, type Step } from "./browser";
-import { srcOf } from "./covers";
+import { App as Popup } from "~extension/components/popup/app";
+import { findStart } from "~extension/components/popup/start";
+import { Button, Dice, Logo } from "~extension/components/ui";
+import { useLikes, useOwnAvatar } from "~extension/lib/hooks";
+import { setAvatar } from "~extension/lib/client";
+import { Wardrobe, type Tab } from "~extension/entrypoints/avatar/wardrobe";
+import Library from "~extension/entrypoints/library/App";
+import { after, demo, GAMES, keep, kept, TARGET, tour } from "./browser";
+import { ground, hasClip, srcOf, still } from "./covers";
+import type { GameId, Step } from "./games";
 import { Buddy, mouse } from "./buddy";
 
-export const useView = () => useSyncExternalStore(demo.subscribe, demo.view);
+export { tour };
+const useView = () => useSyncExternalStore(demo.subscribe, demo.view);
 // The popup's sheets stay inside it here.
 const modal = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function () { if (!this.closest(".popup")) return modal.call(this); this.show(); const esc = (e: KeyboardEvent) => { if (!this.isConnected || !this.open) removeEventListener("keydown", esc); else if (e.key === "Escape" && !this.contains(e.target as Node)) this.dispatchEvent(new Event("cancel", { cancelable: true })); }; addEventListener("keydown", esc); };
@@ -118,7 +120,7 @@ function Ring({ step }: { step: Step }) {
 const wear = (head: string, hand: string) => ({ head: options.head.indexOf(head), hand: options.hand.indexOf(hand), offhand: 0 });
 const LOOKS: Partial<Avatar>[] = [{}, wear("Pumpkin", "Pizza"), wear("Astronaut", "Flag"), wear("Chef", "Frying pan"), wear("Viking", "Axe"), wear("Frog", "Umbrella")];
 /** On phones, instead of the popup: you, trying things on. */
-function You() {
+function TryOn() {
   const packed = useOwnAvatar()!, you = useMemo(() => unpackAvatar(packed)!, [packed]), [n, set] = useState(0), was = useRef(packed);
   useEffect(() => { if (n >= LOOKS.length || calm.matches || packed !== was.current) return; const t = setTimeout(() => set(n + 1), n ? 1300 : 900); return () => clearTimeout(t); }, [n, packed]);
   const box = useRef<HTMLDivElement>(null);
@@ -133,9 +135,9 @@ function You() {
 }
 
 const ADDRESS = { avatar: "Jamful", games: "Jamful", profile: "jamful.social/u/you" };
-export function Demo({ step }: { step: Step }) {
-  const view = useView(), you = useOwnAvatar(), [open, setOpen] = useState(false), phone = useSmall(), [met, setMet] = useState(() => localStorage.getItem("jamful:met") != null);
-  useEffect(() => { if (view.page === "avatar") { setMet(true); localStorage.setItem("jamful:met", "1"); } }, [view.page]);
+function Demo({ step }: { step: Step }) {
+  const view = useView(), you = useOwnAvatar(), [open, setOpen] = useState(false), phone = useSmall(), [met, setMet] = useState(() => kept("jamful:met") != null);
+  useEffect(() => { if (view.page === "avatar") { setMet(true); keep("jamful:met", "1"); } }, [view.page]);
   const url = view.page === "game" ? GAMES[view.game].url.slice(8) : ADDRESS[view.page], cut = url.indexOf("/");
   // Closed at first: the page is a game, and then Jamful opens over it.
   const waiting = useRef(true), pin = useRef<HTMLButtonElement>(null);
@@ -144,7 +146,7 @@ export function Demo({ step }: { step: Step }) {
   useEffect(() => { if (step === "top") return; waiting.current = false; setOpen(true); }, [step]);
   // A new game is felt all around.
   const game = useRef(view.game), under = useRef(view.game);
-  useEffect(() => { new Image().src = `/clips/${after(view.game)}.jpg`; if (game.current === view.game) return; under.current = game.current; game.current = view.game; }, [view.game]);
+  useEffect(() => { new Image().src = still(after(view.game)); if (game.current === view.game) return; under.current = game.current; game.current = view.game; }, [view.game]);
   // Beside a chapter there is only room for one of them.
   const tucked = view.page === "avatar" && step !== "top";
   const shown = open && !tucked && !(phone && (step === "avatar" || view.page !== "game"));
@@ -157,15 +159,21 @@ export function Demo({ step }: { step: Step }) {
         <button ref={pin} type="button" className="pin" aria-label={(phone ? shown : open) ? "Close Jamful" : "Open Jamful"} aria-expanded={phone ? shown : open} onClick={press}><Logo size={24} /></button>
       </div>
       <div className="page">
-        <img src={`/clips/${under.current}.jpg`} alt="" className="clip absolute inset-0" />
-        <div key={view.game} className="game-in" style={{ background: `center / cover url(/clips/${view.game}.jpg)` }}><Clip id={view.game} paused={view.page !== "game"} /></div>
-        <video hidden muted preload="auto" src={`/clips/${after(view.game)}.mp4`} />
+        <div className="absolute inset-0" style={{ background: ground(under.current) }} />
+        <div key={view.game} className="game-in" style={{ background: ground(view.game) }}>{hasClip(view.game) ? <Clip id={view.game} paused={view.page !== "game"} /> : <b className="name">{GAMES[view.game].title}</b>}</div>
+        {hasClip(after(view.game)) && !phone ? <video hidden muted preload="auto" src={`/clips/${after(view.game)}.mp4`} /> : null}
         <Reveal open={view.page === "profile"} from={TARGET.show}><Profile /></Reveal>
         <Reveal open={view.page === "games"}><div className="library absolute inset-0 overflow-y-auto bg-ground"><Library /></div></Reveal>
         <Reveal open={view.page === "avatar"} full><Studio onDone={() => demo.go({ page: "game" })} /></Reveal>
-        {phone && step === "avatar" && you ? <You /> : null}
+        {phone && step === "avatar" && you ? <TryOn /> : null}
       </div>
       <div className="hole" data-open={shown}><div className="popup" data-glow={!met && view.page !== "avatar"} inert={!open || tucked}>{you ? <Popup start={start} /> : null}<Ring step={step} /></div></div>
     </div>
   );
 }
+
+const useYou = () => { const p = useOwnAvatar(); return useMemo(() => (p ? unpackAvatar(p)! : outfits.Wizard!), [p]); };
+export const Stage = ({ step }: { step: Step }) => <><Buddy look={useYou()} pose="sit" size={188} className="ledge" label="Avatar" onPress={() => demo.go({ page: "avatar" })} /><Demo step={step} /></>;
+export const Gus = () => <Buddy look="Knight" pose="sit" size={150} className="onword" />;
+export const Hanging = () => <Buddy look="Jumper" hang pose="stretch" size={230} className="seam" delay={2} />;
+export const You = () => <Buddy look={useYou()} size={260} pose="wave" />;

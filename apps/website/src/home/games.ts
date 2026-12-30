@@ -1,4 +1,4 @@
-/** Real games on opengame.io. Clips and stills are cut from their own trailers: ask each creator before this is public. */
+/** Real games on opengame.io. Their clips and stills are cut from their own trailers, and are only shown once the creator says yes: see the README. */
 export const LIST = [
   ["waffle-peak", "Waffle Peak", "@maxblade/waffle-peak", "Racing"],
   ["voxel-joust", "Voxel Joust", "@LightningK0ala/voxel-joust", "Sports"],
@@ -18,3 +18,6 @@ export const LIST = [
   ["powder-keg-2", "Powder Keg", "@ghostjogger/powder-keg-2", "Sports"],
 ] as const;
 export type GameId = (typeof LIST)[number][0];
+export const FIRST = LIST[0];
+/** The chapters. */
+export type Step = "top" | "random" | "save" | "show" | "friends" | "squad" | "avatar";

@@ -44,6 +44,7 @@
       "dependencies": {
         "@cloudflare/vite-plugin": "^1.26.0",
         "@fontsource-variable/inter": "^5.2.8",
+        "@fontsource-variable/nunito": "^6.0.0",
         "@fontsource-variable/space-grotesk": "^5.2.10",
         "@jamful/avatar": "workspace:*",
         "@jamful/shared": "workspace:*",

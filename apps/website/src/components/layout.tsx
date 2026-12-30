@@ -9,7 +9,8 @@ function Brand() {
   const narrow = useNarrow();
   return (
     <header className="flex h-14 flex-none items-center sm:h-[33px]">
-      <Link to="/" className="inline-flex min-h-11 items-center gap-2.5 font-display text-lg font-bold sm:gap-3 sm:text-[22px]">
+      {/* A whole page load: the homepage's styles would stay behind on the next page. */}
+      <Link to="/" reloadDocument className="inline-flex min-h-11 items-center gap-2.5 font-display text-lg font-bold sm:gap-3 sm:text-[22px]">
         <Logo size={narrow ? 24 : 28} />
         Jamful
       </Link>

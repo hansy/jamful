@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Step } from "./browser";
+import type { Step } from "./games";
 
 const COLORS: Record<Step, string> = { top: "#f5a524", random: "#a893ff", save: "#56cf98", show: "#ff8fb8", friends: "#6cc4ff", squad: "#ff9166", avatar: "#ffd43d" };
 const STEPS = Object.keys(COLORS) as Step[];
@@ -32,7 +32,7 @@ const MARKS = Object.values({
   star: "M12 1.800l3.100 6.400 7 1-5.100 4.900 1.300 7L12 17.700l-6.300 3.400 1.300-7L1.900 9.200l7-1Z",
   play: "M6 4.200c0-1.600 1.700-2.500 3-1.700l12 7.800c1.200.8 1.200 2.600 0 3.400L9 21.500c-1.300.8-3-.1-3-1.700Z",
   heart: "M12 21C5 16 2 12.500 2 8.500A5.500 5.500 0 0 1 12 5.300 5.500 5.500 0 0 1 22 8.500C22 12.500 19 16 12 21Z",
-}).map((d) => new Path2D(d));
+});
 const rand = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 /** Where the page rests for each chapter. Measured only when the page changes size: doing it on every frame costs Safari half its speed. */
@@ -45,6 +45,7 @@ const place = () => { const y = scrollY, i = Math.max(0, rests.findLastIndex((r)
 export function Backdrop() {
   const sheet = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    const marks = MARKS.map((d) => new Path2D(d));
     const el = sheet.current!, c = canvas.current!, g = c.getContext("2d")!; let W = 0, H = 0, size = 0, cols = 0, x0 = 0, id = 0, last = 0, shown = 1, downs: number[] = [], taps: { x: number; y: number; t: number }[] = [];
     const button = (i: number, x: number, y: number, down: number) => {
       const n = 39 + i, r = rand(n), a = size - 7, e = 6 * (1 - down), top = 3.5 + 5 * down;
@@ -52,7 +53,7 @@ export function Backdrop() {
       g.fillStyle = css(FACE.edge); g.beginPath(); g.roundRect(0, top, a, a - 5 * down, 17); g.fill();
       g.fillStyle = css(FACE.shine); g.beginPath(); g.roundRect(0, top, a, a - e - 5 * down, 17); g.fill();
       g.fillStyle = css(down > 0.03 ? mix(FACE.top, FACE.low, down) : r < 0.16 ? FACE.alt : r > 0.86 ? FACE.low : FACE.top); g.beginPath(); g.roundRect(0, top + 1.6 * (1 - down), a, a - e - 5 * down - 1.6 * (1 - down), 17); g.fill();
-      if (rand(n * 3.7) < 0.12) { const m = MARKS[Math.floor(rand(n * 9.1) * MARKS.length)]!, z = size / 52; g.translate(a / 2 - 12 * z, top + (a - e - 5 * down) / 2 - 12 * z); g.scale(z, z); g.fillStyle = css(FACE.shine); g.globalAlpha = 0.7; g.translate(0, 1.1); g.fill(m); g.translate(0, -1.1); g.globalAlpha = 1; g.fillStyle = css(FACE.mark); g.fill(m); }
+      if (rand(n * 3.7) < 0.12) { const m = marks[Math.floor(rand(n * 9.1) * marks.length)]!, z = size / 52; g.translate(a / 2 - 12 * z, top + (a - e - 5 * down) / 2 - 12 * z); g.scale(z, z); g.fillStyle = css(FACE.shine); g.globalAlpha = 0.7; g.translate(0, 1.1); g.fill(m); g.translate(0, -1.1); g.globalAlpha = 1; g.fillStyle = css(FACE.mark); g.fill(m); }
       g.restore();
     };
     // Only while a tap runs through them.

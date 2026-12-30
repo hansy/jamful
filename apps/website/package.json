@@ -13,8 +13,12 @@
     "deploy": "bun run build && wrangler deploy"
   },
   "dependencies": {
-    "@jamful/shared": "workspace:*",
     "@cloudflare/vite-plugin": "^1.26.0",
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/nunito": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "@jamful/avatar": "workspace:*",
+    "@jamful/shared": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-router": "1.168.25",
     "@tanstack/react-router-ssr-query": "1.166.12",
@@ -23,10 +27,7 @@
     "portless": "^0.10.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "tailwindcss": "^4.1.18",
-    "@jamful/avatar": "workspace:*",
-    "@fontsource-variable/inter": "^5.2.8",
-    "@fontsource-variable/space-grotesk": "^5.2.10"
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",

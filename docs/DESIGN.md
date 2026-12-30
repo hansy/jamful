@@ -142,8 +142,8 @@ The extension is `apps/extension` (popup, Games and People page, and avatar stud
 drawn by `packages/avatar` (notes in `docs/design/avatar/README.md`) and stored on the server, so other people
 and profile pages can show them.
 
-The next homepage is a mock in `docs/design/homepage` (its README says how to run it and what is decided). It is not
-on the website yet.
+The homepage runs the real popup in a pretend browser window. How it works and what is decided is in
+`apps/website/README.md`.
 
 Pushing `main` deploys the server and website to production.
 

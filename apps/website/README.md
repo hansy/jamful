@@ -28,7 +28,7 @@ neither if the defaults are right.
 
 | Path | What it is |
 |---|---|
-| `/` | Home. `public/popup.webp` is a stand-in for a real screenshot. |
+| `/` | Home: see below. |
 | `/u/$username` | Public profile, from `GET /people/:username`. |
 | `/signed-in` | Where a Google, X or Bluesky sign-in ends (`OAUTH_DONE_PATH`). |
 
@@ -40,6 +40,48 @@ extension must list the site origin in `externally_connectable.matches`.
 
 `/signed-in` holds a secret in its address: it sends `Referrer-Policy: no-referrer`
 and `noindex`, and loads no third-party resources.
+
+## Homepage
+
+`src/home`. The words come from the server (`page.tsx`). Once the page has loaded, `live.tsx` adds a pretend browser
+window with the extension's real popup, avatar studio and Games page in it. Nothing in it reaches the API:
+
+- `browser.ts` stands in for the browser and Jamful's background: same messages, made-up people and games. It also
+  plays out each section.
+- `vite.config.ts` gives the extension's code that file in place of `wxt/browser`, and `covers.ts` in place of its
+  `lib/covers`. So a change to the popup shows up here too: look at the homepage after one.
+- Only `live.tsx` and what it imports may use the browser as they load. The rest also runs on the server.
+- The router leaves a page's stylesheet behind on the next page, so links to and from the homepage load the whole page
+  (`reloadDocument`).
+
+### Clips
+
+The gameplay clips are cut from the games' own trailers, so **each creator has to say yes first**. The repo is public.
+
+- Waiting for a yes: `clips/<id>.mp4` and `<id>.jpg`, with the ids in `src/home/games.ts`. Git ignores the folder,
+  and only the dev server shows them.
+- Said yes: move both files to `public/clips` and commit them. Nothing else to change.
+
+A game without a clip shows its name on a plain color. That is what a production build shows for all of them now.
+
+### The font under the headline
+
+`src/home/fonts/shantell-sans-tagline.woff2` is Shantell Sans (OFL) with only the letters of "(with the Jamful browser
+extension)", at weight 700, bounce 30 and informality 60. To change those words, make it again with `subset-font`
+from `@fontsource-variable/shantell-sans`.
+
+### Decided (owner, 2026-12-29)
+
+- The headline says it is a browser extension. The rest stays short, and says nothing about privacy.
+- The widget stays in place while its screen changes with the scroll.
+- The top has a background of muted buttons, the same strength everywhere, with nothing cleared or faded around words.
+  No hover effect. They fade out on leaving the top.
+- Every other section is one plain color, so nothing moves behind the words. It blends into the next with the scroll,
+  and is done as the page stops.
+- On phones only one part of the widget shows at a time.
+- Scrolling is free, and the page can rest anywhere. But on phones and in narrow windows one push or swipe can't coast
+  past a section: it is caught there for a moment, with the words clear of the widget, and the next one goes on.
+  Forced stops at every section were tried and turned down.
 
 ## Server entry
 

@@ -8,7 +8,7 @@ export function NotFoundPage() {
   return (
     <Page>
       <Notice title="Page not found">
-        <Link className={buttonClass()} to="/">
+        <Link className={buttonClass()} to="/" reloadDocument>
           Home
         </Link>
       </Notice>
