@@ -105,9 +105,11 @@ h1.title small { display: block; margin-top: 0.5em; font: 700 clamp(14px, min(0.
   .studio, [data-tucked="true"] .studio { display: flex; flex-direction: column; padding: 12px; } .studio .stage { height: 32svh; flex: none; } .wardrobe { flex: 1; } .library { padding-right: 0; padding-top: 44px; zoom: 1; }
   .seam { left: -4%; } .end .wide { padding: 250px 0 70px; }
 }
-/* On phones a swipe stops at the next chapter, however fast, with its words clear of the widget. */
+/* On phones a fast swipe stops at the next chapter, with its words clear of the widget. Slow ones stop anywhere: main.tsx says when it is fast. */
 @media (max-width: 859px) {
-  html { scroll-snap-type: y mandatory; } .top, .end, .chapters section > div { scroll-snap-align: start; scroll-snap-stop: always; }
+  html { scrollbar-gutter: stable; }
+  html[data-fast], html:has(.rungs) { scroll-snap-type: y mandatory; }
+  .rungs { position: absolute; top: 0; left: 0; width: 1px; pointer-events: none; } .rungs i { display: block; height: 12px; scroll-snap-align: start; } .top, .end, .chapters section > div { scroll-snap-align: start; scroll-snap-stop: always; }
   .chapters section > div { scroll-margin-top: calc(clamp(340px, 54svh, 780px) + 60px); }
 }
 @media (min-width: 600px) and (max-width: 859px) { .chapters .title { font-size: 58px; } .chapters p { font-size: 23px; margin-top: 18px; } }

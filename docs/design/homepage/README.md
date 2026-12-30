@@ -28,7 +28,11 @@ are blank and everything else works.
 
 - The headline says it is a browser extension. The rest stays short, and says nothing about privacy.
 - The widget stays in place while its screen changes with the scroll.
-- The background is muted buttons, the same strength everywhere, with nothing cleared or faded around words. No hover
-  effect. Their color turns over with the scroll, from the bottom up, and is done as the page stops.
-- On phones the page stops at every section with the words clear of the widget, and only one part of the widget shows at
-  a time. In a narrow window one turn of a wheel or push on a trackpad goes one section.
+- The top has a background of muted buttons, the same strength everywhere, with nothing cleared or faded around words. No
+  hover effect. They fade out on leaving the top.
+- Every other section is one plain color, so nothing moves behind the words. It blends into the next with the scroll, and
+  is done as the page stops.
+- On phones only one part of the widget shows at a time.
+- Scrolling is free, and the page can rest anywhere. But on phones and in narrow windows one push or swipe can't coast
+  past a section: it is caught there for a moment, with the words clear of the widget, and the next one goes on.
+  Forced stops at every section were tried and turned down.
