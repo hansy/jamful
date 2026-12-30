@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton } from "./basics";
 import { Close } from "./icons";
+import { Toaster } from "./toast";
 
 /**
  * A modal sheet from the bottom (a card on wide pages). Escape and the backdrop close it, focus stays
@@ -11,6 +12,7 @@ export function BottomSheet({
   onClose,
   label,
   title,
+  messages,
   children,
 }: {
   open: boolean;
@@ -19,6 +21,8 @@ export function BottomSheet({
   label?: string;
   /** Shown at the top, with a close button, and stays there while the rest scrolls. */
   title?: string;
+  /** Shows the popup's messages here too, for when something in the sheet can fail. */
+  messages?: boolean;
   children: ReactNode;
 }) {
   // Stays a moment after closing, to slide away.
@@ -74,6 +78,8 @@ export function BottomSheet({
         ) : null}
         {children}
       </div>
+      {/* Outside the sheet, or it would slide along with it. */}
+      {messages ? <Toaster /> : null}
     </dialog>
   );
 }

@@ -164,7 +164,7 @@ export function App({ start }: { start: Promise<Start> }) {
           </div>
         )}
       </main>
-      <Toaster bottom={screen === "home" ? 186 : 16} />
+      <Toaster back={screen !== "home"} />
     </div>
   );
 }

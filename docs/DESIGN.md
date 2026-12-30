@@ -108,8 +108,9 @@ A message says whether the action worked, in as few words as are clear. It never
 who can see what (owner, 2026-12-26). It is a sentence with a full stop, with one button
 at most. The website and the extension use the same words.
 
-In the extension every message shows in one place (owner, 2026-12-28): just above the squad line on Home, and at
-the bottom everywhere else, also inside the Invite friend to squad sheet. Each has a × to close it.
+In the popup every message shows at the top, over the header (owner, 2026-12-29), also while the Invite friend to
+squad sheet is open. At the bottom it would cover Random game. The Back button stays clear. On full pages messages
+are at the bottom. Each has a × to close it.
 
 - **After an action** it always shows, and goes after 5 seconds. One about a failure also goes as soon as
   something else is tried or the screen is left.

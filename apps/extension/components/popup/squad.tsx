@@ -16,7 +16,7 @@ import {
 } from "../../lib/client";
 import { useFriends, useOwnAvatar } from "../../lib/hooks";
 import type { SquadSnapshot } from "../../lib/state";
-import { BottomSheet, Button, Check, Close, Dice, Hint, KeyButton, toastFailure, Toaster } from "../ui";
+import { BottomSheet, Button, Check, Close, Dice, Hint, KeyButton, toastFailure } from "../ui";
 import { avatarFor, PersonLink } from "./person-link";
 import { Rows } from "./rows";
 import { showError, showFailure, useWork } from "./work";
@@ -73,12 +73,11 @@ export function SquadPart({
         hint={(button) => <Hint text="Invite friend to squad">{button}</Hint>}
       />
       <Bar meId={me?.id ?? null} squad={{ squad, invite }} />
-      <BottomSheet open={inviting} onClose={() => setInviting(false)} title="Invite friend to squad">
+      <BottomSheet open={inviting} onClose={() => setInviting(false)} title="Invite friend to squad" messages>
         <p className="mb-4 text-sm leading-5 text-muted">
           Explore games together with your squad. Everyone in the squad will navigate to the same random game.
         </p>
         <InviteList squad={squad} full={full} friends={friends} signedIn={signedIn} onAdd={onAddFriend} />
-        <Toaster />
       </BottomSheet>
     </>
   );

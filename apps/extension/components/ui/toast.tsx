@@ -88,10 +88,11 @@ export function useProblem(name: string, state: "there" | "over" | null, message
 const SHOWN_MS = 5000;
 
 /**
- * Render once per page, and again in a sheet that shows messages of its own, which covers the page's. In the popup it spans the width, `bottom` px up (186 on Home, above the squad
- * line). On full pages (`page`) it is a centred pill, at the bottom of the window or of the box it is `inside`.
+ * Render once per page, and again in a sheet that shows messages of its own (`BottomSheet`'s `messages`), which
+ * covers the page's. In the popup it lies over the header, next to the Back button if there is one (`back`). On full
+ * pages (`page`) it is a centred pill, at the bottom of the window or of the box it is `inside`.
  */
-export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: boolean; bottom?: number; inside?: boolean }) {
+export function Toaster({ page, bottom = 24, inside, back }: { page?: boolean; bottom?: number; inside?: boolean; back?: boolean }) {
   const shown = useSyncExternalStore(subscribe, () => current ?? problem, () => null);
   const [held, setHeld] = useState(false);
 
@@ -122,7 +123,16 @@ export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: bool
 
   // The live region is always there, so a new message is read out.
   return (
-    <div role="status" className={cn("z-40", inside ? "absolute" : "fixed", page ? "left-1/2 w-max max-w-[90vw] -translate-x-1/2" : "inset-x-4")} style={{ bottom }}>
+    <div
+      role="status"
+      className={cn(
+        "z-40",
+        inside ? "absolute" : "fixed",
+        page ? "left-1/2 w-max max-w-[90vw] -translate-x-1/2" : "top-[9px] right-4 [--toast-from:-14px]",
+        !page && (back ? "left-[60px]" : "left-4"),
+      )}
+      style={page ? { bottom } : undefined}
+    >
       {shown ? (
         <div
           key={shown.id}
@@ -132,7 +142,7 @@ export function Toaster({ page, bottom = page ? 24 : 16, inside }: { page?: bool
           onBlur={() => setHeld(false)}
           className="toast flex min-h-[46px] items-center rounded-full border border-line bg-raised pr-0.5 pl-4 text-sm font-semibold text-ink shadow-pop"
         >
-          <span className="min-w-0 flex-1 py-2">{shown.message}</span>
+          <span className="min-w-0 flex-1 py-2 text-balance">{shown.message}</span>
           {shown.action ? (
             <button
               type="button"
