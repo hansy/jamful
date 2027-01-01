@@ -1,8 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../components/popup/app";
-import { findStart } from "../../components/popup/start";
+import { findStart, type Start } from "../../components/popup/start";
+import { Welcome } from "../../components/popup/welcome";
 import { isToolbarPopup } from "../../lib/client";
+import { useSettings } from "../../lib/hooks";
+import { settingsStore } from "../../lib/stores";
 import "./style.css";
 
 if (!isToolbarPopup()) document.documentElement.classList.add("as-tab");
@@ -26,9 +29,22 @@ window.addEventListener(
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");
 
-const start = findStart();
-createRoot(root).render(
-  <StrictMode>
-    <App start={start} />
-  </StrictMode>,
-);
+/** Looked for once, and not behind the welcome screen: what it finds can only be shown once. */
+let start: Promise<Start> | undefined;
+
+function Popup() {
+  const { usageSharing } = useSettings();
+  return usageSharing === null ? <Welcome /> : <App start={(start ??= findStart())} />;
+}
+
+// Read first, or the one would show for a moment before the other.
+void settingsStore
+  .load()
+  .catch(() => undefined)
+  .then(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <Popup />
+      </StrictMode>,
+    ),
+  );

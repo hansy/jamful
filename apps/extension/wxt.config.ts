@@ -117,11 +117,11 @@ export default defineConfig({
             strict_min_version: "140.0",
             // Nothing is collected until something needs an account; then the extension asks
             // for these at runtime (lib/permissions.ts requestSocialConsent).
-            // Anonymous daily usage reports are sent only once "browsingActivity" is
-            // granted that way (lib/background/usage.ts); they are never asked for on their own.
+            // Usage stats need "technicalAndInteraction" and "browsingActivity", asked for when
+            // they are turned on (requestStatsConsent).
             data_collection_permissions: {
               required: ["none"],
-              optional: ["authenticationInfo", "personallyIdentifyingInfo", "browsingActivity"],
+              optional: ["authenticationInfo", "personallyIdentifyingInfo", "browsingActivity", "technicalAndInteraction"],
             },
           },
           gecko_android: {

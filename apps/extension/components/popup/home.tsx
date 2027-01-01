@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Me, UserPreview } from "@jamful/shared";
 import { matchLike, type FriendWithPresence, type LikeRecord } from "@jamful/extension-core";
-import { curate, likeHere, loadMorePeople, openGame, openOwnProfile, refreshSocial, removeFriend, restoreLike, unlike } from "../../lib/client";
+import { curate, likeHere, loadMorePeople, openGame, openOwnProfile, refreshSocial, removeFriend, restoreLike, undoLike, unlike } from "../../lib/client";
 import { useFriendsWithPresence, useLikes } from "../../lib/hooks";
 import type { Here } from "../../lib/messages";
 import type { SquadSnapshot } from "../../lib/state";
@@ -79,7 +79,7 @@ function PageRow({
     });
   const save = (): Promise<void> =>
     run("page", () => likeHere(here), (e) => showFailure(e, "Couldn't save.", () => void save())).then((like) => {
-      if (like) toast("Saved to private list.", { label: "Undo", run: () => void run("page", () => unlike(like.id)) });
+      if (like) toast("Saved to private list.", { label: "Undo", run: () => void run("page", () => undoLike(like.id)) });
     });
   const star = (like: LikeRecord) => {
     const curated = like.curatedAt == null;
@@ -263,7 +263,7 @@ function PersonRow({
         <Button
           aria-label={`Play ${playing.game.name}`}
           disabled={busy("play")}
-          onClick={() => void run("play", () => openGame(playing.game.url, playing.game.name))}
+          onClick={() => void run("play", () => openGame(playing.game.url, playing.game.name, "friend"))}
         >
           <PlayIcon />
           Play

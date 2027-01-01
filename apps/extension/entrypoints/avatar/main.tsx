@@ -7,6 +7,7 @@ import { shuffle } from "@jamful/avatar/collection";
 import { renderer, rig, type Reaction } from "@jamful/avatar/engine";
 import { Brand } from "../../components/games/brand";
 import { Button, cn, Dice, Toaster } from "../../components/ui";
+import { note } from "../../lib/client";
 import { avatarStore } from "../../lib/stores";
 import { still, useSavedAvatar } from "./saving";
 import { Wardrobe, type Tab } from "./wardrobe";
@@ -327,6 +328,7 @@ function NoStudio() {
 
 const root = createRoot(document.getElementById("root")!);
 const first = makeStage();
+note("screen_opened", "avatar");
 if (!first) root.render(<NoStudio />);
 else {
   void avatarStore.load().then((packed) => {

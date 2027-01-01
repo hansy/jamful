@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { matchLike } from "@jamful/extension-core";
-import { getDiscover, likeGame, openGame, openProfile, unlike } from "../../lib/client";
+import { getDiscover, likeGame, openGame, openProfile, undoLike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { accountStore, likesStore } from "../../lib/stores";
 import { errorCodeOf, userFriendlyError } from "../../lib/user-facing-errors";
@@ -112,7 +112,7 @@ export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: G
 
   const actions = useMemo<DiscoverActions>(() => {
     const actions: DiscoverActions = {
-      play: (game) => void openGame(game.url, game.title).catch(failed),
+      play: (game) => void openGame(game.url, game.title, "discover").catch(failed),
       profile: (username) => void openProfile(username),
       save: (game) => {
         const { saving, visible } = latest.current;
@@ -125,7 +125,7 @@ export function Discover({ tab, onTab, hidden }: { tab: GamesTab; onTab: (tab: G
             if (next) setFocus({ key: next, act: "save" });
             toast("Saved to private list.", {
               label: "Undo",
-              run: () => void unlike(like.id).then(load).catch(failed),
+              run: () => void undoLike(like.id).then(load).catch(failed),
             });
             // The next one in.
             load();

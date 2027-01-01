@@ -39,7 +39,7 @@ for (const [browser, script, output] of [
     }
     if (browser === "Firefox") {
       expect(manifest.externally_connectable).toBeUndefined();
-      expect(manifest.browser_specific_settings.gecko.data_collection_permissions).toMatchObject({ required: ["none"], optional: expect.arrayContaining(["browsingActivity"]) });
+      expect(manifest.browser_specific_settings.gecko.data_collection_permissions).toMatchObject({ required: ["none"], optional: expect.arrayContaining(["browsingActivity", "technicalAndInteraction"]) });
     } else {
       expect(manifest.externally_connectable).toEqual({ matches: ["https://jamful.social/*"] });
     }

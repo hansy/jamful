@@ -4,7 +4,7 @@ import { isPublicHost } from "./usage";
 
 /**
  * The normalized URL of a game someone is on, or `invalid_request`. Private and
- * local addresses are refused, as in usage reports, except under the dev flag.
+ * local addresses are refused, as in usage counts, except under the dev flag.
  */
 export function requireGameUrl(raw: unknown, allowInsecureLocal: boolean): string {
   if (typeof raw !== "string" || !raw || raw.length > 4096) {

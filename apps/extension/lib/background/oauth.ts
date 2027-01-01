@@ -27,7 +27,7 @@ export async function startOAuth(provider: OAuthProvider, handle: string | undef
     ...(provider === "bluesky" && handle ? { handle } : {}),
   });
   await setStored({
-    [STORAGE_KEYS.oauthFlow]: { flow, verifier, expiresAt: Date.now() + OAUTH_FLOW_TTL_MS },
+    [STORAGE_KEYS.oauthFlow]: { provider, flow, verifier, expiresAt: Date.now() + OAUTH_FLOW_TTL_MS },
   });
   await browser.tabs.create({ url: authorization_url, active: true });
 }
@@ -48,7 +48,7 @@ export async function claimOAuth(flowId: string, code: string): Promise<SignedIn
     try {
       const session = await apiClient().claimOAuth({ flow: flow.flow, code, claim_verifier: flow.verifier });
       await setStored({ [STORAGE_KEYS.oauthFlow]: { ...flow, verifier: "", done: true } });
-      const signedIn = await installSession(session);
+      const signedIn = await installSession(session, flow.provider);
       await cancelSignIn(); // an email code they were waiting for before choosing this
       return signedIn;
     } catch (error) {

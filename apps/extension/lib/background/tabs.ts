@@ -9,6 +9,7 @@
 import { browser, type Browser } from "wxt/browser";
 import { matchLike, normalizeGameUrl, urlIsUnder, type LikeRecord } from "@jamful/extension-core";
 import type { GameFacts } from "@jamful/shared";
+import type { PlaySource } from "../messages";
 import { SESSION_KEYS } from "../storage-keys";
 import { createQueue } from "./storage";
 
@@ -26,6 +27,7 @@ type OpenedTab = {
   title: string;
   /** What the server said of the game, if it did. */
   facts?: GameFacts;
+  source: PlaySource;
   /** Not a game, only remembered so that opening it again goes to the same tab. */
   page: boolean;
   /** When the page arrived. Until then the tab still shows the page before it. */
@@ -45,6 +47,7 @@ export type TabGame = {
   title: string;
   facts: GameFacts | null;
   like: LikeRecord | null;
+  source: PlaySource;
 };
 
 const queue = createQueue();
@@ -66,16 +69,16 @@ function change(tabId: number, fn: (opened: OpenedTab | undefined) => OpenedTab 
 
 export function rememberOpenedTab(
   tabId: number,
-  { url, title, facts }: { url: string; title: string; facts?: GameFacts },
+  { url, title, facts, source }: { url: string; title: string; facts?: GameFacts; source: PlaySource },
   page = false,
 ): Promise<void> {
-  return change(tabId, () => ({ url, title, facts, page, landedAt: null, loadedAt: null, host: null, strayed: false }));
+  return change(tabId, () => ({ url, title, facts, source, page, landedAt: null, loadedAt: null, host: null, strayed: false }));
 }
 
 /** The user went to this game themselves. Remembered too, for when its address can no longer be read. */
 export function rememberTabOn(tab: Browser.tabs.Tab, url: string, title: string): Promise<void> {
   const host = normalizeGameUrl(tab.url)?.hostname ?? null;
-  return change(tab.id!, (opened) => opened ?? { url, title, page: false, landedAt: 0, loadedAt: 0, host, strayed: false });
+  return change(tab.id!, (opened) => opened ?? { url, title, source: "direct", page: false, landedAt: 0, loadedAt: 0, host, strayed: false });
 }
 
 export function forgetOpenedTab(tabId: number): Promise<void> {
@@ -146,9 +149,13 @@ export async function gameInTab(
   for (const page of [arriving ? undefined : tab.url, opened?.url]) {
     if (!page) continue;
     const like = matchLike(page, likes);
-    if (like) return { url: like.url, title: like.title, facts: { genres: like.genres, cover: like.cover }, like };
+    if (!like) continue;
+    const { url, title, genres, cover } = like;
+    return { url, title, facts: { genres, cover }, like, source: opened?.url === url ? opened.source : "direct" };
   }
-  return opened ? { url: opened.url, title: opened.title, facts: opened.facts ?? null, like: null } : null;
+  return opened
+    ? { url: opened.url, title: opened.title, facts: opened.facts ?? null, like: null, source: opened.source }
+    : null;
 }
 
 /** Tabs on this address or below it, on their way there included. As far as Jamful can see; `orStrayed` when it can't. */

@@ -4,7 +4,7 @@ The approved design for the extension and profile pages, as of 2026-12-29. Where
 file disagrees with the code or `docs/API.md` about what Jamful shows or does, this file wins. The privacy rules in `API.md` still apply,
 except where "Who sees what" below changes them.
 
-The pictures in `docs/design/` are of the built app with made-up players (`seed:local`), taken on
+The pictures in `docs/design/` are of the built app with made-up players (`seed:local`), most taken on
 2026-12-27. When a screen changes, update its picture and this file together. New screens are drawn first on the
 [Jamful flows canvas](https://claude.ai/artifact/JzpFuAxcu6KZqRLarAKgNx), which only the project owner can open.
 Parts of the canvas are older than this file.
@@ -31,8 +31,8 @@ order yet.
 - The popup is the main navigation. Full pages are for content: your games, your people, profiles, and the avatar studio.
 - Each screen has one lead thing. Reach everything else through icons.
 - Labels first. After an action, a short message says what happened (see Messages). A few places carry a
-  sentence, chosen by the owner on 2026-12-26: the hover notes on Visible, Hidden and +, the ? notes on Add friends (2026-12-27), the Invite friend to squad sheet, and the empty
-  pages of Saved and People. Add no others unasked.
+  sentence, chosen by the owner on 2026-12-26: the hover notes on Visible, Hidden and +, the ? notes on Add friends (2026-12-27), the Invite friend to squad sheet, the empty
+  pages of Saved and People, and the welcome screen (2026-12-31). Add no others unasked.
 - Do not add features that are not in this file without asking the owner.
 - Everything must work from the popup alone, with no side panel. Safari is supported from day one.
 - Presence works with the popup closed.
@@ -178,6 +178,19 @@ token list is `apps/extension/assets/tailwind.css`. The main ones:
 ## Players
 
 ![Player states](design/players-1-player-states.webp)
+
+## Welcome
+
+The first time the popup opens, this takes the place of everything in it, until Start playing is pressed. It does not
+open by itself on install. Closing the popup without pressing anything changes nothing, and it is there again the next time.
+
+The box is for usage stats: ticked already for most people, and unticked in Europe, where that would not count as
+a yes (owner, 2026-12-31). Nothing is collected before the button is pressed, or after leaving the box unticked. The same choice is later in
+Settings, as Share usage stats. What is collected is in `docs/API.md` 3.8.
+
+|   |   |   |
+| --- | --- | --- |
+| **Most people**<br>![Welcome: Most people](design/welcome-1-most-people.webp) | **In Europe**<br>![Welcome: In Europe](design/welcome-2-in-europe.webp) |    |
 
 ## Home
 
@@ -339,6 +352,8 @@ your own page, and Settings are inside it. In a squad it also has Leave squad. S
 Without a Jamful account, Create Jamful account is there instead of Sign out, which would lose everything. Visible,
 Hidden and Profile only appear once there is an anonymous account. Settings then has no Edit name and no
 Bluesky, and says Delete my data.
+
+Share usage stats turns off, or on, what was chosen on the welcome screen.
 
 Edit name changes your username. Your avatar is only changed in the avatar studio.
 

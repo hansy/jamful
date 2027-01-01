@@ -39,12 +39,12 @@ export const STORAGE_KEYS = {
   emailFlow: "emailFlow",
   /** `OAuthFlow | null`: a sign-in with Google, X or Bluesky under way in a tab. */
   oauthFlow: "oauthFlow",
-  /** `boolean`. Anonymous daily usage reports; absent means on. Off: nothing recorded or sent. */
+  /** `boolean`. Usage stats; absent means they were not asked yet. Nothing is recorded or sent unless it is true. */
   usageSharing: "usageSharing",
-  /** `UsageLog` from extension-core: per-UTC-day activity waiting to be reported. */
-  usageLog: "usageLog",
-  /** `number` (epoch ms). Set after a failed usage report send: no new attempt before this time. */
-  usageRetryAfter: "usageRetryAfter",
+  /** `Stats` in lib/background/stats.ts: who this browser is in the stats, and what is still to be sent. */
+  stats: "stats",
+  /** `StatsPlay` in lib/background/stats.ts: the game being played, until it counts as played. */
+  statsPlay: "statsPlay",
 } as const;
 
 /** Keys in `browser.storage.session`, gone when the browser closes, as tab ids are. */

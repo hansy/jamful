@@ -2,7 +2,7 @@
  * Shapes of everything stored in `browser.storage.local`, with defensive
  * coercers. Pure (no browser calls) so both the background and UI can use it.
  */
-import type { FeedResponse, Me, SquadState, UserPreview } from "@jamful/shared";
+import type { FeedResponse, Me, OAuthProvider, SquadState, UserPreview } from "@jamful/shared";
 import {
   coerceFeedResponse,
   coerceLikeRecord,
@@ -275,6 +275,7 @@ export function coerceFollowedMove(raw: unknown): FollowedMove | null {
 // ---- Signing in with Google, X or Bluesky --------------------------------------
 
 export type OAuthFlow = {
+  provider: OAuthProvider;
   flow: string;
   verifier: string;
   expiresAt: number;

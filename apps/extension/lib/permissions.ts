@@ -18,33 +18,42 @@ export const SOCIAL_DATA_COLLECTION = [
   "personallyIdentifyingInfo",
   "browsingActivity",
 ] as const;
-export type DataCollectionType = (typeof SOCIAL_DATA_COLLECTION)[number];
+/** The same for usage stats. */
+const STATS_DATA_COLLECTION = ["technicalAndInteraction", "browsingActivity"] as const;
+export type DataCollectionType = (typeof SOCIAL_DATA_COLLECTION | typeof STATS_DATA_COLLECTION)[number];
 
 type PermissionsWithDataCollection = {
   request(p: { data_collection: string[] }): Promise<boolean>;
   contains(p: { data_collection: string[] }): Promise<boolean>;
 };
 
-/**
- * Ask for social data consent. Call synchronously in the click handler that
- * leads to an account. Always true on Chrome.
- */
-export function requestSocialConsent(): Promise<boolean> {
+function request(types: readonly DataCollectionType[]): Promise<boolean> {
   if (!IS_FIREFOX) return Promise.resolve(true);
   try {
     const perms = browser.permissions as unknown as PermissionsWithDataCollection;
-    return perms.request({ data_collection: [...SOCIAL_DATA_COLLECTION] }).catch(() => false);
+    return perms.request({ data_collection: [...types] }).catch(() => false);
   } catch {
     return Promise.resolve(false);
   }
 }
 
-/** True when the given data type may be sent (always true on Chrome). */
-export async function hasDataConsent(type: DataCollectionType): Promise<boolean> {
+/**
+ * Ask for social data consent. Call synchronously in the click handler that
+ * leads to an account. Always true on Chrome.
+ */
+export const requestSocialConsent = (): Promise<boolean> => request(SOCIAL_DATA_COLLECTION);
+
+/** Ask for usage stats. Call synchronously in the click handler that turns them on. Always true on Chrome. */
+export const requestStatsConsent = (): Promise<boolean> => request(STATS_DATA_COLLECTION);
+
+export const hasStatsConsent = (): Promise<boolean> => hasDataConsent(...STATS_DATA_COLLECTION);
+
+/** True when all of these data types may be sent (always true on Chrome). */
+export async function hasDataConsent(...types: DataCollectionType[]): Promise<boolean> {
   if (!IS_FIREFOX) return true;
   try {
     const perms = browser.permissions as unknown as PermissionsWithDataCollection;
-    return await perms.contains({ data_collection: [type] });
+    return await perms.contains({ data_collection: types });
   } catch {
     return false;
   }

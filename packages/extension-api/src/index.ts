@@ -27,7 +27,7 @@ import {
   type SquadInviteRequest,
   type SquadReadyRequest,
   type SquadState,
-  type UsageReportRequest,
+  type UsageEventRequest,
   type UsernameCheckResponse,
   type UserPreview,
 } from "@jamful/shared";
@@ -352,10 +352,10 @@ export class JamfulApiClient {
   // ---- Usage --------------------------------------------------------------
 
   /**
-   * `POST /usage`: one anonymous daily usage report. `auth: "none"` means the
+   * `POST /usage`: add to the counts of a game. `auth: "none"` means the
    * token is never read, so no `Authorization` header can be attached.
    */
-  async sendUsageReport(report: UsageReportRequest): Promise<void> {
-    await this.request("/usage", { method: "POST", body: report, auth: "none" });
+  async countUsage(body: UsageEventRequest): Promise<void> {
+    await this.request("/usage", { method: "POST", body, auth: "none" });
   }
 }

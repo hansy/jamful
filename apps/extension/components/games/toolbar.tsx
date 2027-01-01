@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { note } from "../../lib/client";
 import { ChevronDown, cn, Menu, MenuChoices, SearchIcon } from "../ui";
 
 export type GamesTab = "saved" | "discover";
@@ -38,7 +39,18 @@ export function Tabs<T extends string>({
   );
 }
 
-export function Search({ query, onQuery, className }: { query: string; onQuery: (query: string) => void; className?: string }) {
+export function Search({
+  on,
+  query,
+  onQuery,
+  className,
+}: {
+  /** The tab that is searched. */
+  on: string;
+  query: string;
+  onQuery: (query: string) => void;
+  className?: string;
+}) {
   return (
     <label
       className={cn(
@@ -52,7 +64,10 @@ export function Search({ query, onQuery, className }: { query: string; onQuery: 
         aria-label="Search"
         placeholder="Search"
         value={query}
-        onChange={(e) => onQuery(e.target.value)}
+        onChange={(e) => {
+          if (!query) note("searched", on);
+          onQuery(e.target.value);
+        }}
         onKeyDown={(e) => e.key === "Escape" && onQuery("")}
         className="min-w-0 grow border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
       />
@@ -86,7 +101,7 @@ export function Toolbar<S extends string>({
       {children}
       {/* These two stay together: a row of their own until everything fits on one. */}
       <div className="flex w-full gap-3.5 lg:w-auto">
-        <Search query={query} onQuery={onQuery} className="grow lg:w-[280px]" />
+        <Search on={tab} query={query} onQuery={onQuery} className="grow lg:w-[280px]" />
         <Menu
           width={184}
           trigger={
@@ -100,7 +115,14 @@ export function Toolbar<S extends string>({
             </button>
           }
         >
-          <MenuChoices value={sort} onChange={onSort} options={sorts} />
+          <MenuChoices
+            value={sort}
+            onChange={(next) => {
+              note("sorted", next);
+              onSort(next);
+            }}
+            options={sorts}
+          />
         </Menu>
       </div>
     </div>
@@ -140,7 +162,10 @@ export function Genres({
             key={genre ?? ""}
             type="button"
             aria-pressed={on}
-            onClick={() => onChange(genre)}
+            onClick={() => {
+              if (genre) note("filtered", "genre");
+              onChange(genre);
+            }}
             className={cn(
               "h-9 shrink-0 rounded-full px-3.5 text-sm font-medium transition-colors",
               on ? "bg-ink text-ground" : "bg-surface text-ink-soft hover:bg-field",

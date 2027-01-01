@@ -9,6 +9,7 @@ import {
 } from "@jamful/extension-core";
 import { RANDOM_BATCH, type GameFacts, type RandomGame } from "@jamful/shared";
 import { SITE_ORIGIN } from "../build-flags";
+import type { PlaySource } from "../messages";
 import { STORAGE_KEYS } from "../storage-keys";
 import { apiClient } from "./api";
 import { readLikes } from "./likes";
@@ -26,7 +27,7 @@ function popupBack(windowId: number): void {
   setTimeout(() => void browser.action.openPopup({ windowId }).catch(() => undefined), 250);
 }
 
-export type Target = { url: string; title: string; facts?: GameFacts };
+export type Target = { url: string; title: string; facts?: GameFacts; source: PlaySource };
 
 /** Replace the page in this tab. */
 export async function goInTab(tabId: number, target: Target): Promise<void> {
@@ -112,7 +113,7 @@ export async function goRandom(tabId: number | null, fromPopup: boolean): Promis
   if (!game) throw new BgError("no_random_game");
   const { url, title, genres, cover } = game;
   await setStored({ [STORAGE_KEYS.seenGames]: [...seen.filter((s) => s !== url), url].slice(-RANDOM_SEEN_MAX) });
-  await goFrom(tab, { url, title, facts: { genres, cover } }, fromPopup, likes);
+  await goFrom(tab, { url, title, facts: { genres, cover }, source: "random" }, fromPopup, likes);
   return { url };
 }
 
@@ -120,11 +121,11 @@ export async function goRandom(tabId: number | null, fromPopup: boolean): Promis
 const queue = createQueue();
 
 /** Open a game or a page of the website, or go to the tab it is already in when Jamful can see that. */
-export function openGame(raw: string, title: string | undefined, fromPopup: boolean): Promise<void> {
-  return queue(() => open(raw, title, fromPopup));
+export function openGame(raw: string, title: string | undefined, fromPopup: boolean, source: PlaySource = "direct"): Promise<void> {
+  return queue(() => open(raw, title, fromPopup, source));
 }
 
-async function open(raw: string, title: string | undefined, fromPopup: boolean): Promise<void> {
+async function open(raw: string, title: string | undefined, fromPopup: boolean, source: PlaySource): Promise<void> {
   const target = normalizeGameUrl(raw);
   if (!target) throw new BgError("invalid_request");
   const { url, hostname } = target;
@@ -135,5 +136,6 @@ async function open(raw: string, title: string | undefined, fromPopup: boolean):
     return;
   }
   const known = (await readLikes()).find((l) => l.url === url)?.title;
-  await goInNewTab(undefined, { url, title: known ?? cleanTitle(title, hostname) }, fromPopup, target.origin === SITE_ORIGIN);
+  const to: Target = { url, title: known ?? cleanTitle(title, hostname), source };
+  await goInNewTab(undefined, to, fromPopup, target.origin === SITE_ORIGIN);
 }

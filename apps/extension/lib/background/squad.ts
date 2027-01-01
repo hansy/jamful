@@ -13,9 +13,10 @@ import { SESSION_KEYS, STORAGE_KEYS } from "../storage-keys";
 import { coerceFollowedMove, type FollowedMove, type SquadSnapshot } from "../state";
 import { userFriendlyError } from "../user-facing-errors";
 import { apiClient } from "./api";
-import { goFrom, goInNewTab, goInTab } from "./go";
+import { goFrom, goInNewTab, goInTab, type Target } from "./go";
 import { readLikes } from "./likes";
 import { BgError, createQueue, getAccountId, getSquad, getStored, setStored } from "./storage";
+import { record } from "./stats";
 import { focusedTab, focusTab, gameInTab, rememberTabOn, tabsOn } from "./tabs";
 
 /** Where someone pressed the button. Null when nobody did. */
@@ -121,6 +122,7 @@ async function follow(squad: Squad | null, pressed: Pressed, watching: boolean):
   const next: FollowedMove = { squadId: id, moves, url: game?.url ?? null };
   await setStored({ [STORAGE_KEYS.followedMove]: next });
   if (!game) return;
+  record("squad_moved", { size: squad.members.length }, game.url);
   const had = same && last.url ? await tabWith(last.url) : null;
   const tabId = await goTogether(game, had, pressed, watching);
   if (tabId != null) await browser.storage.session.set({ [SESSION_KEYS.squadTab]: tabId });
@@ -134,7 +136,8 @@ async function goTogether(
   watching: boolean,
 ): Promise<number | null> {
   const open = had ? null : await tabWith(game.url, pressed?.tabId);
-  if (had) await goInTab(had.id!, game);
+  const target: Target = { ...game, source: "squad" };
+  if (had) await goInTab(had.id!, target);
   else if (open) await rememberTabOn(open, game.url, game.title);
   const tab = had ?? open;
   if (tab) {
@@ -145,8 +148,8 @@ async function goTogether(
   const from =
     pressed?.tabId != null ? await browser.tabs.get(pressed.tabId).catch(() => undefined) : await focusedTab();
   // Only in the tab they pressed the button on; otherwise next to whatever they are looking at.
-  if (!pressed) return goInNewTab(from, game, watching);
-  return goFrom(from, game, pressed.fromPopup, await readLikes());
+  if (!pressed) return goInNewTab(from, target, watching);
+  return goFrom(from, target, pressed.fromPopup, await readLikes());
 }
 
 /** A tab with this game: the one the squad was sent to, else `preferred`, else any. */

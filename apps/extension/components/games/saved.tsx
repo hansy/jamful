@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { matchLike, sortLikes, type LikeRecord } from "@jamful/extension-core";
 import type { UserPreview } from "@jamful/shared";
-import { curate, goRandom, openGame, openOwnProfile, openProfile, restoreLike, unlike, pinLike } from "../../lib/client";
+import { curate, goRandom, note, openGame, openOwnProfile, openProfile, restoreLike, unlike, pinLike } from "../../lib/client";
 import { useAccount, useFeed, useLikes, useStoreLoaded } from "../../lib/hooks";
 import { likesStore } from "../../lib/stores";
 import { userFriendlyError } from "../../lib/user-facing-errors";
@@ -135,7 +135,7 @@ export function Saved({
       return (list[at + 1] ?? list[at - 1])?.id;
     };
     const actions: SavedActions = {
-      play: (like) => void openGame(like.url, like.title).catch(failed),
+      play: (like) => void openGame(like.url, like.title, "saved").catch(failed),
       profile: (username) => void openProfile(username),
       star: (like) => {
         if (like.id in latest.current.starring) return;
@@ -193,7 +193,14 @@ export function Saved({
         <label className="flex h-11 cursor-pointer items-center gap-2.5 px-1.5 text-[15px] font-semibold max-[479px]:order-last">
           <Star filled size={15} className="text-muted" />
           Curated
-          <Switch label="Curated" checked={onlyCurated} onChange={setOnlyCurated} />
+          <Switch
+            label="Curated"
+            checked={onlyCurated}
+            onChange={(on) => {
+              if (on) note("filtered", "curated");
+              setOnlyCurated(on);
+            }}
+          />
         </label>
       </Toolbar>
 

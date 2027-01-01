@@ -9,6 +9,7 @@ import { isJamfulApiError } from "@jamful/extension-api";
 import {
   EMAIL_CODE_TTL_MS,
   type Me,
+  type OAuthProvider,
   type SessionResponse,
   type UsernameCheckResponse,
 } from "@jamful/shared";
@@ -21,6 +22,7 @@ import { adoptAvatar, avatarChanges } from "./avatar";
 import { connectAnonymous, connectSaved, disconnectSaved, flushSaved, refreshSaved } from "./saved";
 import { refreshSocial } from "./social";
 import { leaveQuietly } from "./squad";
+import { record } from "./stats";
 import { BgError, clearPeople, clearSocialState, createQueue, getAccount, getAccountId, getStored, getToken, setAccount, setStored } from "./storage";
 import { endVisit, evaluate } from "./visit";
 
@@ -69,7 +71,7 @@ export async function hasAnonymousAccount(): Promise<boolean> {
 }
 
 /** Run it in `sessions`. */
-export async function installSession(session: SessionResponse): Promise<SignedIn> {
+export async function installSession(session: SessionResponse, method?: "email" | OAuthProvider): Promise<SignedIn> {
   if (!session || typeof session.access_token !== "string" || !session.access_token || !session.user) {
     throw new BgError("auth_failed");
   }
@@ -87,7 +89,9 @@ export async function installSession(session: SessionResponse): Promise<SignedIn
     [STORAGE_KEYS.account]: { me, sessionExpired: false, meFetchedAt: Date.now() },
   });
   // Another way of signing in was added to the account already here.
-  if (before === me.id && !wasAnonymous) return signedIn;
+  const added = before === me.id && !wasAnonymous;
+  if (method) record(added ? "sign_in_added" : "signed_in", added ? { method } : { method, created: signedIn.created });
+  if (added) return signedIn;
   await (me.anonymous ? connectAnonymous() : connectSaved(me.id));
   await adoptAvatar(me.avatar, "signing-in");
   void refreshSaved(0).catch(() => undefined);
@@ -196,7 +200,7 @@ export async function confirmSignIn(rawCode: string): Promise<SignedIn> {
   const code = normalizeEmailCode(String(rawCode ?? ""));
   if (!code) throw new BgError("code_invalid");
   await beforeSigningIn();
-  const signedIn = await sessions(async () => installSession(await apiClient().verifyEmailSignIn(flow.email, code)));
+  const signedIn = await sessions(async () => installSession(await apiClient().verifyEmailSignIn(flow.email, code), "email"));
   await cancelSignIn();
   return signedIn;
 }

@@ -106,3 +106,33 @@ export function matchByLongestPath<T extends { url: string }>(page: NormalizedGa
   }
   return best;
 }
+
+const PRIVATE_SUFFIXES = [
+  ".local",
+  ".localhost",
+  ".test",
+  ".internal",
+  ".lan",
+  ".home",
+  ".home.arpa",
+  ".invalid",
+  ".example",
+  ".onion",
+];
+
+/**
+ * True when a game URL may be sent: https, at most 512 characters,
+ * on a public internet name. Local and private addresses never leave the browser.
+ */
+export function isReportableUrl(url: string): boolean {
+  const n = normalizeGameUrl(url);
+  if (!n || n.protocol !== "https:" || n.url.length > MAX_GAME_URL_LENGTH) return false;
+  const host = n.hostname.replace(/\.$/, "");
+  if (!host || host === "localhost") return false;
+  // IPv6 literals keep their brackets in `hostname`; the URL parser turns every numeric IPv4 form into dotted decimal.
+  if (host.startsWith("[") || host.includes(":")) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
+  if (!host.includes(".")) return false;
+  const dotted = `.${host}`;
+  return !PRIVATE_SUFFIXES.some((s) => dotted.endsWith(s));
+}

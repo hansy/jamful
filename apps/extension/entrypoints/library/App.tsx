@@ -3,7 +3,7 @@
  * People: your friends, and who you follow.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { refreshMe, refreshSaved, refreshSocial } from "../../lib/client";
+import { note, refreshMe, refreshSaved, refreshSocial } from "../../lib/client";
 import { useAccount } from "../../lib/hooks";
 import { Brand } from "../../components/games/brand";
 import { Discover } from "../../components/games/discover";
@@ -96,6 +96,7 @@ export default function App() {
   const [tab, setTab] = useTab();
   const signedIn = useAccount().status === "active";
   const fresh = useFresh(signedIn);
+  useEffect(() => note("screen_opened", tab), [tab]);
 
   return (
     <main className="min-h-screen px-4 pt-7 pb-20 sm:px-8" data-testid="library-root">

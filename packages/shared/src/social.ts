@@ -224,103 +224,34 @@ export type RandomGamesResponse = { games: RandomGame[] };
 
 export const RANDOM_BATCH = 50;
 
-/* ---- Anonymous usage reports (POST /usage) ---- */
+/* ---- Game counts (POST /usage) ---- */
 
 /**
- * Anonymous daily usage report. `POST /usage`, no auth, returns `OkResponse`.
+ * One thing a player who shares usage stats did with a game. `POST /usage`, no auth, returns `OkResponse`.
  *
  * Privacy rules (docs/API.md section 2):
- * - The extension sends at most one report per finished UTC day, with no
- *   `Authorization` header and no install, account or session identifier.
- * - The server adds the report to per-day counters and discards it. It never
- *   stores a report, and never stores anything that links a report to a user.
- * - Unique counts work without identifiers: the extension knows locally whether
- *   this is its first report (or first play of a game) in the ISO week or
- *   calendar month and sends that as a flag; the server sums the flags.
- *
- * Weeks are ISO weeks (Monday to Sunday) and days and months are calendar
- * days and months, all in UTC.
+ * - It carries no `Authorization` header, and nothing that says which browser or person it is from.
+ * - The server adds one to that game's totals for the day and keeps nothing else, not even the time.
+ * - Players are counted without identifiers: the extension remembers which games it has told of this
+ *   week, and tells of each only once.
  */
-export type UsageReportRequest = {
-  /** The UTC day the report covers, `YYYY-MM-DD`. Must be a finished day, at most `USAGE_MAX_DAY_AGE_DAYS` old. */
-  day: string;
-  /** True when this is the browser's first active day of its ISO week. Summed over a week = weekly active installs. */
-  first_this_week: boolean;
-  /** True when this is the browser's first active day of its calendar month. */
-  first_this_month: boolean;
-  /** How many games are liked, as a bucket. */
-  library: UsageCountBucket;
-  browser: UsageBrowser;
-  /** Extension version from the manifest, e.g. `1.4.0`. */
-  version: string;
-  /** Games played, liked or unliked that day. At most `USAGE_MAX_GAMES`. May be empty. */
-  games: UsageReportGame[];
-};
-
-export type UsageReportGame = {
+export type UsageEventRequest = {
   /**
-   * Normalized page URL of the liked game (origin + path, no query or hash).
+   * Normalized page URL of the game (origin + path, no query or hash).
    * Private and local addresses are never sent, and the server drops them if they are.
    */
   url: string;
-  /** Present when the game was played that day. */
-  play?: UsageReportPlay;
-  /** True when the game was liked that day (and not unliked again the same day). */
-  liked?: boolean;
-  /** True when the game was unliked that day (and not liked again the same day). */
-  unliked?: boolean;
+  /** `play`: two minutes of it, for the first time in this browser this week (Monday to Sunday, UTC). */
+  event: UsageEventName;
+  /** Only with `play`: it was played in this browser last week too. */
+  returning?: boolean;
 };
 
-export type UsageReportPlay = {
-  /** Play time that day, as a bucket of minutes. */
-  time: UsagePlayTimeBucket;
-  /** Play sessions started that day, 0 to `USAGE_MAX_SESSIONS`. */
-  sessions: number;
-  /** True when this browser had never played the game before that day. */
-  first_ever: boolean;
-  /** True when this is the browser's first play of the game in its ISO week. */
-  first_this_week: boolean;
-  /** True when this is the browser's first play of the game in its calendar month. */
-  first_this_month: boolean;
-  /** Only meaningful with `first_this_week`: the game was also played in the previous ISO week. */
-  played_last_week: boolean;
-};
+export const USAGE_EVENTS = ["play", "save", "remove"] as const;
+export type UsageEventName = (typeof USAGE_EVENTS)[number];
 
-/** Minutes of play in a day: `[lower, upper)`. */
-export const USAGE_PLAY_TIME_BUCKETS = ["0-5", "5-15", "15-30", "30-60", "60-120", "120+"] as const;
-export type UsagePlayTimeBucket = (typeof USAGE_PLAY_TIME_BUCKETS)[number];
-
-export function usagePlayTimeBucket(playMs: number): UsagePlayTimeBucket {
-  const minutes = playMs / 60_000;
-  if (!(minutes >= 5)) return "0-5";
-  if (minutes < 15) return "5-15";
-  if (minutes < 30) return "15-30";
-  if (minutes < 60) return "30-60";
-  if (minutes < 120) return "60-120";
-  return "120+";
-}
-
-export const USAGE_COUNT_BUCKETS = ["0", "1-2", "3-9", "10+"] as const;
-export type UsageCountBucket = (typeof USAGE_COUNT_BUCKETS)[number];
-
-export function usageCountBucket(count: number): UsageCountBucket {
-  if (!(count >= 1)) return "0";
-  if (count < 3) return "1-2";
-  if (count < 10) return "3-9";
-  return "10+";
-}
-
-export const USAGE_BROWSERS = ["chrome", "firefox", "safari", "edge", "other"] as const;
-export type UsageBrowser = (typeof USAGE_BROWSERS)[number];
-
-export const USAGE_MAX_GAMES = 100;
-export const USAGE_MAX_SESSIONS = 50;
-/** A report is accepted for a finished UTC day at most this many days back. */
-export const USAGE_MAX_DAY_AGE_DAYS = 35;
-/** Extension version strings accepted in a report. */
-export const USAGE_VERSION_PATTERN = /^\d{1,5}(\.\d{1,5}){0,3}$/;
-/** Per IP. High because a school or household shares one address. */
-export const MAX_USAGE_REPORTS_PER_HOUR = 120;
+/** Per IP. High because a school or a phone network can be behind one address. */
+export const MAX_USAGE_EVENTS_PER_HOUR = 600;
 
 /* ---- Signing in with Google, X or Bluesky (POST /auth/oauth/*) ---- */
 

@@ -6,8 +6,8 @@ import { onExternalMessage } from "../lib/background/external";
 import { noteTabLoading, paintTabs } from "../lib/background/playing";
 import { onInternalMessage } from "../lib/background/router";
 import { getSquad } from "../lib/background/storage";
+import { sendStats } from "../lib/background/stats";
 import { forgetOpenedTab, noteTabUpdate } from "../lib/background/tabs";
-import { ensureUsageAlarm, sendPendingUsage, USAGE_ALARM } from "../lib/background/usage";
 import { evaluate, scheduleEvaluate, TICK_ALARM } from "../lib/background/visit";
 import { SESSION_KEYS, STORAGE_KEYS } from "../lib/storage-keys";
 import { showBadge } from "../lib/toolbar-icon";
@@ -35,7 +35,7 @@ const CHORES_DEPEND_ON = [
  * - social.ts: friends and who you follow; squad.ts: squads
  * - chores.ts: what happens by the clock
  * - router.ts: messages from the extension's pages; external.ts: messages from the website
- * - usage.ts: anonymous daily usage reports
+ * - stats.ts: usage stats, for those who said yes
  */
 export default defineBackground(() => {
   // Listeners must be registered synchronously so events that wake the worker are delivered.
@@ -60,12 +60,14 @@ export default defineBackground(() => {
   });
 
   // What could not be sent without a connection, above all that a visit is over.
-  self.addEventListener("online", () => void evaluate().then(() => doChores()));
+  self.addEventListener("online", () => {
+    void evaluate().then(() => doChores());
+    void sendStats();
+  });
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === TICK_ALARM) void evaluate().then(() => doChores());
     else if (alarm.name === CHORES_ALARM) void doChores(true);
-    else if (alarm.name === USAGE_ALARM) void sendPendingUsage();
   });
 
   const paintBadge = async () => showBadge(await getSquad());
@@ -85,7 +87,6 @@ export default defineBackground(() => {
     void sendUnsent();
     await evaluate();
     await refreshMeIfStale();
-    await ensureUsageAlarm().catch(() => undefined);
-    await sendPendingUsage();
+    await sendStats();
   })();
 });

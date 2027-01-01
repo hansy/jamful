@@ -146,16 +146,17 @@ export const avatarStore: ReadableStore<string | null> = createStorageStore(
 );
 
 export type Settings = {
-  /** Anonymous daily usage reports (on unless switched off). Change with `setUsageSharing`. */
-  usageSharing: boolean;
+  /** Usage stats. Null until they have chosen, on the welcome screen. Change with `setUsageSharing`. */
+  usageSharing: boolean | null;
 };
 
 export const settingsStore: ReadableStore<Settings> = createStorageStore(
   [STORAGE_KEYS.usageSharing],
-  (r) => ({
-    usageSharing: r[STORAGE_KEYS.usageSharing] !== false,
-  }),
-  { usageSharing: true },
+  (r) => {
+    const sharing = r[STORAGE_KEYS.usageSharing];
+    return { usageSharing: typeof sharing === "boolean" ? sharing : null };
+  },
+  { usageSharing: null },
 );
 
 /**

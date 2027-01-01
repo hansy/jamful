@@ -18,8 +18,8 @@ import { isSendable } from "../sendable";
 import { apiClient } from "./api";
 import { applyPlayCredits, readLikes } from "./likes";
 import { createQueue, getStored, getToken, isHidden, setStored } from "./storage";
+import { notePlaying } from "./stats";
 import { focusedTab, gameInTab, type TabGame } from "./tabs";
-import { recordUsageEvaluate } from "./usage";
 
 export const TICK_ALARM = "jamful-tick";
 /** Half a minute, the shortest alarm browsers allow; a little less here so it never just misses. */
@@ -61,16 +61,16 @@ export function evaluate(opts: { resend?: boolean } = {}): Promise<void> {
     const prevPlay = coercePlayState(await getStored(STORAGE_KEYS.playState));
     const { state: play, credits } = transitionPlay(prevPlay, game?.like?.id ?? null, now);
     await applyPlayCredits(credits);
-    // `likes` is still the pre-credit state, which the first-play flags need. Own queue; never throws.
-    void recordUsageEvaluate(credits, likes, now);
     if (JSON.stringify(play) !== JSON.stringify(prevPlay)) await setStored({ [STORAGE_KEYS.playState]: play });
+
+    const counting = await notePlaying(game, now);
 
     await sendUnsentEnds(now);
     const before = await getVisit();
     const visit = await nextVisit(before, game, tab?.id ?? null, now, opts.resend === true);
     if (JSON.stringify(visit) !== JSON.stringify(before)) await setStored({ [STORAGE_KEYS.visit]: visit });
 
-    if (play.current || (visit && (await getToken())) || (await getUnsentEnds()).length) {
+    if (play.current || counting || (visit && (await getToken())) || (await getUnsentEnds()).length) {
       // Made anew for a new visit, so the first tick comes after half a minute.
       if (!before || before.sid !== visit?.sid || !(await browser.alarms.get(TICK_ALARM))) {
         await browser.alarms.create(TICK_ALARM, { delayInMinutes: 0.5, periodInMinutes: 1 });

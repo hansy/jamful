@@ -24,16 +24,17 @@ Decisions already made by the product owner (do not relitigate):
 
 - The extension must not request `tabs`, `<all_urls>`, `scripting`, `history`, or `bookmarks`.
 - Until someone opens Add friends, curates or follows, there is no account, and saved games, avatar, play time and settings never leave the browser. Play activity
-  leaves only as the anonymous daily usage report (3.8).
+  leaves only as usage stats, and only after a yes on the welcome screen (3.8).
 - With an anonymous account, the server stores the curated games and the avatar. It never hears of the other saved games.
 - With a Jamful account, the server stores all saved games (address, title, when, and whether curated) and the avatar.
   Covers, pins, play times and counts stay in the browser. Saved games are private; curated ones are
   public.
 - The server receives a game URL as presence only from an account that is not Hidden, and it is shown
   only to friends. A squad's members see the squad's game, and who is ready or away.
-- The usage report has no account, username, install or device identifier, is sent without the
-  session token, is never finer than a day, and covers saved games only. Local and private network
-  addresses are never sent. The server does not store the report or the IP address with the totals.
+- Usage stats go out only after a yes, and never hold a username, an email address, anything typed, or a site that
+  is not a game saved or opened with Jamful. Jamful's own counts have no identifier, and the server stores neither the
+  time nor the IP address with them. PostHog gets a random id per browser, which Jamful's server never sees, and the
+  address of a game only when it is approved for Random game.
 - Game URLs are stored as origin + path only. Query strings and hashes are dropped server side
   and client side before sending.
 - Email addresses are stored as they are (trimmed, lowercase), only to sign in with. No answer from the API holds one.
@@ -74,7 +75,7 @@ Errors are `{ error, message }` with an `ApiErrorCode`. Routes that read a JSON 
 | `POST /presence`, `POST /presence/stop` | yes | Start, renew or end the visit friends see |
 | `GET /feed` | yes | Friends playing now |
 | `POST /squad/{sync,invite,join,decline,ready,leave}` | yes | Squads. Every one answers with `SquadState`. |
-| `POST /usage` | none | The anonymous daily report (3.8) |
+| `POST /usage` | none | Adds one to the counts of a game (3.8) |
 | `GET /dev/outbox?email=` | none | Local dev only. 404 elsewhere. |
 
 Lists of people come `PEOPLE_PAGE` at a time by username. `next` is what `after` takes for the following page, null at the
@@ -164,22 +165,44 @@ X sign-in rules:
 
 `apps/worker/migrations/`. Production has real users, so a migration has to keep their rows.
 
-### 3.8 Anonymous usage report
+### 3.8 Usage stats
 
-Contract: `UsageReportRequest` in `social.ts`.
+One choice covers all of it: the box on the welcome screen, and later Share usage stats in Settings. Until it is
+made, and after a no, nothing is recorded or sent. The box starts ticked except in Europe, which goes by the time zone
+(`apps/extension/lib/europe.ts`). Firefox also asks for its "technical and interaction" and "browsing activity" data
+consents. Off deletes the random id and what is still unsent. Everything is sent as it happens, from
+`apps/extension/lib/background/stats.ts`, and what could not be sent waits in the browser.
 
-- `POST /usage`, no auth, returns `OkResponse`. Validate, add to per-game, per-day counters,
-  discard the report. Nothing links a report to a user. The IP is used only for the rate limit, as a
-  keyed hash held at most 2 days.
-- Games count under their address. Totals for an address with few players that is not in `games` are
-  deleted after 45 days. Private and local
-  addresses are dropped.
-- Extension: once a day, one report for the previous UTC day, for saved games only. It holds play
-  time and session buckets, saved or removed that day, first-play and first-active-day flags,
-  library-count bucket, browser family and version. No auth header, no identifiers.
-- On by default, switchable in settings (off: nothing recorded or sent). Firefox sends only with
-  the "browsing activity" data consent.
-- Purpose: basic numbers, later also for game developers. No third-party analytics.
+**Jamful's server**: what happens to each game, approved or not, including which new ones are catching on.
+
+- `POST /usage`, no auth, `UsageEventRequest` in `social.ts`: a game was saved or removed, or was played for two
+  minutes for the first time that week in that browser. The browser remembers which games it has told of, so weekly
+  players are counted without an identifier.
+- The server adds one to the game's row for the day and keeps nothing else. The IP is used only for the rate limit, as
+  a keyed hash held at most 2 days. Private and local addresses are dropped.
+- Totals for an address with few players that is not in `games` are deleted after 45 days.
+
+**PostHog**: what players do, one by one, under a random id made in the browser. It is plain requests to PostHog's
+`/batch/`, with none of its code in the extension, and only in builds with `WXT_POSTHOG_KEY`. Every event is without a
+person profile or a place, and has `browser`, `version`, `account` (`none`, `anonymous`, `jamful`) and `friends` (a
+range). `game` is there only for approved games.
+
+| Event | With |
+|---|---|
+| `started` | The first time, or after turning stats on again |
+| `popup_opened`, `screen_opened` | `screen` |
+| `random_pressed` | `game` |
+| `game_opened`, `game_played` | `game`, `source`. Played is two minutes, with `saved` and `first_this_week`. |
+| `game_saved`, `game_removed`, `game_pinned`, `game_unpinned`, `game_curated`, `game_uncurated` | `game`, and `source` for a save |
+| `undone` | `what` was undone: `save`, `remove` or `uncurate` |
+| `searched`, `filtered`, `sorted` | `screen` or `by`, never the words |
+| `friend_code_copied`, `friend_added`, `friend_removed` | |
+| `person_looked_up`, `person_followed`, `person_unfollowed`, `profile_opened` | |
+| `squad_invited`, `squad_joined`, `squad_declined`, `squad_ready`, `squad_not_ready`, `squad_moved`, `squad_left` | `size` |
+| `sign_in_started`, `signed_in`, `sign_in_added` | `method`, and `created` for a new account |
+| `username_picked`, `signed_out`, `account_deleted`, `avatar_saved`, `status_changed`, `bluesky_disconnected` | `hidden` for the status |
+
+`source` is how they got to a game: `random`, `discover`, `saved`, `friend`, `squad`, `profile` or `direct`.
 
 ## 4. Extension
 

@@ -143,7 +143,7 @@ export function People({ list, onTab, hidden }: { list: PeopleList; onTab: (tab:
     <>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
         <Tabs label="People" tabs={TABS} tab={list} onTab={onTab} />
-        <Search query={query} onQuery={setQuery} className="w-full sm:w-[280px]" />
+        <Search on={list} query={query} onQuery={setQuery} className="w-full sm:w-[280px]" />
       </div>
       {!read ? null : !signedIn || nobody ? (
         <Empty title={title} text={text}>

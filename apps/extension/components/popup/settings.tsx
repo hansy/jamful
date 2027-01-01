@@ -13,10 +13,10 @@ export function Settings({ me, go }: { me: Me | null; go: Go }) {
   const [busy, run] = useWork();
   const stats = (
     <div className="flex h-11 items-center">
-      <span className="flex-1 text-[15px] font-semibold">Share play stats</span>
+      <span className="flex-1 text-[15px] font-semibold">Share usage stats</span>
       <Switch
-        label="Share play stats"
-        checked={usageSharing}
+        label="Share usage stats"
+        checked={usageSharing === true}
         disabled={busy("stats")}
         onChange={(on) => void run("stats", () => setUsageSharing(on))}
       />

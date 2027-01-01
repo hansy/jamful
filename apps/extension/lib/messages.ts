@@ -36,19 +36,36 @@ export type RemovedLike = {
   cover: string | null;
 };
 
+/** What took them to a game. `direct` is their own way there. */
+export const PLAY_SOURCES = ["random", "discover", "saved", "friend", "squad", "profile", "direct"] as const;
+export type PlaySource = (typeof PLAY_SOURCES)[number];
+
+/** What is done on a page without the background having a part in it, and what `detail` says about it in the stats. */
+export const PAGE_EVENTS = {
+  popup_opened: null,
+  screen_opened: "screen",
+  searched: "screen",
+  filtered: "by",
+  sorted: "by",
+  friend_code_copied: null,
+} as const;
+export type PageEvent = keyof typeof PAGE_EVENTS;
+
 /** Message type → [params, result]. "Like" in code is "saved game" on screen. */
 export type BackgroundApi = {
   // Where you are, and going elsewhere
   "jamful:here": [{ tabId: number }, Here];
   /** Random game, when not in a squad with someone. */
   "jamful:random": [{ tabId: number | null; fromPopup: boolean }, { url: string }];
-  "jamful:open": [{ url: string; title?: string; fromPopup: boolean }, null];
+  /** `source` is only there for a game, not for a page of the website. */
+  "jamful:open": [{ url: string; title?: string; fromPopup: boolean; source?: PlaySource }, null];
 
   // Saved games (the background is the only writer, and keeps the account's copy in step)
   "jamful:like": [{ tabId: number }, LikeRecord];
   /** Save a game you are not on: from Discover. */
   "jamful:like-game": [RandomGame, LikeRecord];
-  "jamful:unlike": [{ id: string }, RemovedLike | null];
+  /** `undo`: it was only just saved, and that is being taken back. */
+  "jamful:unlike": [{ id: string; undo?: boolean }, RemovedLike | null];
   "jamful:restore-like": [{ removed: RemovedLike }, LikeRecord];
   "jamful:pin": [{ id: string; pinned: boolean }, LikeRecord];
   /** The star. Needs an account (`no_account`). Resolves once the server has it. */
@@ -78,8 +95,10 @@ export type BackgroundApi = {
 
   // Settings
   "jamful:set-hidden": [{ hidden: boolean }, Me];
-  /** Anonymous daily usage reports on or off. Off deletes what was recorded and not yet sent. */
+  /** Usage stats on or off. Off deletes what was recorded and not yet sent. */
   "jamful:set-usage-sharing": [{ enabled: boolean }, null];
+  /** For the stats. `detail` is a word of Jamful's own, never anything typed or anyone's name. */
+  "jamful:page-event": [{ event: PageEvent; detail?: string }, null];
 
   // People. All but `search-people`, `find-person` and `get-friend-code` end by refreshing `friendsStore` and `feedStore`.
   "jamful:refresh-social": [Record<string, never>, null];

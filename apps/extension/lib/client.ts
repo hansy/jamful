@@ -27,10 +27,12 @@ import type {
   BackgroundReply,
   BackgroundResult,
   Here,
+  PageEvent,
+  PlaySource,
   RemovedLike,
 } from "./messages";
 import { openExtensionPage } from "./pages";
-import { requestSocialConsent } from "./permissions";
+import { requestSocialConsent, requestStatsConsent } from "./permissions";
 import type { EmailFlow, PeopleList, PeoplePage, PopupStart, SignedIn } from "./state";
 import { SESSION_KEYS } from "./storage-keys";
 import { accountStore } from "./stores";
@@ -103,8 +105,8 @@ export async function goRandom(): Promise<{ url: string }> {
 }
 
 /** Open a game, or go to the tab it is already in. */
-export function openGame(url: string, title?: string): Promise<null> {
-  return callBackground("jamful:open", { url, title, fromPopup: isToolbarPopup() });
+export function openGame(url: string, title: string, source: PlaySource): Promise<null> {
+  return callBackground("jamful:open", { url, title, source, fromPopup: isToolbarPopup() });
 }
 
 /** Someone's public profile page. */
@@ -169,6 +171,11 @@ export function likeGame({ url, title, genres, cover }: RandomGame): Promise<Lik
 /** Remove a saved game. Returns what was removed, for undo with `restoreLike`. */
 export function unlike(id: string): Promise<RemovedLike | null> {
   return callBackground("jamful:unlike", { id });
+}
+
+/** Undo `likeHere` or `likeGame`. */
+export function undoLike(id: string): Promise<RemovedLike | null> {
+  return callBackground("jamful:unlike", { id, undo: true });
 }
 
 /** Undo `unlike`, star included. */
@@ -275,9 +282,20 @@ export function setHidden(hidden: boolean): Promise<Me> {
   return callBackground("jamful:set-hidden", { hidden });
 }
 
-/** Anonymous daily usage reports on or off (`settingsStore.usageSharing`). Off deletes what was not yet sent. */
-export function setUsageSharing(enabled: boolean): Promise<null> {
-  return callBackground("jamful:set-usage-sharing", { enabled });
+/**
+ * Usage stats on or off (`settingsStore.usageSharing`). Off deletes what was not yet sent.
+ * Call synchronously from the click handler: Firefox asks too, and a no there turns them off again.
+ */
+export async function setUsageSharing(enabled: boolean): Promise<void> {
+  const allowed = enabled ? requestStatsConsent() : Promise.resolve(true);
+  // Kept without waiting, as the popup can close while Firefox asks. Nothing is sent before it has a yes.
+  await callBackground("jamful:set-usage-sharing", { enabled });
+  if (!(await allowed)) await callBackground("jamful:set-usage-sharing", { enabled: false });
+}
+
+/** For the stats: something done on this page that the background would not know of. */
+export function note(event: PageEvent, detail?: string): void {
+  void callBackground("jamful:page-event", { event, detail }).catch(() => undefined);
 }
 
 // ---- People --------------------------------------------------------------------------

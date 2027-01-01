@@ -78,20 +78,14 @@ The outbox holds the latest code per address and returns 404 when
 
 ## Usage statistics
 
-The anonymous daily reports (`docs/API.md`) are added up in three tables:
+The game counts of `POST /usage` (`docs/API.md` 3.8) are in `usage_game_daily` (day, game_key), where `game_key` is the
+normalized URL. In use are `weekly_players`, `returning_players` (of those, who also played the week before),
+`likes_added` and `likes_removed`. Private and local URLs are dropped on arrival. Rows older than 45 days are pruned unless
+the game is in `games` or that URL has had 5 weekly players in a calendar month. The other columns, and
+`usage_install_daily` and `usage_dim_daily`, are from the daily reports there were before, and no longer filled.
 
-- `usage_game_daily` (day, game_key): `game_key` is the normalized URL (rows from before
-  migration 0009 can have `registry:<id>`). Counters: `players`, `new_players`, `weekly_players`, `monthly_players`,
-  `returning_players`, `sessions`, play-time buckets `time_0_5` … `time_120_plus`, `likes_added`,
-  `likes_removed`. Private and local URLs are dropped on arrival. Rows older than 45 days
-  are pruned unless the game is in `games` or that URL has had a calendar month with 5+ monthly players.
-- `usage_install_daily` (day): `installs`, `weekly_installs`, `monthly_installs`, `playing_installs`.
-- `usage_dim_daily` (day, dim, value): `count` per `library`, `browser`, `version` value.
-
-Unique counts come from flags the extension sets locally, so sum `weekly_*` over one ISO week
-(Monday to Sunday, UTC) and `monthly_*` over one calendar month; never sum them across weeks
-or months. A report arrives the day after, so the current day has no data and the current
-week or month is partial. The Monday of a day's week is `date(day, 'weekday 0', '-6 days')`.
+A browser counts once per game per ISO week (Monday to Sunday, UTC), so sum `weekly_players` over one week, never
+across weeks. The Monday of a day's week is `date(day, 'weekday 0', '-6 days')`.
 
 Run any query below with:
 
@@ -105,11 +99,10 @@ Players per game, per week.
 SELECT date(day, 'weekday 0', '-6 days') AS week, game_key, SUM(weekly_players) AS weekly_players FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY week, game_key ORDER BY week DESC, weekly_players DESC;
 ```
 
-Average minutes per player-day (bucket midpoints 2.5, 10, 22.5, 45, 90, 180) and sessions per
-player-day, last 28 days, games with 20+ player-days.
+Games Jamful hasn't approved that people save or play, last 28 days.
 
 ```sql
-SELECT game_key, SUM(players) AS player_days, ROUND((2.5 * SUM(time_0_5) + 10 * SUM(time_5_15) + 22.5 * SUM(time_15_30) + 45 * SUM(time_30_60) + 90 * SUM(time_60_120) + 180 * SUM(time_120_plus)) / SUM(players), 1) AS avg_minutes, ROUND(1.0 * SUM(sessions) / SUM(players), 2) AS sessions_per_player FROM usage_game_daily WHERE day >= date('now', '-28 days') GROUP BY game_key HAVING player_days >= 20 ORDER BY player_days DESC;
+SELECT game_key, SUM(weekly_players) AS player_weeks, SUM(likes_added) - SUM(likes_removed) AS saves FROM usage_game_daily WHERE day >= date('now', '-28 days') AND game_key NOT IN (SELECT url FROM games WHERE status = 'approved') GROUP BY game_key ORDER BY player_weeks DESC, saves DESC LIMIT 50;
 ```
 
 Week-over-week retention: players this week who also played last week, divided by last week's
@@ -117,18 +110,6 @@ players. The current week is partial; read the row for the last full week.
 
 ```sql
 WITH w AS (SELECT game_key, date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_players) AS players, SUM(returning_players) AS returned FROM usage_game_daily WHERE day >= date('now', 'weekday 0', '-55 days') GROUP BY game_key, week) SELECT cur.week, cur.game_key, prev.players AS last_week_players, cur.returned, ROUND(1.0 * cur.returned / prev.players, 2) AS retention FROM w cur JOIN w prev ON prev.game_key = cur.game_key AND prev.week = date(cur.week, '-7 days') WHERE prev.players >= 5 ORDER BY cur.week DESC, retention DESC;
-```
-
-Active installs, per week.
-
-```sql
-SELECT date(day, 'weekday 0', '-6 days') AS week, SUM(weekly_installs) AS weekly_installs FROM usage_install_daily GROUP BY week ORDER BY week DESC LIMIT 12;
-```
-
-Library size, last 7 days (one install counts once per day). `dim` can also be `browser` or `version`.
-
-```sql
-SELECT value AS library, SUM(count) AS install_days, ROUND(100.0 * SUM(count) / (SELECT SUM(count) FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days')), 1) AS pct FROM usage_dim_daily WHERE dim = 'library' AND day >= date('now', '-7 days') GROUP BY value ORDER BY install_days DESC;
 ```
 
 ## CORS

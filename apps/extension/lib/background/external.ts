@@ -17,6 +17,7 @@ import { apiClient } from "./api";
 import { openGame } from "./go";
 import { claimOAuth, isWaitingFor } from "./oauth";
 import { personNamed, refreshSocial, relationTo } from "./social";
+import { record } from "./stats";
 import { BgError } from "./storage";
 
 type Reply = ExternalPingResponse | ExternalRelationResponse | ExternalOkResponse;
@@ -71,14 +72,17 @@ async function answer(msg: ExternalMessage): Promise<Reply | undefined> {
     case "jamful:follow": {
       const name = username(msg.username);
       if (typeof msg.follow !== "boolean") throw new BgError("invalid_request");
-      return change(name, async () =>
+      const answer = await change(name, async () =>
         msg.follow ? apiClient().follow(name) : apiClient().unfollow((await personNamed(name)).id),
       );
+      record(msg.follow ? "person_followed" : "person_unfollowed");
+      return answer;
     }
     case "jamful:play": {
       const url = text(msg.url, 2048);
       if (!isLikeableUrl(url)) throw new BgError("invalid_request");
-      await openGame(url, typeof msg.title === "string" ? msg.title.slice(0, 200) : undefined, false);
+      await openGame(url, typeof msg.title === "string" ? msg.title.slice(0, 200) : undefined, false, "profile");
+      record("game_opened", { source: "profile" }, url);
       return OK;
     }
     case "jamful:open-games":

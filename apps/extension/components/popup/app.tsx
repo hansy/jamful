@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allowSharing, cancelSignIn } from "../../lib/client";
+import { allowSharing, cancelSignIn, note } from "../../lib/client";
 import { useAccount, useEmailFlow, useHere, useSquad } from "../../lib/hooks";
 import { hasSignedUp } from "../../lib/state";
 import { cn, dismissToast, toast, toastFailure, Toaster } from "../ui";
@@ -58,6 +58,11 @@ export function App({ start }: { start: Promise<Start> }) {
     const timer = setTimeout(() => setLate(true), HERE_LATE_MS);
     return () => clearTimeout(timer);
   }, [start]);
+
+  useEffect(() => note("popup_opened"), []);
+  useEffect(() => {
+    if (screen !== "home") note("screen_opened", screen);
+  }, [screen]);
 
   const go = useCallback<Go>((next) => {
     const left = document.activeElement?.closest<HTMLElement>("[data-opens]")?.dataset.opens ?? "menu";

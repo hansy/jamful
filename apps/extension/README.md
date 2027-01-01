@@ -14,6 +14,8 @@
 |---|---|---|
 | `WXT_API_BASE_URL` | `https://api.jamful.localhost` | Has to be set to a public `https://` address, or the build fails |
 | `WXT_SITE_URL` | `https://jamful.localhost` | `https://jamful.social` |
+| `WXT_POSTHOG_KEY` | nothing goes to PostHog | the same, until it is set |
+| `WXT_POSTHOG_HOST` | `https://eu.i.posthog.com` | the same |
 
 `WXT_SITE_URL` is where profiles and the last page of a sign-in are, and the only site whose messages the extension
 answers. Set them in `.env.local` or `.env.production` (see the `.example` files), then build again.
@@ -33,7 +35,7 @@ Store builds are in the root `README.md`. All are Manifest V3. This package stay
 None of these shows a warning at install. Never requested: `tabs`, `<all_urls>`, `scripting`,
 `history`, `bookmarks`. WXT's dev server adds `tabs` and `scripting`; `wxt.config.ts` strips them.
 
-Firefox asks for data consent (`lib/permissions.ts`) before the first thing that needs an account. Without `browsingActivity` no
+Firefox asks for data consent (`lib/permissions.ts`) before the first thing that needs an account, and when usage stats are turned on. Without `browsingActivity` no
 visit is ever sent.
 
 ## E2E build mode
@@ -94,6 +96,9 @@ Getting the extension id and a tab id in Playwright: `context.serviceWorkers()[0
 - **Accounts** (`account.ts`, `oauth.ts`): `ensureAccount` makes an anonymous one the first time the server is
   needed. A Jamful account takes an emailed code, Google, X or Bluesky. The website hands a
   finished sign-in over by message; without that, opening the popup on its last page finishes it.
+- **Usage stats** (`stats.ts`): only after a yes on the welcome screen. Actions are recorded in `router.ts` once they
+  have worked, or by a page with `note`. What is sent is in `docs/API.md` 3.8 and on the privacy page; keep all three
+  the same.
 - **Friends and following** (`social.ts`): fetched when a page that shows them opens.
 
 `permissions.request` only works synchronously inside a click, so call `startSignIn`,

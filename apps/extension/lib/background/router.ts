@@ -5,6 +5,8 @@ import { cleanCover, cleanGenres, cleanIconUrl, isLikeableUrl, normalizeGameUrl 
 import { SITE_ORIGIN } from "../build-flags";
 import {
   isBackgroundMessage,
+  PAGE_EVENTS,
+  PLAY_SOURCES,
   type BackgroundMessage,
   type BackgroundMessageType,
   type BackgroundReply,
@@ -36,9 +38,9 @@ import { curate, flushSaved, GAMES_PAGE_FRESH_MS, getDiscover, refreshSaved } fr
 import type { PeopleList } from "../state";
 import { changing, findPerson, getFriendCode, loadMorePeople, pageOf, refreshSocial, removing } from "./social";
 import { declineSquad, inviteToSquad, joinSquad, leaveSquad, setReady, syncSquad } from "./squad";
+import { record, setUsageSharing } from "./stats";
 import { BgError } from "./storage";
 import { gameInTab, noteTabSeen } from "./tabs";
-import { setUsageSharing } from "./usage";
 import { evaluate, scheduleEvaluate } from "./visit";
 
 type Handlers = {
@@ -102,11 +104,18 @@ const handlers: Handlers = {
   "jamful:here": async (m) => here(requireTabId(m.tabId)),
   "jamful:random": async (m) => goRandom(tabIdOrNull(m.tabId), m.fromPopup === true),
   "jamful:open": async (m) =>
-    done(openGame(requireString(m.url, 2048), m.title === undefined ? undefined : String(m.title), m.fromPopup === true)),
+    done(
+      openGame(
+        requireString(m.url, 2048),
+        m.title === undefined ? undefined : String(m.title),
+        m.fromPopup === true,
+        PLAY_SOURCES.find((source) => source === m.source),
+      ),
+    ),
 
   "jamful:like": async (m) => savedChanged(likeTab(requireTabId(m.tabId))),
   "jamful:like-game": async (m) => savedChanged(likeGame(requireString(m.url, 2048), String(m.title ?? ""), { genres: cleanGenres(m.genres), cover: cleanCover(m.cover) })),
-  "jamful:unlike": async (m) => savedChanged(unlike(requireString(m.id))),
+  "jamful:unlike": async (m) => savedChanged(unlike(requireString(m.id), m.undo === true)),
   "jamful:restore-like": async (m) => savedChanged(restoreLike(m.removed)),
   "jamful:pin": async (m) => pinLike(requireString(m.id), requireBoolean(m.pinned)),
   "jamful:curate": async (m) =>
@@ -131,7 +140,18 @@ const handlers: Handlers = {
   "jamful:set-avatar": async (m) => done(setAvatar(requireString(m.avatar, 100_000))),
 
   "jamful:set-hidden": async (m) => setHidden(requireBoolean(m.hidden)),
-  "jamful:set-usage-sharing": async (m) => done(setUsageSharing(requireBoolean(m.enabled))),
+  "jamful:set-usage-sharing": async (m) => {
+    await setUsageSharing(requireBoolean(m.enabled));
+    // They may be on a game.
+    void evaluate();
+    return null;
+  },
+  "jamful:page-event": async ({ event, detail }) => {
+    if (!Object.hasOwn(PAGE_EVENTS, event)) throw new BgError("invalid_request");
+    const says = PAGE_EVENTS[event];
+    record(event, says && typeof detail === "string" && DETAIL.test(detail) ? { [says]: detail } : {});
+    return null;
+  },
 
   "jamful:refresh-social": async () => {
     void refreshSaved().catch(() => undefined);
@@ -160,6 +180,48 @@ const handlers: Handlers = {
     setReady(requireBoolean(m.ready), { tabId: tabIdOrNull(m.tabId), fromPopup: m.fromPopup === true }),
 };
 
+/** One short word of Jamful's own. */
+const DETAIL = /^[a-z_-]{1,20}$/;
+
+/**
+ * What goes in the stats once one of these has worked. Saving and removing are recorded in likes.ts,
+ * signing in in account.ts, and a squad's move in squad.ts.
+ */
+const EVENTS: {
+  [K in BackgroundMessageType]?: (
+    msg: Extract<BackgroundMessage, { type: K }>,
+    result: BackgroundResult<K>,
+  ) => Parameters<typeof record> | null;
+} = {
+  "jamful:random": (_, { url }) => ["random_pressed", {}, url],
+  "jamful:open": ({ source, url }) =>
+    source ? ["game_opened", { source }, normalizeGameUrl(url)?.url] : ["profile_opened"],
+  "jamful:pin": ({ pinned }, like) => [pinned ? "game_pinned" : "game_unpinned", {}, like.url],
+  "jamful:curate": ({ curated, since }, like) =>
+    since ? ["undone", { what: "uncurate" }, like.url] : [curated ? "game_curated" : "game_uncurated", {}, like.url],
+  "jamful:sign-in": () => ["sign_in_started", { method: "email" }],
+  "jamful:oauth-start": ({ provider }) => ["sign_in_started", { method: provider }],
+  "jamful:disconnect-bluesky": () => ["bluesky_disconnected"],
+  "jamful:sign-out": () => ["signed_out"],
+  "jamful:delete-account": () => ["account_deleted"],
+  "jamful:claim-username": () => ["username_picked"],
+  "jamful:set-avatar": () => ["avatar_saved"],
+  "jamful:set-hidden": ({ hidden }) => ["status_changed", { hidden }],
+  "jamful:find-person": () => ["person_looked_up"],
+  "jamful:follow": () => ["person_followed"],
+  "jamful:unfollow": () => ["person_unfollowed"],
+  "jamful:add-friend": (_, { added }) => (added ? ["friend_added"] : null),
+  "jamful:remove-friend": () => ["friend_removed"],
+  "jamful:squad-invite": (_, { squad }) => ["squad_invited", { size: squad?.members.length ?? 0 }],
+  "jamful:squad-join": (_, { squad }) => ["squad_joined", { size: squad?.members.length ?? 0 }],
+  "jamful:squad-decline": () => ["squad_declined"],
+  "jamful:squad-leave": () => ["squad_left"],
+  "jamful:squad-ready": ({ ready }, { squad }) => [
+    ready ? "squad_ready" : "squad_not_ready",
+    { size: squad?.members.length ?? 0 },
+  ],
+};
+
 function errorReply(error: unknown): BackgroundReply<never> {
   const code = error instanceof BgError ? error.code : errorCodeOf(error);
   const status = error instanceof JamfulApiError ? error.status : undefined;
@@ -176,7 +238,10 @@ async function dispatch(msg: BackgroundMessage): Promise<BackgroundReply> {
   const handler = handlers[msg.type] as ((m: BackgroundMessage) => Promise<unknown>) | undefined;
   if (!handler) return { ok: false, code: "invalid_request", message: "Unknown request." };
   try {
-    return { ok: true, data: await handler(msg) };
+    const data = await handler(msg);
+    const event = (EVENTS[msg.type] as ((m: BackgroundMessage, result: unknown) => Parameters<typeof record> | null) | undefined)?.(msg, data);
+    if (event) record(...event);
+    return { ok: true, data };
   } catch (error) {
     return errorReply(error);
   }

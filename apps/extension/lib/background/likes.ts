@@ -16,13 +16,13 @@ import {
 } from "@jamful/extension-core";
 import type { GameFacts } from "@jamful/shared";
 import { blobToDataUrl, dataUrlToBlob, deleteCover, downscaleToJpeg, getCoverBlob, putCover } from "../covers";
-import type { RemovedLike } from "../messages";
+import type { PlaySource, RemovedLike } from "../messages";
 import { isSendable } from "../sendable";
 import { STORAGE_KEYS } from "../storage-keys";
 import { coerceSavedSync, coerceStoredLikes, likesList, type PendingSave, type SavedSync } from "../state";
 import { BgError, createQueue, getStored, setStored } from "./storage";
+import { recordSaved } from "./stats";
 import { gameInTab } from "./tabs";
-import { recordUsageLike, recordUsageUnlike } from "./usage";
 
 const likesQueue = createQueue();
 
@@ -130,7 +130,7 @@ export async function likeTab(tabId: number): Promise<LikeRecord> {
   const hasCover = !game?.facts?.cover && tab.active && (await captureCover(tab, id));
   const like = newLike(page.url, game?.title ?? tab.title ?? "", { ...game?.facts, id, coverId: hasCover ? id : null });
   like.iconUrl ??= cleanIconUrl(tab.favIconUrl);
-  const saved = await addLike(like);
+  const saved = await addLike(like, { undo: false, source: game?.source ?? "direct" });
   if (hasCover && saved.id !== id) await deleteCover(id).catch(() => undefined);
   return saved;
 }
@@ -139,11 +139,11 @@ export async function likeTab(tabId: number): Promise<LikeRecord> {
 export async function likeGame(url: string, title: string, facts: GameFacts): Promise<LikeRecord> {
   const page = isLikeableUrl(url) ? normalizeGameUrl(url) : null;
   if (!page) throw new BgError("not_likeable");
-  return addLike(newLike(page.url, title, facts));
+  return addLike(newLike(page.url, title, facts), { undo: false, source: "discover" });
 }
 
 /** Add it, or return the one already there for its address. */
-async function addLike(like: LikeRecord): Promise<LikeRecord> {
+async function addLike(like: LikeRecord, how: { undo: boolean; source?: PlaySource }): Promise<LikeRecord> {
   const { record, added } = await withLikes<{ record: LikeRecord; added: boolean }>(async (items, sync) => {
     const existing = Object.values(items).find((l) => l.url === like.url);
     if (existing) return { result: { record: existing, added: false } };
@@ -154,13 +154,12 @@ async function addLike(like: LikeRecord): Promise<LikeRecord> {
       result: { record, added: true },
     };
   });
-  // After an undo this nets out the removal recorded the same day.
-  if (added) void recordUsageLike(record.url);
+  if (added) recordSaved(true, record.url, how);
   return record;
 }
 
 /** Remove a saved game and its cover. */
-export async function unlike(id: string): Promise<RemovedLike | null> {
+export async function unlike(id: string, undo = false): Promise<RemovedLike | null> {
   const removed = await withLikes<RemovedLike | null>(async (items, sync) => {
     const { [id]: record, ...others } = items;
     if (!record) return { result: null };
@@ -172,7 +171,7 @@ export async function unlike(id: string): Promise<RemovedLike | null> {
     }
     return { items: others, sync: withPending(sync, record, "remove"), result: { record, cover } };
   });
-  if (removed) void recordUsageUnlike(removed.record.url);
+  if (removed) recordSaved(false, removed.record.url, { undo });
   return removed;
 }
 
@@ -187,7 +186,7 @@ export async function restoreLike(removed: RemovedLike): Promise<LikeRecord> {
       .then((blob) => putCover(removed.record.id, blob))
       .catch(() => (coverId = null));
   }
-  return addLike({ ...removed.record, url: n.url, origin: n.origin, coverId });
+  return addLike({ ...removed.record, url: n.url, origin: n.origin, coverId }, { undo: true });
 }
 
 export async function pinLike(id: string, pinned: boolean): Promise<LikeRecord> {

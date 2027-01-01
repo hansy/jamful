@@ -1,7 +1,7 @@
 import {
   MAX_FOLLOWS_PER_HOUR,
   MAX_FRIEND_CODES_PER_HOUR,
-  MAX_USAGE_REPORTS_PER_HOUR,
+  MAX_USAGE_EVENTS_PER_HOUR,
 } from "@jamful/shared";
 import { ApiError, clientIp, devFlag, optionalVar } from "./http";
 import { logWorkerError } from "./public-errors";
@@ -32,7 +32,7 @@ export const RATE_LIMITS = {
   followsPerUser: { limit: MAX_FOLLOWS_PER_HOUR, windowMs: HOUR },
   savedWritesPerUser: { limit: 600, windowMs: HOUR },
   avatarPerUser: { limit: 120, windowMs: HOUR },
-  usagePerIp: { limit: MAX_USAGE_REPORTS_PER_HOUR, windowMs: HOUR },
+  usagePerIp: { limit: MAX_USAGE_EVENTS_PER_HOUR, windowMs: HOUR },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { readFriendCode, type Me, type UserPreview } from "@jamful/shared";
-import { addFriend, findPerson, follow, getFriendCode, unfollow } from "../../lib/client";
+import { addFriend, findPerson, follow, getFriendCode, note, unfollow } from "../../lib/client";
 import { Button, Check, Close, cn, ErrorLine, FIELD, Help, Hint, SectionLabel, toast, toastFailure } from "../ui";
 import { PersonLink } from "./person-link";
 import { showFailure, showFormFailure, useWork } from "./work";
@@ -93,7 +93,10 @@ function YourCode() {
     const code = mine ?? (await load());
     if (!code) return;
     await navigator.clipboard.writeText(code).then(
-      () => setCopied((n) => n + 1),
+      () => {
+        setCopied((n) => n + 1);
+        note("friend_code_copied");
+      },
       () => toastFailure("Couldn't copy.", { label: "Try again", run: () => void copy() }),
     );
   };

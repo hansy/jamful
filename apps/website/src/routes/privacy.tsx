@@ -7,7 +7,7 @@ export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 29, 2026">
+    <LegalPage title="Privacy Policy" updated="December 31, 2026">
       <p className="leading-7">
         Jamful is a browser extension for playing web games, saving the ones you like, and playing along with
         friends.
@@ -16,8 +16,8 @@ function PrivacyPage() {
       <Section title="Before you use friends, following or curating">
         <p>
           Your saved games, avatar, play time and settings stay in your browser. Removing the extension removes
-          them. About your play, Jamful sends only the anonymous usage report below. For Random game it
-          asks Jamful's server for a batch of games, without saying who is asking. It also loads the pictures of
+          them. About your games and play, Jamful sends only the usage stats below, if you agree to share them. For Random
+          game it asks Jamful's server for a batch of games, without saying who is asking. It also loads the pictures of
           games Jamful knows from jamful.social when it shows them.
         </p>
       </Section>
@@ -112,34 +112,42 @@ function PrivacyPage() {
         </ul>
       </Section>
 
-      <Section title="Anonymous usage reports">
+      <Section title="Usage stats">
         <p>
-          Once a day, the extension sends one report about the previous UTC day. It covers only games you have
-          saved, and contains:
+          The first time you open Jamful, it asks whether it may collect anonymous data on how players use it. The box
+          starts ticked, except where you seem to be in Europe. Nothing below is sent before you press Start playing,
+          or at all if you left the box unticked. You can change your choice in Jamful's settings at any time. Firefox
+          asks you as well.
         </p>
+        <p>If you share usage stats, the extension sends two things while you use Jamful. One goes to PostHog, an analytics service:</p>
         <ul>
-          <li>the game's address, without the query;</li>
-          <li>a play time range for that day and the number of play sessions;</li>
-          <li>whether you saved or removed the game that day;</li>
           <li>
-            yes or no flags: whether it was your first time playing the game, or your first this week or month,
-            whether you also played it the week before, and whether it was your first active day of the week or
-            month;
+            what you do in Jamful and when, such as pressing Random game, saving or removing a game, searching, adding a
+            friend, joining a squad or creating an account;
           </li>
-          <li>how many games you have saved, as a range;</li>
-          <li>your browser family and the extension version.</li>
+          <li>that you played a game for two minutes, and how you got to it, such as from Discover;</li>
+          <li>the game's address, only if it is one that Jamful has approved for Random game;</li>
+          <li>
+            your browser family, the extension version, whether you have an account, and how many friends you have, as
+            a range;
+          </li>
+          <li>a random id that the extension makes for your browser, so that we can tell one player from another.</li>
         </ul>
         <p>
-          The report has no account, username, install or device identifier, is sent without your session, and
-          nothing in it is finer than a day. Local and private network addresses are never sent.
+          It never has your username, your email address, anyone else's name or anything you type. The random id
+          is not stored with your account, and Jamful's server never gets it. PostHog keeps the data in the EU for
+          a year, and is set not to keep your IP address.
         </p>
         <p>
-          The server adds it to per-game, per-day totals and does not keep the report. Totals for an address that
-          few people play are deleted after 45 days.
+          The other goes to Jamful's server: the address of a game, without the query, when you save or remove it, and
+          the first time you play it for two minutes in a week, with whether you also played it the week before. This
+          is only for games you saved or opened with Jamful. It has no id and is sent without your session. The server adds
+          one to the game's total for that day and keeps nothing else. Local and private network addresses are never
+          sent, and totals for an address that few people play are deleted after 45 days.
         </p>
         <p>
-          You can turn the report off in Jamful's settings. It is on by default. On Firefox, it is sent only if
-          you have granted Firefox's "browsing activity" data consent.
+          Turning usage stats off deletes the random id and anything not sent yet. What was sent before can no longer be
+          traced to your browser, so it can't be found and deleted.
         </p>
       </Section>
 
@@ -154,8 +162,8 @@ function PrivacyPage() {
 
       <Section title="Sharing">
         <p>
-          Jamful does not sell your personal information and uses no third-party analytics. It runs on Cloudflare,
-          which also delivers its emails. Pictures of games Jamful knows are loaded from jamful.social. To
+          Jamful does not sell your personal information. It runs on Cloudflare, which also delivers its emails.
+          PostHog stores the usage stats of those who share them. Pictures of games Jamful knows are loaded from jamful.social. To
           limit abuse, the server uses your IP address for rate limits. Where it records one, it is only as a
           keyed hash, cleared after about two days.
         </p>
