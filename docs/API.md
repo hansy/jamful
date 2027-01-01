@@ -183,7 +183,7 @@ consents. Off deletes the random id and what is still unsent. Everything is sent
 - Totals for an address with few players that is not in `games` are deleted after 45 days.
 
 **PostHog**: what players do, one by one, under a random id made in the browser. It is plain requests to PostHog's
-`/batch/`, with none of its code in the extension, and only in builds with `WXT_POSTHOG_KEY`. Every event is without a
+`/batch/` in the US, with none of its code in the extension, and only in builds with `WXT_POSTHOG_KEY`. Every event is without a
 person profile or a place, and has `browser`, `version`, `account` (`none`, `anonymous`, `jamful`) and `friends` (a
 range). `game` is there only for approved games.
 

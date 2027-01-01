@@ -15,7 +15,7 @@
 | `WXT_API_BASE_URL` | `https://api.jamful.localhost` | Has to be set to a public `https://` address, or the build fails |
 | `WXT_SITE_URL` | `https://jamful.localhost` | `https://jamful.social` |
 | `WXT_POSTHOG_KEY` | nothing goes to PostHog | the same, until it is set |
-| `WXT_POSTHOG_HOST` | `https://eu.i.posthog.com` | the same |
+| `WXT_POSTHOG_HOST` | `https://us.i.posthog.com` | the same |
 
 `WXT_SITE_URL` is where profiles and the last page of a sign-in are, and the only site whose messages the extension
 answers. Set them in `.env.local` or `.env.production` (see the `.example` files), then build again.

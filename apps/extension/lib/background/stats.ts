@@ -57,7 +57,7 @@ const BATCH = 50;
 
 /** Without a key, as in development, nothing is kept for PostHog. */
 const POSTHOG_KEY = import.meta.env.WXT_POSTHOG_KEY;
-const POSTHOG_HOST = (import.meta.env.WXT_POSTHOG_HOST || "https://eu.i.posthog.com").replace(/\/+$/, "");
+const POSTHOG_HOST = (import.meta.env.WXT_POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/+$/, "");
 
 /** One change to what is stored at a time, in the order things happened. */
 const queue = createQueue();
