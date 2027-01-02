@@ -58,6 +58,8 @@ export default defineConfig({
   webExt: {
     disabled: true,
   },
+  /** `scripts/zip-firefox.ts` packs the sources, which reach beyond this folder. */
+  zip: { zipSources: false },
   /** E2E builds go to their own folder (e.g. `.output/chrome-mv3-e2e`) so they never mix with store builds. */
   outDirTemplate: process.env.WXT_E2E === "1" ? "{{browser}}-mv{{manifestVersion}}-e2e" : undefined,
   hooks: {

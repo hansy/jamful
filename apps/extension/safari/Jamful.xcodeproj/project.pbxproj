@@ -1,0 +1,607 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BBA8C44D30E7469200FB3CE8 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA8C44C30E7469200FB3CE8 /* AppDelegate.swift */; };
+		BBA8C45130E7469200FB3CE8 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C44F30E7469200FB3CE8 /* Main.html */; };
+		BBA8C45330E7469200FB3CE8 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C45230E7469200FB3CE8 /* Icon.png */; };
+		BBA8C45530E7469200FB3CE8 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C45430E7469200FB3CE8 /* Style.css */; };
+		BBA8C45730E7469200FB3CE8 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C45630E7469200FB3CE8 /* Script.js */; };
+		BBA8C45930E7469200FB3CE8 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA8C45830E7469200FB3CE8 /* ViewController.swift */; };
+		BBA8C45C30E7469200FB3CE8 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C45A30E7469200FB3CE8 /* Main.storyboard */; };
+		BBA8C45E30E7469300FB3CE8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C45D30E7469300FB3CE8 /* Assets.xcassets */; };
+		BBA8C46530E7469300FB3CE8 /* Jamful Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BBA8C46430E7469300FB3CE8 /* Jamful Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BBA8C46A30E7469300FB3CE8 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA8C46930E7469300FB3CE8 /* SafariWebExtensionHandler.swift */; };
+		BBA8C47E30E7469300FB3CE8 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47630E7469300FB3CE8 /* background.js */; };
+		BBA8C47F30E7469300FB3CE8 /* avatar.html in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47730E7469300FB3CE8 /* avatar.html */; };
+		BBA8C48030E7469300FB3CE8 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47830E7469300FB3CE8 /* popup.html */; };
+		BBA8C48130E7469300FB3CE8 /* library.html in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47930E7469300FB3CE8 /* library.html */; };
+		BBA8C48230E7469300FB3CE8 /* chunks in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47A30E7469300FB3CE8 /* chunks */; };
+		BBA8C48330E7469300FB3CE8 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47B30E7469300FB3CE8 /* manifest.json */; };
+		BBA8C48430E7469300FB3CE8 /* icon in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47C30E7469300FB3CE8 /* icon */; };
+		BBA8C48530E7469300FB3CE8 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = BBA8C47D30E7469300FB3CE8 /* assets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BBA8C46630E7469300FB3CE8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BBA8C44130E7469200FB3CE8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BBA8C46330E7469300FB3CE8;
+			remoteInfo = "Jamful Extension";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BBA8C47130E7469300FB3CE8 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				BBA8C46530E7469300FB3CE8 /* Jamful Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BBA8C44930E7469200FB3CE8 /* Jamful.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Jamful.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBA8C44C30E7469200FB3CE8 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		BBA8C45030E7469200FB3CE8 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
+		BBA8C45230E7469200FB3CE8 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
+		BBA8C45430E7469200FB3CE8 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
+		BBA8C45630E7469200FB3CE8 /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
+		BBA8C45830E7469200FB3CE8 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		BBA8C45B30E7469200FB3CE8 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		BBA8C45D30E7469300FB3CE8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BBA8C45F30E7469300FB3CE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BBA8C46430E7469300FB3CE8 /* Jamful Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Jamful Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBA8C46930E7469300FB3CE8 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		BBA8C46B30E7469300FB3CE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BBA8C47630E7469300FB3CE8 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = "../../.output/safari-mv3/background.js"; sourceTree = "<group>"; };
+		BBA8C47730E7469300FB3CE8 /* avatar.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = avatar.html; path = "../../.output/safari-mv3/avatar.html"; sourceTree = "<group>"; };
+		BBA8C47830E7469300FB3CE8 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = "../../.output/safari-mv3/popup.html"; sourceTree = "<group>"; };
+		BBA8C47930E7469300FB3CE8 /* library.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = library.html; path = "../../.output/safari-mv3/library.html"; sourceTree = "<group>"; };
+		BBA8C47A30E7469300FB3CE8 /* chunks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = chunks; path = "../../.output/safari-mv3/chunks"; sourceTree = "<group>"; };
+		BBA8C47B30E7469300FB3CE8 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = "../../.output/safari-mv3/manifest.json"; sourceTree = "<group>"; };
+		BBA8C47C30E7469300FB3CE8 /* icon */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icon; path = "../../.output/safari-mv3/icon"; sourceTree = "<group>"; };
+		BBA8C47D30E7469300FB3CE8 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; name = assets; path = "../../.output/safari-mv3/assets"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BBA8C44630E7469200FB3CE8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		BBA8C46130E7469300FB3CE8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		BBA8C44030E7469200FB3CE8 = {
+			isa = PBXGroup;
+			children = (
+				BBA8C44B30E7469200FB3CE8 /* Jamful */,
+				BBA8C46830E7469300FB3CE8 /* Jamful Extension */,
+				BBA8C44A30E7469200FB3CE8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BBA8C44A30E7469200FB3CE8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BBA8C44930E7469200FB3CE8 /* Jamful.app */,
+				BBA8C46430E7469300FB3CE8 /* Jamful Extension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BBA8C44B30E7469200FB3CE8 /* Jamful */ = {
+			isa = PBXGroup;
+			children = (
+				BBA8C44C30E7469200FB3CE8 /* AppDelegate.swift */,
+				BBA8C45830E7469200FB3CE8 /* ViewController.swift */,
+				BBA8C45A30E7469200FB3CE8 /* Main.storyboard */,
+				BBA8C45D30E7469300FB3CE8 /* Assets.xcassets */,
+				BBA8C45F30E7469300FB3CE8 /* Info.plist */,
+				BBA8C44E30E7469200FB3CE8 /* Resources */,
+			);
+			path = Jamful;
+			sourceTree = "<group>";
+		};
+		BBA8C44E30E7469200FB3CE8 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				BBA8C44F30E7469200FB3CE8 /* Main.html */,
+				BBA8C45230E7469200FB3CE8 /* Icon.png */,
+				BBA8C45430E7469200FB3CE8 /* Style.css */,
+				BBA8C45630E7469200FB3CE8 /* Script.js */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		BBA8C46830E7469300FB3CE8 /* Jamful Extension */ = {
+			isa = PBXGroup;
+			children = (
+				BBA8C47530E7469300FB3CE8 /* Resources */,
+				BBA8C46930E7469300FB3CE8 /* SafariWebExtensionHandler.swift */,
+				BBA8C46B30E7469300FB3CE8 /* Info.plist */,
+			);
+			path = "Jamful Extension";
+			sourceTree = "<group>";
+		};
+		BBA8C47530E7469300FB3CE8 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				BBA8C47630E7469300FB3CE8 /* background.js */,
+				BBA8C47730E7469300FB3CE8 /* avatar.html */,
+				BBA8C47830E7469300FB3CE8 /* popup.html */,
+				BBA8C47930E7469300FB3CE8 /* library.html */,
+				BBA8C47A30E7469300FB3CE8 /* chunks */,
+				BBA8C47B30E7469300FB3CE8 /* manifest.json */,
+				BBA8C47C30E7469300FB3CE8 /* icon */,
+				BBA8C47D30E7469300FB3CE8 /* assets */,
+			);
+			name = Resources;
+			path = "Jamful Extension";
+			sourceTree = SOURCE_ROOT;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BBA8C44830E7469200FB3CE8 /* Jamful */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBA8C47230E7469300FB3CE8 /* Build configuration list for PBXNativeTarget "Jamful" */;
+			buildPhases = (
+				BBA8C44530E7469200FB3CE8 /* Sources */,
+				BBA8C44630E7469200FB3CE8 /* Frameworks */,
+				BBA8C44730E7469200FB3CE8 /* Resources */,
+				BBA8C47130E7469300FB3CE8 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BBA8C46730E7469300FB3CE8 /* PBXTargetDependency */,
+			);
+			name = Jamful;
+			productName = Jamful;
+			productReference = BBA8C44930E7469200FB3CE8 /* Jamful.app */;
+			productType = "com.apple.product-type.application";
+		};
+		BBA8C46330E7469300FB3CE8 /* Jamful Extension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBA8C46E30E7469300FB3CE8 /* Build configuration list for PBXNativeTarget "Jamful Extension" */;
+			buildPhases = (
+				BBA8C46030E7469300FB3CE8 /* Sources */,
+				BBA8C46130E7469300FB3CE8 /* Frameworks */,
+				BBA8C46230E7469300FB3CE8 /* Resources */,
+			);
+			buildRules = (
+			);
+			name = "Jamful Extension";
+			productName = "Jamful Extension";
+			productReference = BBA8C46430E7469300FB3CE8 /* Jamful Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BBA8C44130E7469200FB3CE8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2710;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					BBA8C44830E7469200FB3CE8 = {
+						CreatedOnToolsVersion = 27.1;
+					};
+					BBA8C46330E7469300FB3CE8 = {
+						CreatedOnToolsVersion = 27.1;
+					};
+				};
+			};
+			buildConfigurationList = BBA8C44430E7469200FB3CE8 /* Build configuration list for PBXProject "Jamful" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = BBA8C44030E7469200FB3CE8;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = BBA8C44A30E7469200FB3CE8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BBA8C44830E7469200FB3CE8 /* Jamful */,
+				BBA8C46330E7469300FB3CE8 /* Jamful Extension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BBA8C44730E7469200FB3CE8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				BBA8C45330E7469200FB3CE8 /* Icon.png in Resources */,
+				BBA8C45C30E7469200FB3CE8 /* Main.storyboard in Resources */,
+				BBA8C45730E7469200FB3CE8 /* Script.js in Resources */,
+				BBA8C45130E7469200FB3CE8 /* Main.html in Resources */,
+				BBA8C45E30E7469300FB3CE8 /* Assets.xcassets in Resources */,
+				BBA8C45530E7469200FB3CE8 /* Style.css in Resources */,
+			);
+		};
+		BBA8C46230E7469300FB3CE8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				BBA8C48230E7469300FB3CE8 /* chunks in Resources */,
+				BBA8C48530E7469300FB3CE8 /* assets in Resources */,
+				BBA8C48130E7469300FB3CE8 /* library.html in Resources */,
+				BBA8C48430E7469300FB3CE8 /* icon in Resources */,
+				BBA8C47E30E7469300FB3CE8 /* background.js in Resources */,
+				BBA8C48030E7469300FB3CE8 /* popup.html in Resources */,
+				BBA8C48330E7469300FB3CE8 /* manifest.json in Resources */,
+				BBA8C47F30E7469300FB3CE8 /* avatar.html in Resources */,
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BBA8C44530E7469200FB3CE8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				BBA8C45930E7469200FB3CE8 /* ViewController.swift in Sources */,
+				BBA8C44D30E7469200FB3CE8 /* AppDelegate.swift in Sources */,
+			);
+		};
+		BBA8C46030E7469300FB3CE8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				BBA8C46A30E7469300FB3CE8 /* SafariWebExtensionHandler.swift in Sources */,
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BBA8C46730E7469300FB3CE8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BBA8C46330E7469300FB3CE8 /* Jamful Extension */;
+			targetProxy = BBA8C46630E7469300FB3CE8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		BBA8C44F30E7469200FB3CE8 /* Main.html */ = {
+			isa = PBXVariantGroup;
+			children = (
+				BBA8C45030E7469200FB3CE8 /* Base */,
+			);
+			name = Main.html;
+			sourceTree = "<group>";
+		};
+		BBA8C45A30E7469200FB3CE8 /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				BBA8C45B30E7469200FB3CE8 /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		BBA8C46C30E7469300FB3CE8 /* Debug configuration for PBXProject "Jamful" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		BBA8C46D30E7469300FB3CE8 /* Release configuration for PBXProject "Jamful" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		BBA8C46F30E7469300FB3CE8 /* Debug configuration for PBXNativeTarget "Jamful Extension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Jamful Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Jamful;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = social.jamful.app.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		BBA8C47030E7469300FB3CE8 /* Release configuration for PBXNativeTarget "Jamful Extension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Jamful Extension/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Jamful;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = social.jamful.app.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		BBA8C47330E7469300FB3CE8 /* Debug configuration for PBXNativeTarget "Jamful" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Jamful/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Jamful;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_NSViewGestureRecognizerIsExclusive = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = social.jamful.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		BBA8C47430E7469300FB3CE8 /* Release configuration for PBXNativeTarget "Jamful" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Jamful/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Jamful;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_NSViewGestureRecognizerIsExclusive = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = social.jamful.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		BBA8C44430E7469200FB3CE8 /* Build configuration list for PBXProject "Jamful" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BBA8C46C30E7469300FB3CE8 /* Debug configuration for PBXProject "Jamful" */,
+				BBA8C46D30E7469300FB3CE8 /* Release configuration for PBXProject "Jamful" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		BBA8C46E30E7469300FB3CE8 /* Build configuration list for PBXNativeTarget "Jamful Extension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BBA8C46F30E7469300FB3CE8 /* Debug configuration for PBXNativeTarget "Jamful Extension" */,
+				BBA8C47030E7469300FB3CE8 /* Release configuration for PBXNativeTarget "Jamful Extension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		BBA8C47230E7469300FB3CE8 /* Build configuration list for PBXNativeTarget "Jamful" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BBA8C47330E7469300FB3CE8 /* Debug configuration for PBXNativeTarget "Jamful" */,
+				BBA8C47430E7469300FB3CE8 /* Release configuration for PBXNativeTarget "Jamful" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BBA8C44130E7469200FB3CE8 /* Project object */;
+	validationLevel = 1;
+}

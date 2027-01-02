@@ -95,15 +95,11 @@ To bump and build the Chrome upload zip in one command:
 bun run release:extension
 ```
 
-Firefox uses a separate package:
+Firefox and Safari have their own. Both take their settings from `apps/extension/.env.production`:
 
 ```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run zip:extension:firefox
+bun run zip:extension:firefox      # the package, and the source code Mozilla rebuilds it from
+bun run archive:extension:safari   # the Mac app around the extension, for Xcode's Organizer
 ```
 
-Safari can be built with WXT, but publishing requires Apple's Xcode Safari Web
-Extension wrapper and App Store Connect flow:
-
-```bash
-WXT_API_BASE_URL=https://api.jamful.social bun run build:extension:safari
-```
+What to fill in at each store, and what Apple still needs, is in `apps/extension/store/README.md`.

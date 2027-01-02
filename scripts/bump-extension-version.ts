@@ -109,6 +109,7 @@ async function main(): Promise<void> {
   const previous = pkg.version;
   pkg.version = bumpVersion(previous, bumpKind);
   await writeFile(extensionPackagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+  execFileSync("bun", ["install", "--lockfile-only"], { cwd: root });
 
   console.log(`Bumped jamful-extension ${previous} -> ${pkg.version}`);
   if (changed.length > 0) {

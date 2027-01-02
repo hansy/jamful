@@ -1,5 +1,5 @@
 /**
- * Icons, favicons, the social image and the store tiles: dark ground, amber controller tile.
+ * Icons (also the Safari app's), favicons, the social image and the store tiles: dark ground, amber controller tile.
  * The banners draw real avatars in headless Chromium (e2e's Playwright).
  * Run: bun run assets:brand
  */
@@ -16,6 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const iconDir = join(root, "apps/extension/public/icon");
 const storeDir = join(root, "apps/extension/store");
 const websitePublic = join(root, "apps/website/public");
+const safariApp = join(root, "apps/extension/safari/Jamful");
 
 /** The one part of Bun used here; the repo does not install Bun's types. */
 declare const Bun: {
@@ -114,6 +115,24 @@ async function writeIcons() {
   await png(iconSvg(128), join(websitePublic, "favicon.png"));
   // iOS rounds the corners itself and paints transparency black.
   await png(iconSvg(180, MARK, 0), join(websitePublic, "apple-touch-icon.png"));
+}
+
+/** The Mac app around the Safari extension. Apple's grid: a tile of 824 in a square of 1024. */
+async function writeMacIcons() {
+  const draw = async (size: number, path: string) => {
+    const tile = Math.round((size * 824) / 1024);
+    const before = Math.floor((size - tile) / 2);
+    const after = size - tile - before;
+    await sharp(Buffer.from(iconSvg(tile, MARK, 14.4)))
+      .extend({ top: before, bottom: after, left: before, right: after, background: "#0000" })
+      .png()
+      .toFile(path);
+  };
+  const icons = join(safariApp, "Assets.xcassets/AppIcon.appiconset");
+  for (const size of [16, 32, 128, 256, 512]) {
+    for (const scale of [1, 2]) await draw(size * scale, join(icons, `mac-icon-${size}@${scale}x.png`));
+  }
+  await draw(256, join(safariApp, "Resources/Icon.png"));
 }
 
 // ---- The banners -------------------------------------------------------------
@@ -243,6 +262,7 @@ async function writeListing() {
 async function main() {
   await Promise.all([iconDir, storeDir, websitePublic].map((dir) => mkdir(dir, { recursive: true })));
   await writeIcons();
+  await writeMacIcons();
   await writeBanners();
   await writeListing();
   console.log("Wrote brand assets.");
